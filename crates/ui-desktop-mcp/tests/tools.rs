@@ -367,6 +367,11 @@ fn desktop_stdio_load_reset_and_working_graph_tools() {
         "statistics_info",
         "get_statistics_data",
         "switch_display",
+        "query_run",
+        "query_info",
+        "query_reset",
+        "query_export",
+        "query_get_range",
     ] {
         assert!(
             tools["tools"]

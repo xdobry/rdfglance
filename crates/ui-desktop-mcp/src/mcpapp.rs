@@ -1,25 +1,35 @@
 use eframe::Storage;
 use egui::Ui;
-use rdf_analytics::domain::type_index::TypeData;
-use rdf_glance::{IriIndex, uistate::DisplayType};
+use rdf_analytics::domain::{
+    type_index::TypeData,
+    visual_query::{
+        AggregationType, PredicateAggregation, PredicateFilter, QueryReference, TableQuery,
+        query_instances_for_table_query,
+    },
+};
 use rdf_glance::domain::{
-    RdfData, SearchResult,
+    LabelContext, RdfData, SearchResult,
     graph_model::short_iri,
-    type_index::{InstanceView, TypeInstanceIndexView},
-    visual_query::{FilterEvaluator, PredicateFilter},
+    type_index::{ColumnDesc, InstanceView, TypeInstanceIndexView},
+    visual_query::{FilterEvaluator, TableQueryView, VisualQueryView},
 };
 use rdf_glance::uistate::actions::NodeAction;
+use rdf_glance::{IriIndex, uistate::DisplayType};
 use rdf_glance::{
     RdfGlanceApp,
     uistate::{DataLoading, SystemMessage, events::AppEvent},
 };
-use std::{collections::BTreeMap, sync::{Arc, RwLock, atomic::Ordering}};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, RwLock, atomic::Ordering},
+};
 use tokio::sync::{mpsc::Receiver, oneshot};
 
 use crate::mcp::{GetTypeInstanceRangeParams, UiCommand};
 use crate::tool_api::{
     DatasetProfile, Filter, InstanceQueryRangeResult, InstanceQueryResult, NodeInfo, NodePropertyInfo,
-    NodeReferenceInfo, SearchNodeResult, dataset_profile_from_index,
+    NodeReferenceInfo, SearchNodeResult, VisualQueryColumn, VisualQueryInfo, VisualQueryRangeParams,
+    VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult, VisualQuerySpec, dataset_profile_from_index,
 };
 
 pub struct RdfGlanceMcpApp {
@@ -27,6 +37,8 @@ pub struct RdfGlanceMcpApp {
     my_app: RdfGlanceApp,
     dataset_profile: Arc<RwLock<DatasetProfile>>,
     pending_load: Option<(oneshot::Sender<Result<DatasetProfile, String>>, Arc<DataLoading>)>,
+    visual_query_spec: Option<VisualQuerySpec>,
+    visual_query_columns: Vec<VisualQueryColumn>,
 }
 
 struct PropertyColumn {
@@ -49,6 +61,8 @@ impl RdfGlanceMcpApp {
             my_app,
             dataset_profile,
             pending_load: None,
+            visual_query_spec: None,
+            visual_query_columns: Vec::new(),
         }
     }
 
@@ -120,7 +134,12 @@ impl RdfGlanceMcpApp {
                     }
                 }
                 UiCommand::ResetData { reply } => {
-                    let _ = reply.send(reset_data(&mut self.my_app, &self.dataset_profile));
+                    let result = reset_data(&mut self.my_app, &self.dataset_profile);
+                    if result.is_ok() {
+                        self.visual_query_spec = None;
+                        self.visual_query_columns.clear();
+                    }
+                    let _ = reply.send(result);
                 }
                 UiCommand::ShowTypeInstances { parameters, reply } => {
                     let rdf_data = match self.my_app.rdf_data.read() {
@@ -174,6 +193,25 @@ impl RdfGlanceMcpApp {
                     };
                     let result = instance_query_range(&self.my_app.type_index, &rdf_data, &parameters);
                     let _ = reply.send(result);
+                }
+                UiCommand::QueryRun { parameters, reply } => {
+                    let result = self.run_visual_query(parameters, ctx.content_rect().width());
+                    let _ = reply.send(result);
+                }
+                UiCommand::QueryInfo { reply } => {
+                    let _ = reply.send(self.visual_query_info());
+                }
+                UiCommand::QueryReset { reply } => {
+                    self.my_app.visual_query.clean();
+                    self.visual_query_spec = None;
+                    self.visual_query_columns.clear();
+                    let _ = reply.send(Ok("Visual Query reset".to_string()));
+                }
+                UiCommand::QueryExport { file_name, reply } => {
+                    let _ = reply.send(self.export_visual_query(&file_name));
+                }
+                UiCommand::QueryGetRange { parameters, reply } => {
+                    let _ = reply.send(self.visual_query_range(&parameters));
                 }
                 UiCommand::ShowNode { parameters, reply } => {
                     let rdf_data = match self.my_app.rdf_data.read() {
@@ -279,6 +317,485 @@ impl RdfGlanceMcpApp {
     }
 }
 
+#[derive(Clone)]
+struct QueryValueColumn {
+    pair: VisualQueryColumn,
+    source: QueryValueSource,
+}
+
+#[derive(Clone, Copy)]
+enum QueryValueSource {
+    Node {
+        table_index: usize,
+        predicate_index: IriIndex,
+    },
+    Aggregation {
+        aggregation_index: usize,
+        aggregation_type: AggregationType,
+    },
+}
+
+impl RdfGlanceMcpApp {
+    fn run_visual_query(
+        &mut self,
+        parameters: VisualQueryRunParams,
+        viewport_width: f32,
+    ) -> Result<VisualQueryRunResult, String> {
+        let rdf_data = self.my_app.rdf_data.read().map_err(|_| "no data lock".to_string())?;
+        let mut visual_query = VisualQueryView::default();
+        let mut root = build_visual_query(
+            &parameters.query,
+            &self.my_app.type_index.type_instance_index,
+            &mut visual_query,
+            &rdf_data,
+        )?;
+        let (tables_per_row, aggregations_per_row) = root.refresh_table_data();
+        let all_columns = query_value_columns(&root, &self.my_app.type_index.type_instance_index, &rdf_data)?;
+        let selected_columns = select_query_columns(&all_columns, &parameters.columns, &rdf_data)?;
+
+        for table in root.iter_tables() {
+            let type_data = self
+                .my_app
+                .type_index
+                .type_instance_index
+                .types
+                .get(&table.type_iri)
+                .ok_or_else(|| format!("no instance data for query type {}", table.type_iri))?;
+            let predicates: Vec<_> = type_data.properties.keys().copied().collect();
+            let type_iri = rdf_data
+                .node_data
+                .get_type(table.type_iri)
+                .ok_or_else(|| format!("invalid type index {}", table.type_iri))?;
+            let type_iri = prefixed_iri(&rdf_data, type_iri)?;
+            let mut predicates_with_iris = predicates
+                .into_iter()
+                .map(|predicate_index| {
+                    let predicate_iri = rdf_data
+                        .node_data
+                        .get_predicate(predicate_index)
+                        .ok_or_else(|| format!("invalid predicate index {predicate_index}"))?;
+                    Ok((prefixed_iri(&rdf_data, predicate_iri)?, predicate_index))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            predicates_with_iris.sort_by(|left, right| left.0.cmp(&right.0));
+            let visible_predicates = predicates_with_iris
+                .into_iter()
+                .map(|(predicate_iri, predicate_index)| {
+                    let pair = (type_iri.clone(), predicate_iri);
+                    Ok(ColumnDesc {
+                        predicate_index,
+                        width: 120.0,
+                        visible: selected_columns.iter().any(|column| column.pair == pair),
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            visual_query.table_views.insert(
+                table.id,
+                TableQueryView {
+                    visible_predicates,
+                    aggregation_widths: vec![150.0; table.aggregations.len()],
+                    ..Default::default()
+                },
+            );
+        }
+
+        rdf_glance::ui::visual_query::layout_query_tree(viewport_width, &mut root, &mut visual_query.table_views);
+
+        let root_type = root.type_iri;
+        let root_type_data = self
+            .my_app
+            .type_index
+            .type_instance_index
+            .types
+            .get(&root_type)
+            .ok_or_else(|| format!("no instance data for query type {root_type}"))?;
+        let matching_instances = query_instances_for_table_query(root_type_data, &root, &rdf_data.node_data);
+        let (instances, aggregated_values) = root.compute_instances(&rdf_data.node_data, &matching_instances);
+        visual_query.selected_table = Some(root.id);
+        visual_query.query.tables_pro_row = tables_per_row;
+        visual_query.query.aggregations_pro_row = aggregations_per_row;
+        visual_query.query.instances = instances;
+        visual_query.query.aggregated_values = aggregated_values;
+        visual_query.query.root_table = Some(root);
+
+        let columns = selected_columns
+            .into_iter()
+            .map(|column| column.pair)
+            .collect::<Vec<_>>();
+        let row_count = visual_query.query.len();
+        self.my_app.visual_query = visual_query;
+        self.my_app.ui_state.visual_query.selected_type_iri = Some(root_type);
+        self.my_app.display_type = DisplayType::VisualQuery;
+        self.visual_query_spec = Some(parameters.query);
+        self.visual_query_columns = columns.clone();
+        Ok(VisualQueryRunResult { row_count, columns })
+    }
+
+    fn visual_query_info(&self) -> Result<VisualQueryInfo, String> {
+        let query = self
+            .visual_query_spec
+            .clone()
+            .ok_or_else(|| "no Visual Query exists; query_run must be used first".to_string())?;
+        Ok(VisualQueryInfo {
+            row_count: self.my_app.visual_query.query.len(),
+            columns: self.visual_query_columns.clone(),
+            query,
+        })
+    }
+
+    fn visual_query_range(&self, parameters: &VisualQueryRangeParams) -> Result<VisualQueryRangeResult, String> {
+        if parameters.to < parameters.from {
+            return Err("to must be greater than or equal to from".to_string());
+        }
+        if self.visual_query_spec.is_none() {
+            return Err("no Visual Query exists; query_run must be used first".to_string());
+        }
+        let rdf_data = self.my_app.rdf_data.read().map_err(|_| "no data lock".to_string())?;
+        let root = self
+            .my_app
+            .visual_query
+            .query
+            .root_table
+            .as_ref()
+            .ok_or_else(|| "no Visual Query exists; query_run must be used first".to_string())?;
+        let all_columns = query_value_columns(root, &self.my_app.type_index.type_instance_index, &rdf_data)?;
+        let columns = match &parameters.columns {
+            None => columns_for_pairs(&all_columns, &self.visual_query_columns)?,
+            Some(requested) => select_query_columns(&all_columns, requested, &rdf_data)?,
+        };
+        let row_count = self.my_app.visual_query.query.len();
+        let from = parameters.from.min(row_count);
+        let to = parameters.to.min(parameters.from.saturating_add(100)).min(row_count);
+        let rows = query_rows(&self.my_app, &rdf_data.node_data, &columns, from, to)?;
+        Ok(VisualQueryRangeResult {
+            columns: columns.into_iter().map(|column| column.pair).collect(),
+            rows,
+        })
+    }
+
+    fn export_visual_query(&self, file_name: &str) -> Result<String, String> {
+        if self.visual_query_spec.is_none() {
+            return Err("no Visual Query exists; query_run must be used first".to_string());
+        }
+        let rdf_data = self.my_app.rdf_data.read().map_err(|_| "no data lock".to_string())?;
+        let mut writer = csv::Writer::from_path(file_name)
+            .map_err(|error| format!("could not create Visual Query CSV file '{file_name}': {error}"))?;
+        let label_context = LabelContext::new(
+            self.my_app.ui_state.display_language,
+            self.my_app.persistent_data.config_data.iri_display,
+            &rdf_data.prefix_manager,
+        );
+        self.my_app
+            .visual_query
+            .export_csv(&mut writer, &rdf_data.node_data, &label_context)
+            .map_err(|error| format!("could not export Visual Query CSV to '{file_name}': {error}"))?;
+        Ok(file_name.to_string())
+    }
+}
+
+fn build_visual_query(
+    spec: &VisualQuerySpec,
+    type_index: &rdf_analytics::domain::type_index::TypeInstanceIndex,
+    visual_query: &mut VisualQueryView,
+    rdf_data: &RdfData,
+) -> Result<TableQuery, String> {
+    let type_index_value = resolve_query_type(spec.type_iri.as_str(), rdf_data)?;
+    let type_data = type_index
+        .types
+        .get(&type_index_value)
+        .ok_or_else(|| format!("no instances found for type {}", spec.type_iri))?;
+
+    let predicate_filters = spec
+        .predicate_filters
+        .iter()
+        .map(|filter| {
+            let predicate_index = resolve_query_predicate(&filter.predicate_iri, rdf_data)?;
+            if !type_data.properties.contains_key(&predicate_index) {
+                return Err(format!(
+                    "predicate {} is not a property of type {}",
+                    filter.predicate_iri, spec.type_iri
+                ));
+            }
+            Ok(PredicateFilter {
+                predicate_iri: predicate_index,
+                filter_type: filter.filter_type,
+                filter_value: filter.filter_value.clone(),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+
+    let aggregations = spec
+        .aggregations
+        .iter()
+        .map(|aggregation| {
+            let predicate_index = resolve_query_predicate(&aggregation.predicate_iri, rdf_data)?;
+            if !type_data.properties.contains_key(&predicate_index) {
+                return Err(format!(
+                    "predicate {} is not a property of type {}",
+                    aggregation.predicate_iri, spec.type_iri
+                ));
+            }
+            Ok(PredicateAggregation {
+                predicate_iri: predicate_index,
+                aggregation_type: aggregation.aggregation_type,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+
+    let mut references = Vec::with_capacity(spec.references.len());
+    for reference in &spec.references {
+        let predicate_index = resolve_query_predicate(&reference.predicate, rdf_data)?;
+        let target_type = resolve_query_type(&reference.table_query.type_iri, rdf_data)?;
+        let reference_types = if reference.is_outgoing {
+            &type_data.references
+        } else {
+            &type_data.rev_references
+        };
+        let characteristics = reference_types.get(&predicate_index).ok_or_else(|| {
+            let direction = if reference.is_outgoing { "outgoing" } else { "incoming" };
+            format!(
+                "predicate {} is not an {direction} reference for type {}",
+                reference.predicate, spec.type_iri
+            )
+        })?;
+        if !characteristics.types.contains(&target_type) {
+            return Err(format!(
+                "predicate {} does not reference type {} from type {}",
+                reference.predicate, reference.table_query.type_iri, spec.type_iri
+            ));
+        }
+        references.push(QueryReference {
+            predicate: predicate_index,
+            table_query: build_visual_query(&reference.table_query, type_index, visual_query, rdf_data)?,
+            is_outgoing: reference.is_outgoing,
+        });
+    }
+
+    Ok(TableQuery {
+        id: visual_query.allocate_table_id(),
+        type_iri: type_index_value,
+        predicate_filters,
+        references,
+        aggregations,
+        ..Default::default()
+    })
+}
+
+fn resolve_query_type(type_iri: &str, rdf_data: &RdfData) -> Result<IriIndex, String> {
+    require_prefixed_iri(type_iri, rdf_data)?;
+    let full_iri = rdf_data
+        .prefix_manager
+        .get_full_opt(type_iri)
+        .ok_or_else(|| format!("unknown type prefix in {type_iri}"))?;
+    rdf_data
+        .node_data
+        .indexers
+        .type_indexer
+        .get_index_opt(type_iri)
+        .or_else(|| rdf_data.node_data.indexers.type_indexer.get_index_opt(&full_iri))
+        .ok_or_else(|| format!("no type with IRI {type_iri} found"))
+}
+
+fn resolve_query_predicate(predicate_iri: &str, rdf_data: &RdfData) -> Result<IriIndex, String> {
+    require_prefixed_iri(predicate_iri, rdf_data)?;
+    let full_iri = rdf_data
+        .prefix_manager
+        .get_full_opt(predicate_iri)
+        .ok_or_else(|| format!("unknown predicate prefix in {predicate_iri}"))?;
+    rdf_data
+        .node_data
+        .indexers
+        .predicate_indexer
+        .get_index_opt(predicate_iri)
+        .or_else(|| rdf_data.node_data.indexers.predicate_indexer.get_index_opt(&full_iri))
+        .ok_or_else(|| format!("no predicate with IRI {predicate_iri} found"))
+}
+
+fn require_prefixed_iri(iri: &str, rdf_data: &RdfData) -> Result<(), String> {
+    if iri.starts_with("http://") || iri.starts_with("https://") || !rdf_data.prefix_manager.has_known_prefix(iri) {
+        return Err(format!(
+            "Visual Query IRIs must use a known prefix; use a prefixed IRI instead of {iri}"
+        ));
+    }
+    Ok(())
+}
+
+fn prefixed_iri(rdf_data: &RdfData, iri: &str) -> Result<String, String> {
+    let prefixed = rdf_data.prefix_manager.get_prefixed(iri);
+    require_prefixed_iri(&prefixed, rdf_data)?;
+    Ok(prefixed)
+}
+
+fn query_value_columns(
+    root: &TableQuery,
+    type_index: &rdf_analytics::domain::type_index::TypeInstanceIndex,
+    rdf_data: &RdfData,
+) -> Result<Vec<QueryValueColumn>, String> {
+    let mut columns = Vec::new();
+    let mut has_aggregation = false;
+    for table in root.iter_tables() {
+        let type_iri = rdf_data
+            .node_data
+            .get_type(table.type_iri)
+            .ok_or_else(|| format!("invalid type index {}", table.type_iri))?;
+        let type_iri = prefixed_iri(rdf_data, type_iri)?;
+        if !table.aggregations.is_empty() {
+            has_aggregation = true;
+            for (offset, aggregation) in table.aggregations.iter().enumerate() {
+                let predicate_iri = rdf_data
+                    .node_data
+                    .get_predicate(aggregation.predicate_iri)
+                    .ok_or_else(|| format!("invalid predicate index {}", aggregation.predicate_iri))?;
+                columns.push(QueryValueColumn {
+                    pair: (type_iri.clone(), prefixed_iri(rdf_data, predicate_iri)?),
+                    source: QueryValueSource::Aggregation {
+                        aggregation_index: table.aggregation_index + offset,
+                        aggregation_type: aggregation.aggregation_type,
+                    },
+                });
+            }
+        } else if !has_aggregation {
+            let type_data = type_index
+                .types
+                .get(&table.type_iri)
+                .ok_or_else(|| format!("no instance data for query type {}", table.type_iri))?;
+            let mut predicates = type_data
+                .properties
+                .keys()
+                .copied()
+                .map(|predicate_index| {
+                    let predicate_iri = rdf_data
+                        .node_data
+                        .get_predicate(predicate_index)
+                        .ok_or_else(|| format!("invalid predicate index {predicate_index}"))?;
+                    Ok((prefixed_iri(rdf_data, predicate_iri)?, predicate_index))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            predicates.sort_by(|left, right| left.0.cmp(&right.0));
+            for (predicate_iri, predicate_index) in predicates {
+                columns.push(QueryValueColumn {
+                    pair: (type_iri.clone(), predicate_iri),
+                    source: QueryValueSource::Node {
+                        table_index: table.row_index,
+                        predicate_index,
+                    },
+                });
+            }
+        }
+    }
+    Ok(columns)
+}
+
+fn select_query_columns(
+    available: &[QueryValueColumn],
+    requested: &[VisualQueryColumn],
+    rdf_data: &RdfData,
+) -> Result<Vec<QueryValueColumn>, String> {
+    if requested.is_empty() {
+        return Ok(available.to_vec());
+    }
+    for (type_iri, predicate_iri) in requested {
+        require_prefixed_iri(type_iri, rdf_data)?;
+        require_prefixed_iri(predicate_iri, rdf_data)?;
+        if !available
+            .iter()
+            .any(|column| column.pair.0 == *type_iri && column.pair.1 == *predicate_iri)
+        {
+            return Err(format!("unknown Visual Query column ({type_iri}, {predicate_iri})"));
+        }
+    }
+    let requested = requested.iter().cloned().collect::<std::collections::HashSet<_>>();
+    Ok(available
+        .iter()
+        .filter(|column| requested.contains(&column.pair))
+        .cloned()
+        .collect())
+}
+
+fn columns_for_pairs(
+    available: &[QueryValueColumn],
+    requested: &[VisualQueryColumn],
+) -> Result<Vec<QueryValueColumn>, String> {
+    let requested_set = requested.iter().cloned().collect::<std::collections::HashSet<_>>();
+    if requested_set
+        .iter()
+        .any(|pair| !available.iter().any(|column| column.pair == *pair))
+    {
+        return Err("the current Visual Query columns no longer match the query".to_string());
+    }
+    Ok(available
+        .iter()
+        .filter(|column| requested_set.contains(&column.pair))
+        .cloned()
+        .collect())
+}
+
+fn query_rows(
+    app: &RdfGlanceApp,
+    node_data: &rdf_glance::domain::NodeData,
+    columns: &[QueryValueColumn],
+    from: usize,
+    to: usize,
+) -> Result<Vec<Vec<String>>, String> {
+    let mut rows = Vec::with_capacity(to.saturating_sub(from));
+    for row_index in from..to {
+        rows.push(query_row(app, node_data, columns, row_index)?);
+    }
+    Ok(rows)
+}
+
+fn query_row(
+    app: &RdfGlanceApp,
+    node_data: &rdf_glance::domain::NodeData,
+    columns: &[QueryValueColumn],
+    row_index: usize,
+) -> Result<Vec<String>, String> {
+    let query = &app.visual_query.query;
+    let mut row = Vec::with_capacity(columns.len());
+    for column in columns {
+        let value = match column.source {
+            QueryValueSource::Node {
+                table_index,
+                predicate_index,
+            } => {
+                if query.tables_pro_row == 0 {
+                    return Err("Visual Query has node columns but no instance rows".to_string());
+                }
+                let index = row_index
+                    .checked_mul(query.tables_pro_row)
+                    .and_then(|offset| offset.checked_add(table_index))
+                    .ok_or_else(|| "Visual Query row index overflow".to_string())?;
+                let node_index = *query
+                    .instances
+                    .get(index)
+                    .ok_or_else(|| format!("Visual Query result is missing row {row_index}"))?;
+                node_data
+                    .get_node_by_index(node_index)
+                    .and_then(|(_, node)| node.get_property(predicate_index, app.ui_state.display_language))
+                    .map(|literal| literal.as_str_ref(&node_data.indexers).to_string())
+                    .unwrap_or_default()
+            }
+            QueryValueSource::Aggregation { aggregation_index, .. } => {
+                if query.aggregations_pro_row == 0 {
+                    return Err("Visual Query has aggregation columns but no aggregation rows".to_string());
+                }
+                let index = row_index
+                    .checked_mul(query.aggregations_pro_row)
+                    .and_then(|offset| offset.checked_add(aggregation_index))
+                    .ok_or_else(|| "Visual Query aggregation index overflow".to_string())?;
+                query
+                    .aggregated_values
+                    .get(index)
+                    .ok_or_else(|| format!("Visual Query result is missing aggregation row {row_index}"))?
+                    .to_display_str(&node_data.indexers)
+                    .to_string()
+            }
+        };
+        row.push(value);
+    }
+    Ok(row)
+}
+
 fn reset_data(app: &mut RdfGlanceApp, dataset_profile: &RwLock<DatasetProfile>) -> Result<DatasetProfile, String> {
     if app.load_handle.is_some() || app.data_loading.is_some() {
         return Err("cannot reset data while loading is in progress".to_string());
@@ -370,9 +887,12 @@ fn search_node_result(
                 .ok_or_else(|| format!("node {iri} has an invalid type index {type_index}"))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let predicate = node_data
-        .get_predicate(result.found_property_index)
-        .ok_or_else(|| format!("node {iri} has an invalid property index {}", result.found_property_index))?;
+    let predicate = node_data.get_predicate(result.found_property_index).ok_or_else(|| {
+        format!(
+            "node {iri} has an invalid property index {}",
+            result.found_property_index
+        )
+    })?;
     let value = node
         .properties
         .iter()
@@ -574,8 +1094,227 @@ pub(crate) fn filter_type_instances(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        mcp::UiCommand,
+        tool_api::{VisualQueryFilter, VisualQueryRunParams},
+    };
     use rdf_glance::domain::visual_query::FilterType;
     use std::path::PathBuf;
+
+    #[test]
+    fn visual_query_tools_run_read_export_and_reset_results() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (ui_tx, ui_rx) = tokio::sync::mpsc::channel(8);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        let missing_query_export_path = std::env::temp_dir().join("rdf-glance-query-export-no-query.csv");
+        assert!(
+            mcp_app
+                .export_visual_query(missing_query_export_path.to_str().unwrap())
+                .unwrap_err()
+                .contains("query_run")
+        );
+        let query = VisualQuerySpec {
+            type_iri: "dbo:ProgrammingLanguage".to_string(),
+            predicate_filters: vec![VisualQueryFilter {
+                predicate_iri: "rdfs:label".to_string(),
+                filter_type: FilterType::Equals,
+                filter_value: "Rust".to_string(),
+            }],
+            references: Vec::new(),
+            aggregations: Vec::new(),
+        };
+        let column = ("dbo:ProgrammingLanguage".to_string(), "rdfs:label".to_string());
+        let (reply, result_rx) = oneshot::channel();
+        ui_tx
+            .blocking_send(UiCommand::QueryRun {
+                parameters: VisualQueryRunParams {
+                    query: query.clone(),
+                    columns: vec![column.clone()],
+                },
+                reply,
+            })
+            .unwrap();
+        mcp_app.process_mcp_commands(&egui::Context::default());
+        let result = result_rx.blocking_recv().unwrap().unwrap();
+        assert_eq!(result.row_count, 1);
+        assert_eq!(result.columns, vec![column.clone()]);
+        assert_eq!(mcp_app.my_app.display_type, DisplayType::VisualQuery);
+        let root_table_id = mcp_app.my_app.visual_query.query.root_table.as_ref().unwrap().id;
+        assert_ne!(
+            mcp_app.my_app.visual_query.table_views[&root_table_id].position,
+            egui::Pos2::ZERO
+        );
+
+        let (reply, result_rx) = oneshot::channel();
+        ui_tx.blocking_send(UiCommand::QueryInfo { reply }).unwrap();
+        mcp_app.process_mcp_commands(&egui::Context::default());
+        let info = result_rx.blocking_recv().unwrap().unwrap();
+        assert_eq!(info.query, query);
+        assert_eq!(info.columns, vec![column.clone()]);
+
+        let (reply, result_rx) = oneshot::channel();
+        ui_tx
+            .blocking_send(UiCommand::QueryGetRange {
+                parameters: VisualQueryRangeParams {
+                    from: 0,
+                    to: 10,
+                    columns: None,
+                },
+                reply,
+            })
+            .unwrap();
+        mcp_app.process_mcp_commands(&egui::Context::default());
+        let range = result_rx.blocking_recv().unwrap().unwrap();
+        assert_eq!(range.columns, vec![column]);
+        assert_eq!(range.rows, vec![vec!["Rust".to_string()]]);
+
+        let (reply, result_rx) = oneshot::channel();
+        let export_path = std::env::temp_dir().join(format!(
+            "rdf-glance-query-export-{}-{}.csv",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let export_file_name = export_path.to_string_lossy().into_owned();
+        ui_tx
+            .blocking_send(UiCommand::QueryExport {
+                file_name: export_file_name.clone(),
+                reply,
+            })
+            .unwrap();
+        mcp_app.process_mcp_commands(&egui::Context::default());
+        let exported_path = result_rx.blocking_recv().unwrap().unwrap();
+        assert_eq!(exported_path, export_file_name);
+        let csv = std::fs::read_to_string(&export_path).unwrap();
+        let mut reader = csv::Reader::from_reader(csv.as_bytes());
+        assert_eq!(reader.headers().unwrap().len(), 1);
+        assert_eq!(
+            reader.records().next().unwrap().unwrap().iter().collect::<Vec<_>>(),
+            vec!["Rust"]
+        );
+        std::fs::remove_file(export_path).unwrap();
+
+        let (reply, result_rx) = oneshot::channel();
+        ui_tx.blocking_send(UiCommand::QueryReset { reply }).unwrap();
+        mcp_app.process_mcp_commands(&egui::Context::default());
+        assert_eq!(result_rx.blocking_recv().unwrap().unwrap(), "Visual Query reset");
+        assert!(mcp_app.visual_query_info().is_err());
+    }
+
+    #[test]
+    fn visual_query_returns_aggregate_rows() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+
+        let result = mcp_app
+            .run_visual_query(
+                VisualQueryRunParams {
+                    query: VisualQuerySpec {
+                        type_iri: "dbo:ProgrammingLanguage".to_string(),
+                        predicate_filters: Vec::new(),
+                        references: Vec::new(),
+                        aggregations: vec![crate::tool_api::VisualQueryAggregation {
+                            predicate_iri: "rdfs:label".to_string(),
+                            aggregation_type: AggregationType::Count,
+                        }],
+                    },
+                    columns: Vec::new(),
+                },
+                1200.0,
+            )
+            .unwrap();
+        assert_eq!(result.row_count, 1);
+        assert_eq!(
+            result.columns,
+            vec![("dbo:ProgrammingLanguage".to_string(), "rdfs:label".to_string())]
+        );
+        let range = mcp_app
+            .visual_query_range(&VisualQueryRangeParams {
+                from: 0,
+                to: 1,
+                columns: None,
+            })
+            .unwrap();
+        assert_eq!(range.rows.len(), 1);
+        assert!(range.rows[0][0].parse::<usize>().unwrap() > 0);
+        drop(ui_tx);
+    }
+
+    #[test]
+    fn visual_query_run_layouts_reference_tables() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+
+        mcp_app
+            .run_visual_query(
+                VisualQueryRunParams {
+                    query: VisualQuerySpec {
+                        type_iri: "dbo:Person".to_string(),
+                        predicate_filters: Vec::new(),
+                        references: vec![crate::tool_api::VisualQueryReference {
+                            predicate: "dbo:designer".to_string(),
+                            table_query: Box::new(VisualQuerySpec {
+                                type_iri: "dbo:ProgrammingLanguage".to_string(),
+                                predicate_filters: Vec::new(),
+                                references: Vec::new(),
+                                aggregations: Vec::new(),
+                            }),
+                            is_outgoing: false,
+                        }],
+                        aggregations: Vec::new(),
+                    },
+                    columns: Vec::new(),
+                },
+                1200.0,
+            )
+            .unwrap();
+
+        let root = mcp_app.my_app.visual_query.query.root_table.as_ref().unwrap();
+        let child = &root.references[0].table_query;
+        let root_position = mcp_app.my_app.visual_query.table_views[&root.id].position;
+        let child_position = mcp_app.my_app.visual_query.table_views[&child.id].position;
+        assert_ne!(root_position, child_position);
+        assert!(child_position.x > root_position.x);
+        drop(ui_tx);
+    }
+
+    #[test]
+    fn visual_query_rejects_full_iris() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+
+        let result = mcp_app.run_visual_query(
+            VisualQueryRunParams {
+                query: VisualQuerySpec {
+                    type_iri: "http://dbpedia.org/ontology/ProgrammingLanguage".to_string(),
+                    predicate_filters: Vec::new(),
+                    references: Vec::new(),
+                    aggregations: Vec::new(),
+                },
+                columns: Vec::new(),
+            },
+            1200.0,
+        );
+        assert!(result.unwrap_err().contains("must use a known prefix"));
+        drop(ui_tx);
+    }
 
     #[test]
     fn reset_data_clears_dataset_and_profile() {
@@ -679,9 +1418,12 @@ mod tests {
         let rust_info = node_info(&rdf_data, &compact_rust_iri).expect("known node info should be available");
         assert_eq!(rust_info.iri, rust_iri);
         assert!(!rust_info.types.is_empty());
-        assert!(rust_info.properties.iter().any(|property| {
-            property.predicate.ends_with("label") && property.value == "Rust"
-        }));
+        assert!(
+            rust_info
+                .properties
+                .iter()
+                .any(|property| { property.predicate.ends_with("label") && property.value == "Rust" })
+        );
         assert_eq!(rust_info.is_blank_node, rust_node.is_blank_node);
         assert_eq!(rust_info.has_subject, rust_node.has_subject);
 
@@ -845,6 +1587,10 @@ impl eframe::App for RdfGlanceMcpApp {
         if let Some(app_event) = self.my_app.app_event.take() {
             match app_event {
                 AppEvent::DataSetChange => {
+                    self.visual_query_spec = None;
+                    self.visual_query_columns.clear();
+                    self.my_app.visual_query.clean();
+                    self.my_app.ui_state.visual_query.clean();
                     if let Ok(rdf_data) = self.my_app.rdf_data.read() {
                         let profile =
                             dataset_profile_from_index(&rdf_data, &self.my_app.type_index.type_instance_index);

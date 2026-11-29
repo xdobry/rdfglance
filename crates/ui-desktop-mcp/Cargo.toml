@@ -11,6 +11,7 @@ path = "src/main.rs"
 eframe = { workspace = true, features = ["persistence"] }
 rdf-glance = { workspace = true }
 rdf-analytics = { workspace = true }
+csv = { workspace = true }
 axum = { version = "0.8", features = ["http1", "tokio"] }
 clap = { version = "4", features = ["derive"] }
 rmcp = { workspace = true, features = [

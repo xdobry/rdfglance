@@ -13,7 +13,9 @@ use std::{
 };
 
 use crate::{
-    domain::{type_index::TypeInstanceIndexView, visual_query::VisualQueryView}, ui::{reference_resolver::ReferenceResolver, style::*}, uistate::events::AppEvent,
+    domain::{type_index::TypeInstanceIndexView, visual_query::VisualQueryView},
+    ui::{reference_resolver::ReferenceResolver, style::*},
+    uistate::events::AppEvent,
 };
 use anyhow::Error;
 use eframe::{Frame, Storage};
@@ -27,8 +29,6 @@ use crate::uistate::File;
 #[cfg(target_arch = "wasm32")]
 const SAMPLE_DATA: &[u8] = include_bytes!("../../../../sample-rdf-data/programming_languages.ttl");
 
-#[cfg(not(target_arch = "wasm32"))]
-use crate::ui::sparql_dialog::SparqlDialog;
 use crate::{
     DisplayType, IriIndex, SystemMessage,
     domain::{
@@ -39,7 +39,7 @@ use crate::{
         prefix_manager::PrefixManager,
         statistics::StatisticsData,
     },
-    integration::rdfwrap::{RDFAdapter, RDFWrap},
+    integration::rdfwrap::RDFWrap,
     support::uitools::primary_color,
     ui::{
         graph_view::{NeighborPos, update_layout_edges},
@@ -57,7 +57,6 @@ pub struct RdfGlanceApp {
     pub search_results: Vec<SearchResult>,
     pub current_iri: Option<IriIndex>,
     pub ref_selection: RefSelection,
-    pub rdfwrap: Box<dyn RDFAdapter>,
     pub nav_pos: usize,
     pub nav_history: Vec<IriIndex>,
     pub display_type: DisplayType,
@@ -70,8 +69,6 @@ pub struct RdfGlanceApp {
     pub statistics_data: Option<StatisticsData>,
     pub visual_query: VisualQueryView,
     pub reference_resolver: ReferenceResolver,
-    #[cfg(not(target_arch = "wasm32"))]
-    pub sparql_dialog: Option<SparqlDialog>,
     pub status_message: String,
     pub system_message: SystemMessage,
     pub rdf_data: Arc<RwLock<RdfData>>,
@@ -90,7 +87,7 @@ pub struct RdfGlanceApp {
 // Implement default values for MyApp
 impl RdfGlanceApp {
     pub fn search_nodes(&mut self) {
-        if self.search_string.len()>0 {
+        if self.search_string.len() > 0 {
             if let Ok(rdf_data) = self.rdf_data.read() {
                 self.search_results = rdf_data.search_nodes(&self.search_string);
             }
@@ -103,9 +100,8 @@ impl RdfGlanceApp {
             Some(storage) => {
                 let persistent_data_string = storage.get_string("persistent_data");
                 if let Some(persistent_data_string) = persistent_data_string {
-                    let mut persistent_data: AppPersistentData =
+                    let persistent_data: AppPersistentData =
                         serde_json::from_str(&persistent_data_string).expect("Failed to parse persistent data");
-                    persistent_data.last_endpoints.retain(|endpoint| !endpoint.is_empty());
                     Some(persistent_data)
                 } else {
                     None
@@ -119,12 +115,9 @@ impl RdfGlanceApp {
             search_results: Vec::new(),
             current_iri: None,
             ref_selection: RefSelection::None,
-            rdfwrap: Box::new(RDFWrap::empty()),
             nav_pos: 0,
             nav_history: vec![],
             display_type: DisplayType::Table,
-            #[cfg(not(target_arch = "wasm32"))]
-            sparql_dialog: None,
             status_message: String::new(),
             type_index: TypeInstanceIndexView::default(),
             system_message: SystemMessage::None,
@@ -132,7 +125,6 @@ impl RdfGlanceApp {
             meta_nodes: SortedNodeLayout::new(),
             persistent_data: persistent_data.unwrap_or(AppPersistentData {
                 last_files: vec![],
-                last_endpoints: vec![],
                 last_projects: vec![],
                 config_data: Config::default(),
             }),
@@ -184,32 +176,18 @@ impl RdfGlanceApp {
     }
 
     fn show_current(&mut self) -> bool {
-        if let Ok(mut rdf_data) = self.rdf_data.write() {
-            let cached_object_index = rdf_data.node_data.get_node_index(&self.object_iri);
-            if let Some(cached_object_index) = cached_object_index {
-                let cached_object = rdf_data.node_data.get_node_by_index(cached_object_index);
-                if let Some((_, cached_object)) = cached_object {
-                    if !cached_object.has_subject {
-                        let new_object = self.rdfwrap.load_object(&self.object_iri, &mut rdf_data.node_data);
-                        if let Some(new_object) = new_object {
-                            self.current_iri = Some(cached_object_index);
-                            rdf_data.node_data.put_node_replace(&self.object_iri, new_object);
-                        }
-                    } else {
-                        self.current_iri = Some(cached_object_index);
+        if let Ok(rdf_data) = self.rdf_data.read() {
+            if let Some(index) = rdf_data.node_data.get_node_index(&self.object_iri) {
+                if let Some((_, node)) = rdf_data.node_data.get_node_by_index(index) {
+                    if node.has_subject {
+                        self.current_iri = Some(index);
+                        return true;
                     }
-                }
-            } else {
-                let new_object = self.rdfwrap.load_object(&self.object_iri, &mut rdf_data.node_data);
-                if let Some(new_object) = new_object {
-                    self.current_iri = Some(rdf_data.node_data.put_node(&self.object_iri, new_object));
-                } else {
-                    self.system_message = SystemMessage::Info(format!("Object not found: {}", self.object_iri));
-                    return false;
                 }
             }
         }
-        true
+        self.system_message = SystemMessage::Info(format!("Object not found: {}", self.object_iri));
+        false
     }
 
     pub fn show_object_by_index(&mut self, index: IriIndex, add_history: bool) {
@@ -243,7 +221,6 @@ impl RdfGlanceApp {
 
     #[cfg(target_arch = "wasm32")]
     pub fn load_ttl(&mut self, file_name: &str, is_dark_mode: bool) {
-        use crate::integration::rdfwrap::RDFWrap;
         let language_filter = self.persistent_data.config_data.language_filter();
         let rdfttl = if let Ok(mut rdf_data) = self.rdf_data.write() {
             Some(RDFWrap::load_file(file_name, &mut rdf_data, &language_filter, None))
@@ -437,7 +414,6 @@ impl RdfGlanceApp {
 
     #[cfg(target_arch = "wasm32")]
     pub fn load_ttl_data(&mut self, file_name: &str, data: &Vec<u8>, is_dark_mode: bool) {
-        use crate::integration::rdfwrap::RDFWrap;
         let language_filter = self.persistent_data.config_data.language_filter();
         let rdfttl = if let Ok(mut rdf_data) = self.rdf_data.write() {
             Some(RDFWrap::load_file_data(
@@ -727,7 +703,6 @@ impl RdfGlanceApp {
 
     pub fn node_change_context(&mut self) -> NodeChangeContext<'_> {
         NodeChangeContext {
-            rdfwrap: &mut self.rdfwrap,
             visible_nodes: &mut self.visible_nodes,
             config: &self.persistent_data.config_data,
         }
@@ -1104,27 +1079,6 @@ impl eframe::App for RdfGlanceApp {
             }
             if action_from_queue || !self.queued_node_actions.is_empty() {
                 ui.ctx().request_repaint();
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            if let Some(dialog) = &mut self.sparql_dialog {
-                let (close_dialog, result) = dialog.show(ui.ctx(), &self.persistent_data.last_endpoints);
-                if close_dialog {
-                    if let Some(endpoint) = result {
-                        use crate::integration::sparql::SparqlAdapter;
-
-                        self.rdfwrap = Box::new(SparqlAdapter::new(&endpoint));
-                        if !endpoint.is_empty()
-                            && !self
-                                .persistent_data
-                                .last_endpoints
-                                .iter()
-                                .any(|e| *e == endpoint.as_str().into())
-                        {
-                            self.persistent_data.last_endpoints.push(endpoint.into());
-                        }
-                    }
-                    self.sparql_dialog = None;
-                }
             }
             /*
             if !self.status_message.is_empty() {

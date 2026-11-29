@@ -129,14 +129,10 @@ impl RdfGlanceApp {
                                 };
                                 table_query.refresh_table_data();
                                 self.visual_query.selected_table = Some(id);
-                                layout_tree(
-                                    ui.available_width() - PANEL_W,
-                                    PANEL_H,
+                                layout_query_tree(
+                                    ui.available_width(),
                                     &mut table_query,
                                     &mut self.visual_query.table_views,
-                                    Vec2::new(TABLE_W, TABLE_H),
-                                    TABLE_H_GAP,
-                                    TABLE_V_GAP,
                                 );
                                 self.visual_query.query.root_table = Some(table_query);
                             }
@@ -198,14 +194,10 @@ impl RdfGlanceApp {
                                 let (tables_pro_row, aggregations_pro_row) = table_query.refresh_table_data();
                                 self.visual_query.query.tables_pro_row = tables_pro_row;
                                 self.visual_query.query.aggregations_pro_row = aggregations_pro_row;
-                                layout_tree(
-                                    ui.available_width() - PANEL_W,
-                                    PANEL_H,
+                                layout_query_tree(
+                                    ui.available_width(),
                                     &mut table_query,
                                     &mut self.visual_query.table_views,
-                                    Vec2::new(TABLE_W, TABLE_H),
-                                    TABLE_H_GAP,
-                                    TABLE_V_GAP,
                                 );
                                 self.visual_query.clear_instances();
                             }
@@ -1206,7 +1198,23 @@ pub fn show_query_table_details(
     }
 }
 
-pub fn layout_tree(
+pub fn layout_query_tree(
+    viewport_width: f32,
+    root: &mut TableQuery,
+    table_views: &mut HashMap<TableQueryId, TableQueryView>,
+) {
+    layout_tree(
+        viewport_width - PANEL_W,
+        PANEL_H,
+        root,
+        table_views,
+        Vec2::new(TABLE_W, TABLE_H),
+        TABLE_H_GAP,
+        TABLE_V_GAP,
+    );
+}
+
+fn layout_tree(
     width: f32,
     height: f32,
     root: &mut TableQuery,

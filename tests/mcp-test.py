@@ -1,11 +1,13 @@
 import argparse
 from contextlib import contextmanager
+import csv
 import html
 import json
 import queue
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -27,6 +29,10 @@ TOOLS_WITHOUT_SCREENSHOTS = [
 	"wg_add_type_instances",
 	"statistics_info",
 	"get_statistics_data",
+	"query_info",
+	"query_reset",
+	"query_get_range",
+	"query_export",
 ]
 
 
@@ -363,6 +369,82 @@ def test_type_instances(client):
 	check(rows["rows"] == [[PERSON_IRI, PERSON_LABEL]], "Unexpected filtered table rows")
 
 
+def test_visual_query(client):
+	language_type = "dbo:ProgrammingLanguage"
+	label_predicate = "rdfs:label"
+	person_column = [PERSON_TYPE, label_predicate]
+	language_column = [language_type, label_predicate]
+	query_result = client.call_tool("query_run", {
+		"query": {
+			"type_iri": PERSON_TYPE,
+			"predicate_filters": [{
+				"predicate_iri": label_predicate,
+				"filter_type": "Equals",
+				"filter_value": PERSON_LABEL,
+			}],
+			"references": [{
+				"predicate": "dbo:designer",
+				"is_outgoing": False,
+				"table_query": {"type_iri": language_type},
+			}],
+		},
+		"columns": [person_column, language_column],
+	})
+	check(query_result["row_count"] == 7, "Expected seven languages designed by Niklaus Wirth")
+	check(query_result["columns"] == [person_column, language_column], "Unexpected Visual Query columns")
+
+	info = client.call_tool("query_info")
+	check(info["row_count"] == query_result["row_count"], "query_info returned an unexpected row count")
+	check(info["columns"] == query_result["columns"], "query_info returned unexpected selected columns")
+	check(info["query"]["type_iri"] == PERSON_TYPE, "query_info returned an unexpected query root")
+
+	page = client.call_tool("query_get_range", {"from": 0, "to": 100, "columns": []})
+	check(len(page["rows"]) == query_result["row_count"], "Unexpected number of Visual Query rows")
+	check(person_column in page["columns"] and language_column in page["columns"], "All-column range omitted selected columns")
+	person_label_index = page["columns"].index(person_column)
+	language_label_index = page["columns"].index(language_column)
+	check(all(row[person_label_index] == PERSON_LABEL for row in page["rows"]), "Person filter did not match Niklaus Wirth")
+	language_labels = [row[language_label_index] for row in page["rows"]]
+	check(all(language_labels), "A language label was missing from the result")
+	check(len(set(language_labels)) == 7, "Expected seven distinct designed languages")
+
+	with tempfile.TemporaryDirectory() as temp_dir:
+		file_name = Path(temp_dir) / "visual_query.csv"
+		csv_result = client.call_tool("query_export", {"file_name": str(file_name)})
+		check(csv_result == str(file_name), "query_export did not return the saved file path")
+		with file_name.open(encoding="utf-8", newline="") as csv_file:
+			csv_rows = list(csv.reader(csv_file))
+		check(len(csv_rows[0]) == 2 and csv_rows[0][0] == csv_rows[0][1], "Unexpected Visual Query CSV headers")
+		check(len(csv_rows) == query_result["row_count"] + 1, "CSV export did not include every query row")
+		check(all(row[0] == PERSON_LABEL for row in csv_rows[1:]), "CSV export omitted the filtered person")
+
+	typing_query = client.call_tool("query_run", {
+		"query": {
+			"type_iri": "dbo:Typing",
+			"references": [{
+				"predicate": "dbp:typing",
+				"is_outgoing": False,
+				"table_query": {
+					"type_iri": language_type,
+					"aggregations": [
+						{"predicate_iri": label_predicate, "aggregation_type": "Count"},
+					],
+				},
+			}],
+		},
+		"columns": [
+			["dbo:Typing", label_predicate],
+		],
+	})
+	check(typing_query["row_count"] > 0, "Expected typing categories in the aggregate query")
+	typing_rows = client.call_tool("query_get_range", {"from": 0, "to": typing_query["row_count"]})
+	label_column = ["dbo:Typing", label_predicate]
+	check(label_column in typing_rows["columns"], "label column is missing")
+
+	reset = client.call_tool("query_reset")
+	check("reset" in reset.lower(), "query_reset did not confirm the reset")
+
+
 def run_tool_tests(client, dataset):
 	test_cases = [
 		(test_data_tools, (dataset,)),
@@ -372,6 +454,7 @@ def run_tool_tests(client, dataset):
 		(test_working_graph_tools, ()),
 		(test_statistics_tools, ()),
 		(test_type_instances, ()),
+		(test_visual_query, ()),
 	]
 	for test_function, arguments in test_cases:
 		with client.report.chapter(test_function.__name__):
@@ -388,7 +471,10 @@ def main():
 	if args.timeout <= 0:
 		parser.error("--timeout must be positive")
 	if not args.executable.is_file():
-		parser.error(f"Executable not found: {args.executable}")
+		parser.error(
+			f'Executable {args.executable} is not found. '
+			'Perhaps you need to run "cargo build --package rdf-glance-desktop-mcp" first'
+		)
 	if not args.dataset.is_file():
 		parser.error(f"Dataset not found: {args.dataset}")
 

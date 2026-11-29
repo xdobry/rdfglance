@@ -73,7 +73,7 @@ pub enum FilterType {
     NotExists,
 }
 
-#[derive(Debug, Clone, Copy, EnumIter, Display, PartialEq)]
+#[derive(Debug, Clone, Copy, EnumIter, Display, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub enum AggregationType {
     #[strum(to_string = "Count")]
     Count,

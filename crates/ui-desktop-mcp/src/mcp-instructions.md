@@ -25,6 +25,14 @@ Rules:
 - wg_run_algorithm returns the available statistic kinds and row count.
 - statistics_info reports currently available statistics; get_statistics_data
 	returns sorted values for one statistic (highest or lowest, default limit 100).
+- Visual Query tools accept prefixed type and predicate IRIs only (for example
+	`dbo:ProgrammingLanguage` and `rdfs:label`); never send full IRIs.
+- query_run validates and runs a Visual Query, then opens the visual_query view.
+	Use query_info for its current structure and columns, query_get_range for
+	result rows, query_export with a file_name path to save the CSV, and
+	query_reset to clear it. An empty columns list means all columns; omitted
+	range columns use the query's selected columns. Ranges are half-open and
+	limited to 100 rows.
 - switch_display selects one of browse, graph, table, prefixes, configuration,
 	meta_graph, statistics, visual_query, or reference_resolver.
 - search: Durchsucht Literale mit search_text; max_result begrenzt die Treffer und öffnet die Browse-Ansicht.

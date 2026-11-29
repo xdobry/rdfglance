@@ -137,7 +137,6 @@ impl RdfGlanceApp {
             if ui.add(s_but).clicked() {
                 if let Ok(rdf_data) = self.rdf_data.read() {
                     let mut node_change_context = NodeChangeContext {
-                        rdfwrap: &mut self.rdfwrap,
                         visible_nodes: &mut self.visible_nodes,
                         config: &self.persistent_data.config_data,
                     };
@@ -187,7 +186,6 @@ impl RdfGlanceApp {
             {
                 if let Ok(rdf_data) = self.rdf_data.read() {
                     let mut node_change_context = NodeChangeContext {
-                        rdfwrap: &mut self.rdfwrap,
                         visible_nodes: &mut self.visible_nodes,
                         config: &self.persistent_data.config_data,
                     };
@@ -205,7 +203,6 @@ impl RdfGlanceApp {
             {
                 if let Ok(rdf_data) = self.rdf_data.read() {
                     let mut node_change_context = NodeChangeContext {
-                        rdfwrap: &mut self.rdfwrap,
                         visible_nodes: &mut self.visible_nodes,
                         config: &self.persistent_data.config_data,
                     };
@@ -341,13 +338,11 @@ Expand Relations - double click on node",
             }
             StyleEdit::None => {
                 if self.ui_state.show_properties {
-                    egui::Panel::right("right_panel")
-                        .exact_size(500.0)
-                        .show(ui, |ui| {
-                            egui::ScrollArea::both().show(ui, |ui| {
-                                node_to_click = self.display_node_details(ui);
-                            });
+                    egui::Panel::right("right_panel").exact_size(500.0).show(ui, |ui| {
+                        egui::ScrollArea::both().show(ui, |ui| {
+                            node_to_click = self.display_node_details(ui);
                         });
+                    });
                     egui::CentralPanel::default().show(ui, |ui| {
                         self.display_graph(ui, &mut node_to_click);
                     });
@@ -1547,7 +1542,6 @@ Expand Relations - double click on node",
                             }
                             NodeContextAction::Expand(expand_type) => {
                                 let mut node_change_context = NodeChangeContext {
-                                    rdfwrap: &mut self.rdfwrap,
                                     visible_nodes: &mut self.visible_nodes,
                                     config: &self.persistent_data.config_data,
                                 };
@@ -1566,7 +1560,6 @@ Expand Relations - double click on node",
                             NodeContextAction::ExpandThisType => {
                                 let types = current_node.highest_priority_types(&self.visualization_style);
                                 let mut node_change_context = NodeChangeContext {
-                                    rdfwrap: &mut self.rdfwrap,
                                     visible_nodes: &mut self.visible_nodes,
                                     config: &self.persistent_data.config_data,
                                 };
@@ -1661,7 +1654,6 @@ Expand Relations - double click on node",
         if let Some(node_to_click) = node_to_click {
             if let Ok(rdf_data) = self.rdf_data.read() {
                 let mut node_change_context = NodeChangeContext {
-                    rdfwrap: &mut self.rdfwrap,
                     visible_nodes: &mut self.visible_nodes,
                     config: &self.persistent_data.config_data,
                 };

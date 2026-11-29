@@ -44,8 +44,8 @@ impl VisualQueryView {
             }
             wtr.write_record(&row)?;
 
-            if self.query.instances.len() == 0 && self.query.aggregated_values.len() == 0 {
-                panic!("no data to csv export");
+            if self.query.instances.is_empty() && self.query.aggregated_values.is_empty() {
+                return wtr.flush();
             }
 
             let instances_chunks: Box<dyn Iterator<Item = &[IriIndex]>> = if self.query.tables_pro_row == 0 {
@@ -138,7 +138,6 @@ mod tests {
             id,
             ..Default::default()
         });
-        view.query.instances.push(instance);
         view.table_views.insert(
             id,
             TableQueryView {
@@ -158,6 +157,17 @@ mod tests {
             },
         );
         let context = LabelContext::new(english, IriDisplay::Prefixed, &rdf_data.prefix_manager);
+        let mut empty_writer = csv::Writer::from_writer(Vec::new());
+        view.export_csv(&mut empty_writer, node_data, &context).unwrap();
+        let empty_data = empty_writer.into_inner().unwrap();
+        let mut empty_reader = csv::Reader::from_reader(empty_data.as_slice());
+        assert_eq!(
+            empty_reader.headers().unwrap().iter().collect::<Vec<_>>(),
+            vec!["rdfs:label"]
+        );
+        assert!(empty_reader.records().next().is_none());
+
+        view.query.instances.push(instance);
         let mut writer = csv::Writer::from_writer(Vec::new());
         view.export_csv(&mut writer, node_data, &context).unwrap();
         let data = writer.into_inner().unwrap();

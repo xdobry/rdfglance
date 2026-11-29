@@ -15,10 +15,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use anyhow::{Context, Result};
 use std::time::Instant;
 
-pub trait RDFAdapter {
-    fn load_object(&mut self, iri: &str, node_data: &mut NodeData) -> Option<NObject>;
-}
-
 pub struct RDFWrap {}
 
 pub struct CountingReader<R> {
@@ -67,10 +63,6 @@ fn collect_rdf_files(dir_name: &str, files: &mut Vec<String>) -> Result<()> {
 }
 
 impl RDFWrap {
-    pub fn empty() -> Self {
-        RDFWrap {}
-    }
-
     pub fn load_from_dir(
         dir_name: &str,
         rdf_data: &mut RdfData,
@@ -990,12 +982,6 @@ impl RDFWrap {
             has_subject: true,
             is_blank_node: false,
         })
-    }
-}
-
-impl RDFAdapter for RDFWrap {
-    fn load_object(&mut self, _iri: &str, _node_data: &mut NodeData) -> Option<NObject> {
-        None
     }
 }
 

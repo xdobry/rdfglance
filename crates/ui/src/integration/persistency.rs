@@ -1126,7 +1126,7 @@ mod tests {
             let duration = start.elapsed();
             println!("Time taken to read ttl {:?}", duration);
         }
-        if let Ok(mut rdf_data) = vs.rdf_data.write() {
+        if let Ok(rdf_data) = vs.rdf_data.read() {
             let label_index = rdf_data.node_data.indexers.predicate_indexer.get_index("rdfs:label");
             assert_eq!(0, label_index);
         }
@@ -1138,20 +1138,9 @@ mod tests {
             .get_node_index("dbr:Rust_(programming_language)");
         assert_eq!(true, node_index.is_some());
         let config = Config::default();
-        if let Ok(mut rdf_data) = vs.rdf_data.write() {
+        assert!(vs.visible_nodes.add_by_index(node_index.unwrap()));
+        if let Ok(rdf_data) = vs.rdf_data.write() {
             let mut node_change_context = NodeChangeContext {
-                rdfwrap: &mut vs.rdfwrap,
-                visible_nodes: &mut vs.visible_nodes,
-                config: &config,
-            };
-            assert_eq!(
-                true,
-                rdf_data.load_object_by_index(node_index.unwrap(), &mut node_change_context)
-            );
-        };
-        if let Ok(mut rdf_data) = vs.rdf_data.write() {
-            let mut node_change_context = NodeChangeContext {
-                rdfwrap: &mut vs.rdfwrap,
                 visible_nodes: &mut vs.visible_nodes,
                 config: &config,
             };

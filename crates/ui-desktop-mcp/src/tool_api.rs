@@ -1,5 +1,5 @@
 use rdf_analytics::domain::type_index::{ReferenceCharacteristics, TypeInstanceIndex};
-use rdf_glance::domain::visual_query::FilterType;
+use rdf_glance::domain::visual_query::{AggregationType, FilterType};
 use rdf_glance::{
     IriIndex,
     domain::{RdfData, graph_model::short_iri},
@@ -230,6 +230,78 @@ pub struct Filter {
     pub operator: FilterType,
 }
 
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+pub struct VisualQuerySpec {
+    pub type_iri: String,
+    #[serde(default)]
+    pub predicate_filters: Vec<VisualQueryFilter>,
+    #[serde(default)]
+    pub references: Vec<VisualQueryReference>,
+    #[serde(default)]
+    pub aggregations: Vec<VisualQueryAggregation>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+pub struct VisualQueryFilter {
+    pub predicate_iri: String,
+    pub filter_type: FilterType,
+    pub filter_value: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+pub struct VisualQueryReference {
+    pub predicate: String,
+    pub table_query: Box<VisualQuerySpec>,
+    #[serde(default = "default_outgoing")]
+    pub is_outgoing: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+pub struct VisualQueryAggregation {
+    pub predicate_iri: String,
+    pub aggregation_type: AggregationType,
+}
+
+fn default_outgoing() -> bool {
+    true
+}
+
+pub type VisualQueryColumn = (String, String);
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+pub struct VisualQueryRunParams {
+    pub query: VisualQuerySpec,
+    #[serde(default)]
+    pub columns: Vec<VisualQueryColumn>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct VisualQueryRangeParams {
+    pub from: usize,
+    pub to: usize,
+    #[serde(default)]
+    pub columns: Option<Vec<VisualQueryColumn>>,
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct VisualQueryInfo {
+    pub row_count: usize,
+    pub columns: Vec<VisualQueryColumn>,
+    pub query: VisualQuerySpec,
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct VisualQueryRunResult {
+    pub row_count: usize,
+    pub columns: Vec<VisualQueryColumn>,
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct VisualQueryRangeResult {
+    pub columns: Vec<VisualQueryColumn>,
+    pub rows: Vec<Vec<String>>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,6 +340,33 @@ mod tests {
                 "Exists",
                 "NotExists"
             ])
+        );
+    }
+
+    #[test]
+    fn visual_query_parameters_deserialize_prefixed_table_query_shape() {
+        let parameters: VisualQueryRunParams = serde_json::from_value(serde_json::json!({
+            "query": {
+                "type_iri": "dbo:ProgrammingLanguage",
+                "predicate_filters": [{
+                    "predicate_iri": "rdfs:label",
+                    "filter_type": "Equals",
+                    "filter_value": "Rust"
+                }],
+                "references": [],
+                "aggregations": [{
+                    "predicate_iri": "rdfs:label",
+                    "aggregation_type": "Count"
+                }]
+            }
+        }))
+        .expect("cleaned TableQuery should deserialize");
+
+        assert_eq!(parameters.query.type_iri, "dbo:ProgrammingLanguage");
+        assert!(parameters.columns.is_empty());
+        assert_eq!(
+            parameters.query.aggregations[0].aggregation_type,
+            AggregationType::Count
         );
     }
 }

@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
 pub struct AppPersistentData {
     pub last_files: Vec<Box<str>>,
-    pub last_endpoints: Vec<Box<str>>,
     #[serde(default = "default_last_projects")]
     pub last_projects: Vec<Box<str>>,
     #[serde(default = "default_config_data")]

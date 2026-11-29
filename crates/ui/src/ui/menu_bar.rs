@@ -210,13 +210,6 @@ impl RdfGlanceApp {
                     self.export_svg_dialog();
                     ui.close_kind(UiKind::Menu);
                 }
-                /*
-                if ui.button("Sparql Endpoint").clicked() {
-                    self.sparql_dialog =
-                        Some(SparqlDialog::new(&self.persistent_data.last_endpoints));
-                    ui.close_menu();
-                }
-                 */
                 if !self.persistent_data.last_files.is_empty() {
                     let mut last_file_clicked: Option<Box<str>> = None;
                     ui.menu_button("Last Imported Files:", |ui| {

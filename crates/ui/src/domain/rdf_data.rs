@@ -1,14 +1,13 @@
 use fixedbitset::FixedBitSet;
+use rayon::prelude::*;
 use std::{
     cmp::Reverse,
     collections::{BTreeSet, BinaryHeap, HashSet},
 };
-use rayon::prelude::*;
 
 use crate::{
     IriIndex,
     domain::{Literal, NodeData, config::Config, prefix_manager::PrefixManager},
-    integration::rdfwrap::RDFAdapter,
     support::SortedVec,
     ui::graph_view::{NeighborPos, update_layout_edges},
     uistate::layout::SortedNodeLayout,
@@ -32,7 +31,6 @@ pub enum ExpandType {
 }
 
 pub struct NodeChangeContext<'a> {
-    pub rdfwrap: &'a mut Box<dyn RDFAdapter>,
     pub visible_nodes: &'a mut SortedNodeLayout,
     pub config: &'a Config,
 }
@@ -276,22 +274,6 @@ impl RdfData {
         }
     }
 
-    pub fn load_object_by_index(&mut self, index: IriIndex, node_change_context: &mut NodeChangeContext) -> bool {
-        let node = self.node_data.get_node_by_index_mut(index);
-        if let Some((node_iri, node)) = node {
-            if node.has_subject {
-                return node_change_context.visible_nodes.add_by_index(index);
-            } else {
-                let node_iri = node_iri.clone();
-                let new_object = node_change_context.rdfwrap.load_object(&node_iri, &mut self.node_data);
-                if let Some(new_object) = new_object {
-                    self.node_data.put_node_replace(&node_iri, new_object);
-                }
-            }
-        }
-        false
-    }
-
     pub fn expand_all(&self, node_change_context: &mut NodeChangeContext, hidden_predicates: &SortedVec) -> bool {
         let mut refs_to_expand: HashSet<IriIndex> = HashSet::new();
         let mut parent_ref: Vec<(IriIndex, IriIndex)> = Vec::new();
@@ -409,11 +391,26 @@ mod tests {
         assert_eq!(
             results,
             vec![
-                SearchResult { node_index, found_property_index: short_property },
-                SearchResult { node_index, found_property_index: lang_short_property },
-                SearchResult { node_index, found_property_index: string_property },
-                SearchResult { node_index, found_property_index: lang_string_property },
-                SearchResult { node_index, found_property_index: typed_string_property },
+                SearchResult {
+                    node_index,
+                    found_property_index: short_property
+                },
+                SearchResult {
+                    node_index,
+                    found_property_index: lang_short_property
+                },
+                SearchResult {
+                    node_index,
+                    found_property_index: string_property
+                },
+                SearchResult {
+                    node_index,
+                    found_property_index: lang_string_property
+                },
+                SearchResult {
+                    node_index,
+                    found_property_index: typed_string_property
+                },
             ]
         );
         assert!(rdf_data.search_nodes("").is_empty());

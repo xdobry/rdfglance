@@ -24,6 +24,12 @@ assistant to selected RDFGlance features.
   (at most 100 per call).
 - `show_node` opens a node in the browse view; `get_node_info` returns its
   types, properties, and references.
+- `query_run`, `query_info`, `query_get_range`, `query_export`, and
+  `query_reset` run and manage Visual Queries. Visual Query type, predicate,
+  and column identifiers must use known prefixes (for example
+  `dbo:ProgrammingLanguage` and `rdfs:label`), not full IRIs. Result ranges are
+  half-open and limited to 100 rows. `query_export` writes the complete result
+  to the requested `file_name` and returns the saved path.
 
 The server operates on the dataset open in the RDFGlance desktop app. It is
 not a general-purpose SPARQL endpoint.

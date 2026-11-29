@@ -191,54 +191,54 @@ state: not defined
 
 # Visual Query
 
-Run visual query from agent.
-Pass query structure as json (corresponding to TableQuery).
-Sonst sehr ählich zu table (type_instances)
-Sortieren, Export (CSV), Range, Columns
+Run a Visual Query from an agent by passing a JSON query structure corresponding
+to `TableQuery`. Use prefixed IRIs only. The tools also expose the result range,
+selected columns, and CSV export.
 
 
 ## tool: query_run
 
-state: to be implemented
+state: implemented
 
-parameter: json and (cleaned from ui) version TableQuery. So use shorten iri for types and predicates.
-For columns transport only visible columns if (empty all column).
+parameter: JSON with a (cleaned from UI) TableQuery structure. Use prefixed IRIs only for types and predicates.
 The app should build visual query, run it and switch to visual query tab.
 The TableQuery need to be checked if all types and predicates (for the type so use type_index) exists
 If errors are found the error message should describe the exact reason
 
-return - 
-
-row_count: int
-columns (tuples of type and predicate)
+returns `row_count` and `columns` (tuples of type and predicate).
 
 ## tool: query_info
 
-state: to be implemented
+state: implemented
 
-return 
-row_count: int
-column: (type of type and predicate)
-query: the same structure as input parameter from TableQuery
+returns `row_count`, `query` with
+the same structure as the input parameter.
 
 
 ## tool: query_reset
 
-state: to be implemented
+state: implemented
 
 reset the query and drop all result
 
 ## tool: query_export
 
-state: to be implemented
+state: implemented
 
-Return query result table as csv. If not query exists return error that query_run must be used first
+argument: file_name (output file path)
+
+It should use same csv export funcitonality as in ui.
+Write the query result table as CSV to the requested file and return the saved
+file path.
+If not query exists return error that query_run must be used first
 
 ## tool: query_get_range
 
-state: to be implemented
+state: implemented
 
-Return the row range from the query result (see also get_type_instance_range)
+Return the half-open row range from the query result, limited to 100 rows
+(see also `get_type_instance_range`). Omitted columns use the query's selected
+columns; an empty list returns all query columns.
 
 
 

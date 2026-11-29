@@ -4792,6 +4792,7 @@ version = "0.2.0"
 dependencies = [
  "axum",
  "clap",
+ "csv",
  "eframe",
  "egui",
  "image 0.25.10",

@@ -22,7 +22,8 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::tool_api::{
     DATASET_PROFILE_RESOURCE_URI, DatasetProfile, Filter, InstanceQueryRangeResult, InstanceQueryResult, NodeInfo,
-    SearchNodeResult,
+    SearchNodeResult, VisualQueryInfo, VisualQueryRangeParams, VisualQueryRangeResult, VisualQueryRunParams,
+    VisualQueryRunResult,
 };
 use crate::working_graph::{
     AddTypeInstancesParams, AlgorithmParams, ExpandParams, GetStatisticsDataParams, GraphInfo, NodeListParams,
@@ -68,6 +69,11 @@ pub struct SearchParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct TakeScreenShotParams {
     pub target_file_location: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct QueryExportParams {
+    pub file_name: String,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, JsonSchema, Serialize)]
@@ -170,6 +176,24 @@ mod tests {
     }
 
     #[test]
+    fn query_export_requires_file_name() {
+        let parameters: QueryExportParams = serde_json::from_value(serde_json::json!({
+            "file_name": "exports/query.csv"
+        }))
+        .expect("query export path should deserialize");
+        assert_eq!(parameters.file_name, "exports/query.csv");
+        assert!(serde_json::from_value::<QueryExportParams>(serde_json::json!({})).is_err());
+
+        let schema = serde_json::to_value(rmcp::schemars::schema_for!(QueryExportParams))
+            .expect("request schema should serialize");
+        assert!(
+            schema["required"]
+                .as_array()
+                .is_some_and(|required| required.iter().any(|field| field == "file_name"))
+        );
+    }
+
+    #[test]
     fn switch_display_accepts_display_type_names() {
         let parameters: SwitchDisplayParams = serde_json::from_value(serde_json::json!({
             "display_type": "visual_query"
@@ -224,7 +248,9 @@ mod tests {
         })
         .await
         .expect("follow-up repaint without user input");
-        reply.send(Ok("screenshot.png".to_string())).expect("screenshot receiver");
+        reply
+            .send(Ok("screenshot.png".to_string()))
+            .expect("screenshot receiver");
         let Json(path) = screenshot.await.expect("screenshot task").expect("screenshot response");
         assert_eq!(path, "screenshot.png");
 
@@ -292,6 +318,24 @@ pub enum UiCommand {
     GetTypeInstanceRange {
         parameters: GetTypeInstanceRangeParams,
         reply: oneshot::Sender<Result<InstanceQueryRangeResult, String>>,
+    },
+    QueryRun {
+        parameters: VisualQueryRunParams,
+        reply: oneshot::Sender<Result<VisualQueryRunResult, String>>,
+    },
+    QueryInfo {
+        reply: oneshot::Sender<Result<VisualQueryInfo, String>>,
+    },
+    QueryReset {
+        reply: oneshot::Sender<Result<String, String>>,
+    },
+    QueryExport {
+        file_name: String,
+        reply: oneshot::Sender<Result<String, String>>,
+    },
+    QueryGetRange {
+        parameters: VisualQueryRangeParams,
+        reply: oneshot::Sender<Result<VisualQueryRangeResult, String>>,
     },
     ShowNode {
         parameters: ShowNodeParams,
@@ -686,6 +730,102 @@ impl MyMcpServer {
         Ok(Json(result))
     }
 
+    #[tool(
+        description = "Run a Visual Query using prefixed type and predicate IRIs. Omit columns or pass an empty list to include all result columns."
+    )]
+    async fn query_run(
+        &self,
+        Parameters(parameters): Parameters<VisualQueryRunParams>,
+    ) -> Result<Json<VisualQueryRunResult>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::QueryRun { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(description = "Get the current Visual Query, its result columns, and row count")]
+    async fn query_info(&self) -> Result<Json<VisualQueryInfo>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::QueryInfo { reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(description = "Reset the current Visual Query and discard its result")]
+    async fn query_reset(&self) -> Result<Json<String>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::QueryReset { reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(description = "Export the current Visual Query result as CSV to file_name and return the saved path")]
+    async fn query_export(
+        &self,
+        Parameters(parameters): Parameters<QueryExportParams>,
+    ) -> Result<Json<String>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::QueryExport {
+                file_name: parameters.file_name,
+                reply,
+            })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(
+        description = "Get a Visual Query result range [from, to), limited to 100 rows. Omit columns to return the query's selected columns, or pass an empty list to return all columns."
+    )]
+    async fn query_get_range(
+        &self,
+        Parameters(parameters): Parameters<VisualQueryRangeParams>,
+    ) -> Result<Json<VisualQueryRangeResult>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::QueryGetRange { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
     #[tool(description = "Show the RDF node with the given IRI in the browse view")]
     async fn show_node(&self, Parameters(args): Parameters<ShowNodeParams>) -> Result<Json<String>, McpError> {
         let (reply_tx, reply_rx) = oneshot::channel();
@@ -709,7 +849,10 @@ impl MyMcpServer {
     }
 
     #[tool(description = "Full-text search RDF literals and show up to max_result matches in the browse view")]
-    async fn search(&self, Parameters(args): Parameters<SearchParams>) -> Result<Json<Vec<SearchNodeResult>>, McpError> {
+    async fn search(
+        &self,
+        Parameters(args): Parameters<SearchParams>,
+    ) -> Result<Json<Vec<SearchNodeResult>>, McpError> {
         let (reply_tx, reply_rx) = oneshot::channel();
 
         self.ui_tx
