@@ -1,0 +1,2 @@
+microsoft-copilot-sdk
+PyYAML

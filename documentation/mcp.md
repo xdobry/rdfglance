@@ -29,7 +29,102 @@ assistant to selected RDFGlance features.
   and column identifiers must use known prefixes (for example
   `dbo:ProgrammingLanguage` and `rdfs:label`), not full IRIs. Result ranges are
   half-open and limited to 100 rows. `query_export` writes the complete result
-  to the requested `file_name` and returns the saved path.
+  to the requested `file_name` and returns the saved path. Set
+  `visible_predicates` on each query node to choose the predicate columns shown
+  for that table; omitting it or using an empty list shows all predicates.
+  Each node can also set `sorting` to ordered `[predicate, is_asc]` pairs;
+  the first pair is the primary sort key. A sort predicate can match either an
+  instance column or an aggregation column on that node.
+  Returned column objects include `predicate`, `type`, `aggregation` (null for
+  non-aggregated columns), and `table_idx` (the zero-based table order).
+  Pass the same object shape to `query_get_range.columns` to select columns.
+
+### Visual Query examples
+
+Pass the following object as the `query_run` tool arguments to find the
+programming languages designed by Niklaus Wirth. The reference is incoming
+from the person to the language, so `is_outgoing` is `false`.
+
+```json
+{
+  "query": {
+    "type_iri": "dbo:Person",
+    "visible_predicates": ["rdfs:label"],
+    "predicate_filters": [
+      {
+        "predicate_iri": "rdfs:label",
+        "filter_type": "Equals",
+        "filter_value": "Niklaus Wirth"
+      }
+    ],
+    "references": [
+      {
+        "predicate": "dbo:designer",
+        "is_outgoing": false,
+        "table_query": {
+          "type_iri": "dbo:ProgrammingLanguage",
+          "visible_predicates": ["rdfs:label"]
+        }
+      }
+    ]
+  }
+}
+```
+
+Each nested `table_query` is another query node and can set its own
+`visible_predicates`, `sorting`, filters, references, or aggregations.
+
+This example groups programming languages by typing category, counts the
+language labels for each category, and sorts by that count descending.
+`sorting` is an ordered list of `[predicate, is_asc]` pairs; the first pair is
+the primary key. A sorting predicate matching an aggregation on the same node
+sorts by the aggregate value.
+
+```json
+{
+  "query": {
+    "type_iri": "dbo:Typing",
+    "visible_predicates": ["rdfs:label"],
+    "references": [
+      {
+        "predicate": "dbp:typing",
+        "is_outgoing": false,
+        "table_query": {
+          "type_iri": "dbo:ProgrammingLanguage",
+          "visible_predicates": ["rdfs:label"],
+          "aggregations": [
+            {
+              "predicate_iri": "rdfs:label",
+              "aggregation_type": "Count"
+            }
+          ],
+          "sorting": [["rdfs:label", false]]
+        }
+      }
+    ]
+  }
+}
+```
+
+The aggregate query returns column metadata in table order, including both the
+typing-category label and the aggregation:
+
+```json
+[
+  {
+    "predicate": "rdfs:label",
+    "type": "dbo:Typing",
+    "aggregation": null,
+    "table_idx": 0
+  },
+  {
+    "predicate": "rdfs:label",
+    "type": "dbo:ProgrammingLanguage",
+    "aggregation": "Count",
+    "table_idx": 1
+  }
+]
+```
 
 The server operates on the dataset open in the RDFGlance desktop app. It is
 not a general-purpose SPARQL endpoint.

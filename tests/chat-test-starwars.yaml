@@ -1,0 +1,60 @@
+chat:
+  # Example conversation
+  - user: Load the Star Wars dataset from file sample-rdf-data\starwars-data_eng.ttl. What is this dataset about?
+    expected_tool: load_data
+  - user: Which characters appear in the most films, and which actors portray them?
+  - user: Show the relationships between Luke Skywalker, Darth Vader, Leia, and Han Solo.
+
+  # Dataset discovery and understanding
+  - user: What is this dataset about?
+  - user: What are the main entity types and how are they connected?
+  - user: How many films, characters, actors, and planets are represented?
+  - user: What properties describe a character? Show examples.
+  - user: Are there multiple vocabularies or ontologies in this dataset?
+  - user: What interesting questions could I ask about this dataset?
+
+  # Entity search and tabular analysis
+  - user: Which characters appear in the most films?
+  - user: Which actors portray more than one character?
+  - user: List all films released after 1980, sorted by year.
+  - user: Which planets have the most associated characters?
+  - user: Find characters whose names contain 'Skywalker'.
+  - user: Show a table of films, their directors, and their release years.
+
+  # Relationship exploration and paths
+  - user: How are Luke Skywalker and Darth Vader connected?
+  - user: Find the shortest connection between Yoda and Han Solo.
+  - user: Which characters have appeared together in at least three films?
+  - user: Show all actors within two relationship steps of Luke Skywalker.
+  - user: Which characters connect the original and prequel trilogies?
+  - user: Show the subgraph of characters, actors, and films connected to Leia.
+
+  # Centrality and importance
+  - user: Who are the ten most central characters in the Star Wars network?
+  - user: Which characters act as bridges between otherwise separate groups?
+  - user: Compare the top characters by degree, PageRank, and betweenness.
+  - user: Which characters are important despite appearing in relatively few films?
+  - user: Who is most centrally located in the character co-appearance network?
+  - user: Highlight the top 5% of characters by PageRank in the graph.
+
+  # MCP tool examples
+  - user: What is this about?
+  - user: How is the data structured?
+  - user: Which actors play multiple characters?
+
+  # Visual query examples
+  - user: Find all characters who appear in at least three films together with Luke Skywalker, and show their actors.
+  - user: Exclude animated films and sort by the number of shared appearances.
+
+  # Multi-step investigation
+  #- user: Find the most important entities using graph centrality.
+  #- user: Why is this entity important?
+  #- user: Show the subgraph that explains its centrality.
+  #- user: Are there communities in this graph?
+  #- user: Color the communities and highlight the entities connecting them.
+  #- user: Summarize the findings and identify anything surprising.
+
+  # Working graph examples
+  #- user: Find the most central characters connected to films in the original Star Wars trilogy.
+  #- user: Which nodes are most central in my current graph?
+  #- user: Compare centrality in this graph with centrality across all films.

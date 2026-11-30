@@ -731,7 +731,7 @@ impl MyMcpServer {
     }
 
     #[tool(
-        description = "Run a Visual Query using prefixed type and predicate IRIs. Omit columns or pass an empty list to include all result columns."
+        description = "Run a Visual Query using prefixed type and predicate IRIs. Set visible_predicates on each query node to choose its visible predicate columns; omit it or pass an empty list to show all predicates. Set sorting to ordered [predicate, is_asc] pairs to sort matching instance or aggregation columns."
     )]
     async fn query_run(
         &self,
@@ -806,7 +806,7 @@ impl MyMcpServer {
     }
 
     #[tool(
-        description = "Get a Visual Query result range [from, to), limited to 100 rows. Omit columns to return the query's selected columns, or pass an empty list to return all columns."
+        description = "Get a Visual Query result range [from, to), limited to 100 rows. Column objects use predicate, type, optional aggregation, and table_idx fields. Omit columns to return the query's visible columns, or pass an empty list to return all columns."
     )]
     async fn query_get_range(
         &self,

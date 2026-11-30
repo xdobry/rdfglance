@@ -1,0 +1,44 @@
+info:
+  name: initialize
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{mcp}}"
+  headers:
+    - name: Accept
+      value: application/json, text/event-stream
+  body:
+    type: json
+    data: |-
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2024-11-05",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "bruno-client",
+            "version": "1.0.0"
+          }
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const sessionId = res.getHeader('mcp-session-id');
+        if (sessionId) {
+          bru.setEnvVar('sessionId', sessionId);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

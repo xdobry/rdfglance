@@ -372,11 +372,22 @@ def test_type_instances(client):
 def test_visual_query(client):
 	language_type = "dbo:ProgrammingLanguage"
 	label_predicate = "rdfs:label"
-	person_column = [PERSON_TYPE, label_predicate]
-	language_column = [language_type, label_predicate]
+	person_column = {
+		"predicate": label_predicate,
+		"type": PERSON_TYPE,
+		"aggregation": None,
+		"table_idx": 0,
+	}
+	language_column = {
+		"predicate": label_predicate,
+		"type": language_type,
+		"aggregation": None,
+		"table_idx": 1,
+	}
 	query_result = client.call_tool("query_run", {
 		"query": {
 			"type_iri": PERSON_TYPE,
+			"visible_predicates": [label_predicate],
 			"predicate_filters": [{
 				"predicate_iri": label_predicate,
 				"filter_type": "Equals",
@@ -385,10 +396,12 @@ def test_visual_query(client):
 			"references": [{
 				"predicate": "dbo:designer",
 				"is_outgoing": False,
-				"table_query": {"type_iri": language_type},
+				"table_query": {
+					"type_iri": language_type,
+					"visible_predicates": [label_predicate],
+				},
 			}],
 		},
-		"columns": [person_column, language_column],
 	})
 	check(query_result["row_count"] == 7, "Expected seven languages designed by Niklaus Wirth")
 	check(query_result["columns"] == [person_column, language_column], "Unexpected Visual Query columns")
@@ -407,6 +420,12 @@ def test_visual_query(client):
 	language_labels = [row[language_label_index] for row in page["rows"]]
 	check(all(language_labels), "A language label was missing from the result")
 	check(len(set(language_labels)) == 7, "Expected seven distinct designed languages")
+	selected_page = client.call_tool("query_get_range", {
+		"from": 0,
+		"to": 1,
+		"columns": [person_column],
+	})
+	check(selected_page["columns"] == [person_column], "Structured column selection was not respected")
 
 	with tempfile.TemporaryDirectory() as temp_dir:
 		file_name = Path(temp_dir) / "visual_query.csv"
@@ -415,31 +434,58 @@ def test_visual_query(client):
 		with file_name.open(encoding="utf-8", newline="") as csv_file:
 			csv_rows = list(csv.reader(csv_file))
 		check(len(csv_rows[0]) == 2 and csv_rows[0][0] == csv_rows[0][1], "Unexpected Visual Query CSV headers")
+		check(len(csv_rows[0]) == len(info["columns"]), "CSV columns differ from Visual Query column metadata")
 		check(len(csv_rows) == query_result["row_count"] + 1, "CSV export did not include every query row")
 		check(all(row[0] == PERSON_LABEL for row in csv_rows[1:]), "CSV export omitted the filtered person")
 
 	typing_query = client.call_tool("query_run", {
 		"query": {
 			"type_iri": "dbo:Typing",
+			"visible_predicates": [label_predicate],
 			"references": [{
 				"predicate": "dbp:typing",
 				"is_outgoing": False,
 				"table_query": {
 					"type_iri": language_type,
+					"visible_predicates": [label_predicate],
 					"aggregations": [
 						{"predicate_iri": label_predicate, "aggregation_type": "Count"},
 					],
+					"sorting": [[label_predicate, False]],
 				},
 			}],
 		},
-		"columns": [
-			["dbo:Typing", label_predicate],
-		],
 	})
 	check(typing_query["row_count"] > 0, "Expected typing categories in the aggregate query")
 	typing_rows = client.call_tool("query_get_range", {"from": 0, "to": typing_query["row_count"]})
-	label_column = ["dbo:Typing", label_predicate]
+	typing_info = client.call_tool("query_info")
+	check(typing_info["columns"] == typing_rows["columns"], "Aggregated query_info columns differ from the table")
+	with tempfile.TemporaryDirectory() as temp_dir:
+		file_name = Path(temp_dir) / "aggregated_visual_query.csv"
+		client.call_tool("query_export", {"file_name": str(file_name)})
+		with file_name.open(encoding="utf-8", newline="") as csv_file:
+			headers = next(csv.reader(csv_file))
+		check(
+			len(headers) == len(typing_info["columns"]),
+			"Aggregated CSV columns differ from Visual Query column metadata",
+		)
+	label_column = {
+		"predicate": label_predicate,
+		"type": "dbo:Typing",
+		"aggregation": None,
+		"table_idx": 0,
+	}
 	check(label_column in typing_rows["columns"], "label column is missing")
+	aggregation_column = {
+		"predicate": label_predicate,
+		"type": language_type,
+		"aggregation": "Count",
+		"table_idx": 1,
+	}
+	check(aggregation_column in typing_rows["columns"], "aggregation column is missing")
+	aggregation_index = typing_rows["columns"].index(aggregation_column)
+	counts = [int(row[aggregation_index]) for row in typing_rows["rows"]]
+	check(counts == sorted(counts, reverse=True), "Aggregation sorting did not order counts descending")
 
 	reset = client.call_tool("query_reset")
 	check("reset" in reset.lower(), "query_reset did not confirm the reset")

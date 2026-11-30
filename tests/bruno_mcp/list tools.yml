@@ -1,0 +1,29 @@
+info:
+  name: list tools
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{mcp}}"
+  headers:
+    - name: Accept
+      value: application/json, text/event-stream
+    - name: mcp-session-id
+      value: "{{sessionId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

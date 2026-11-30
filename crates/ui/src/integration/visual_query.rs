@@ -4,11 +4,61 @@ use crate::{
     IriIndex,
     domain::{
         LabelContext, NodeData,
-        visual_query::{AggregatedValue, VisualQueryView},
+        visual_query::{AggregatedValue, AggregationType, VisualQueryView},
     },
 };
 
+#[derive(Clone, Copy)]
+pub struct VisualQueryExportColumn {
+    pub table_idx: usize,
+    pub type_iri: IriIndex,
+    pub predicate_index: IriIndex,
+    pub aggregation_type: Option<AggregationType>,
+    pub source_index: usize,
+}
+
 impl VisualQueryView {
+    pub fn export_columns(&self) -> Vec<VisualQueryExportColumn> {
+        let Some(root_table) = self.query.root_table.as_ref() else {
+            return Vec::new();
+        };
+        let mut columns = Vec::new();
+        let mut has_aggregation = false;
+        for (table_idx, table) in root_table.iter_tables().enumerate() {
+            if !table.aggregations.is_empty() {
+                has_aggregation = true;
+                columns.extend(
+                    table
+                        .aggregations
+                        .iter()
+                        .enumerate()
+                        .map(|(offset, aggregation)| VisualQueryExportColumn {
+                            table_idx,
+                            type_iri: table.type_iri,
+                            predicate_index: aggregation.predicate_iri,
+                            aggregation_type: Some(aggregation.aggregation_type),
+                            source_index: table.aggregation_index + offset,
+                        }),
+                );
+            } else if !has_aggregation {
+                columns.extend(
+                    self.table_views[&table.id]
+                        .visible_predicates
+                        .iter()
+                        .filter(|column| column.visible)
+                        .map(|column| VisualQueryExportColumn {
+                            table_idx,
+                            type_iri: table.type_iri,
+                            predicate_index: column.predicate_index,
+                            aggregation_type: None,
+                            source_index: table.row_index,
+                        }),
+                );
+            }
+        }
+        columns
+    }
+
     pub fn export_csv<W: io::Write>(
         &self,
         wtr: &mut csv::Writer<W>,
@@ -17,29 +67,13 @@ impl VisualQueryView {
     ) -> std::io::Result<()> {
         if let Some(root_table) = self.query.root_table.as_ref() {
             let mut row: Vec<String> = Vec::new();
-            let mut has_aggregation = false;
-            for table in root_table.iter_tables() {
-                if table.aggregations.len() == 0 {
-                    if !has_aggregation {
-                        for column in self.table_views[&table.id].visible_predicates.iter() {
-                            if column.visible {
-                                let predicate_label = node_data.predicate_display(
-                                    column.predicate_index,
-                                    &label_context,
-                                    &node_data.indexers,
-                                );
-                                row.push(predicate_label.as_str().to_string());
-                            }
-                        }
-                    }
+            for column in self.export_columns() {
+                let predicate_label =
+                    node_data.predicate_display(column.predicate_index, label_context, &node_data.indexers);
+                if let Some(aggregation_type) = column.aggregation_type {
+                    row.push(format!("{}({})", aggregation_type, predicate_label.as_str()));
                 } else {
-                    has_aggregation = true;
-                    for aggr in table.aggregations.iter() {
-                        let predicate_label =
-                            node_data.predicate_display(aggr.predicate_iri, &label_context, &node_data.indexers);
-                        let aggr_label = format!("{}({})", aggr.aggregation_type, predicate_label.as_str());
-                        row.push(aggr_label);
-                    }
+                    row.push(predicate_label.as_str().to_string());
                 }
             }
             wtr.write_record(&row)?;

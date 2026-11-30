@@ -1,0 +1,59 @@
+info:
+  name: query_run aggr
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{mcp}}"
+  headers:
+    - name: Accept
+      value: application/json, text/event-stream
+    - name: mcp-session-id
+      value: "{{sessionId}}"
+  body:
+    type: json
+    data: |
+      {
+        "jsonrpc": "2.0",
+        "method": "tools/call",
+        "id": 4,
+        "params": {
+          "name": "query_run",
+          "arguments": {
+        "query": {
+          "type_iri": "dbo:Typing",
+          "visible_predicates": [
+            "rdfs:label"
+          ],
+          "references": [
+            {
+              "predicate": "dbp:typing",
+              "is_outgoing": false,
+              "table_query": {
+                "type_iri": "dbo:ProgrammingLanguage",
+                "visible_predicates": [
+                  "rdfs:label"
+                ],
+                "aggregations": [
+                  {
+                    "predicate_iri": "rdfs:label",
+                    "aggregation_type": "Count"
+                  }
+                ],
+                "sorting": [["rdfs:label", false]]
+              }
+            }
+          ]
+        }
+      }
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

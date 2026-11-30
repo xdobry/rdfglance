@@ -234,6 +234,10 @@ pub struct Filter {
 pub struct VisualQuerySpec {
     pub type_iri: String,
     #[serde(default)]
+    pub visible_predicates: Vec<String>,
+    #[serde(default)]
+    pub sorting: Vec<(String, bool)>,
+    #[serde(default)]
     pub predicate_filters: Vec<VisualQueryFilter>,
     #[serde(default)]
     pub references: Vec<VisualQueryReference>,
@@ -266,13 +270,19 @@ fn default_outgoing() -> bool {
     true
 }
 
-pub type VisualQueryColumn = (String, String);
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+pub struct VisualQueryColumn {
+    pub predicate: String,
+    #[serde(rename = "type")]
+    pub type_iri: String,
+    #[serde(default)]
+    pub aggregation: Option<AggregationType>,
+    pub table_idx: usize,
+}
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct VisualQueryRunParams {
     pub query: VisualQuerySpec,
-    #[serde(default)]
-    pub columns: Vec<VisualQueryColumn>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -348,6 +358,8 @@ mod tests {
         let parameters: VisualQueryRunParams = serde_json::from_value(serde_json::json!({
             "query": {
                 "type_iri": "dbo:ProgrammingLanguage",
+                "visible_predicates": ["rdfs:label"],
+                "sorting": [["rdfs:label", true]],
                 "predicate_filters": [{
                     "predicate_iri": "rdfs:label",
                     "filter_type": "Equals",
@@ -363,10 +375,38 @@ mod tests {
         .expect("cleaned TableQuery should deserialize");
 
         assert_eq!(parameters.query.type_iri, "dbo:ProgrammingLanguage");
-        assert!(parameters.columns.is_empty());
+        assert_eq!(parameters.query.visible_predicates, vec!["rdfs:label"]);
+        assert_eq!(
+            parameters.query.sorting,
+            vec![("rdfs:label".to_string(), true)]
+        );
         assert_eq!(
             parameters.query.aggregations[0].aggregation_type,
             AggregationType::Count
         );
+    }
+
+    #[test]
+    fn visual_query_column_uses_the_export_metadata_shape() {
+        let column = VisualQueryColumn {
+            predicate: "rdfs:label".to_string(),
+            type_iri: "dbo:Person".to_string(),
+            aggregation: Some(AggregationType::Count),
+            table_idx: 1,
+        };
+
+        let json = serde_json::to_value(&column).expect("column metadata should serialize");
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "predicate": "rdfs:label",
+                "type": "dbo:Person",
+                "aggregation": "Count",
+                "table_idx": 1
+            })
+        );
+        let deserialized: VisualQueryColumn =
+            serde_json::from_value(json).expect("column metadata should deserialize");
+        assert_eq!(deserialized, column);
     }
 }

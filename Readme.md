@@ -59,6 +59,22 @@ the data and visual views; the assistant helps you navigate them.
 See the [MCP guide](documentation/mcp.md) for setup instructions, supported
 tools, and an example conversation.
 
+### Automated Copilot chat tests
+
+The scripted chat runner uses the Copilot SDK and the desktop MCP server:
+
+```powershell
+python -m pip install -r tests/requirements-chat-test.txt
+cargo build --package rdf-glance-desktop-mcp
+python tests/chat-test.py
+```
+
+By default it runs `tests/chat-test-programming.yaml` and writes an HTML report
+to `target/chat-test-report/index.html`. Use `--config`, `--dataset`,
+`--executable`, `--model`, or `--report` to override those defaults, and
+`--validate-only` to check a YAML file without starting Copilot. Copilot CLI
+authentication must already be configured for the account running the test.
+
 ## Features
 
 RDFGlance offers the following visualization capabilities for RDF data:
