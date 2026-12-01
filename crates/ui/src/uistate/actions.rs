@@ -14,6 +14,8 @@ pub enum NodeContextAction {
     HideThisType,
     HideOther,
     HideOtherTypes,
+    HideByCluster,
+    HideByClusterOther,
     HideUnrelated,
     HideUnconnected,
     HideOrphans,

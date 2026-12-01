@@ -45,7 +45,7 @@ struct ReferencesState {
 }
 
 impl NodeContextAction {
-    fn show_menu(ui: &mut egui::Ui, opened_by_keyboard: bool, has_zoom: bool) -> NodeContextAction {
+    fn show_menu(ui: &mut egui::Ui, opened_by_keyboard: bool, has_zoom: bool, has_cluster: bool) -> NodeContextAction {
         let hide_button = ui.button("Hide (H)");
         if opened_by_keyboard {
             hide_button.request_focus();
@@ -64,6 +64,18 @@ impl NodeContextAction {
         }
         if ui.button("Hide other types").clicked() {
             return NodeContextAction::HideOtherTypes;
+        }
+        if ui
+            .add_enabled(has_cluster, egui::Button::new("Hide this cluster"))
+            .clicked()
+        {
+            return NodeContextAction::HideByCluster;
+        }
+        if ui
+            .add_enabled(has_cluster, egui::Button::new("Hide other clusters"))
+            .clicked()
+        {
+            return NodeContextAction::HideByClusterOther;
         }
         if ui.button("Hide unrelated").clicked() {
             return NodeContextAction::HideUnrelated;
@@ -1349,9 +1361,15 @@ Expand Relations - double click on node",
         }
         let mut node_action: NodeContextAction = NodeContextAction::None;
         popup_at(ui, popup_id, self.ui_state.context_menu_pos, 200.0, |ui| {
-            if let Some(_node_index) = &self.ui_state.context_menu_node {
+            if let Some(node_index) = self.ui_state.context_menu_node {
                 let has_zoom = self.visible_nodes.has_semantic_zoom && self.ui_state.semantic_zoom_magnitude > 1;
-                node_action = NodeContextAction::show_menu(ui, self.ui_state.context_menu_opened_by_keyboard, has_zoom);
+                let has_cluster = self.visible_nodes.cluster_of(node_index).is_some();
+                node_action = NodeContextAction::show_menu(
+                    ui,
+                    self.ui_state.context_menu_opened_by_keyboard,
+                    has_zoom,
+                    has_cluster,
+                );
                 self.ui_state.context_menu_opened_by_keyboard = false;
                 if !matches!(node_action, NodeContextAction::None) {
                     Popup::close_id(ctx, popup_id);
@@ -1469,6 +1487,20 @@ Expand Relations - double click on node",
                                     }
                                 }
                                 check_selection = true;
+                            }
+                            NodeContextAction::HideByCluster | NodeContextAction::HideByClusterOther => {
+                                let other = matches!(node_action, NodeContextAction::HideByClusterOther);
+                                if self.visible_nodes.hide_by_cluster(
+                                    current_index,
+                                    other,
+                                    &self.ui_state.hidden_predicates,
+                                ) {
+                                    self.visible_nodes.start_layout(
+                                        &self.persistent_data.config_data,
+                                        &self.ui_state.hidden_predicates,
+                                    );
+                                    check_selection = true;
+                                }
                             }
                             NodeContextAction::HideUnrelated => {
                                 let was_change =

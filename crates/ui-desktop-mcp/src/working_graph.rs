@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rdf_analytics::graph_algorithms::StatisticValue;
 use rdf_glance::{
     IriIndex, RdfGlanceApp,
+    domain::statistics::StatisticsData,
     graph_algorithms::GraphAlgorithm,
     ui::graph_view::{NeighborPos, update_layout_edges},
 };
@@ -59,6 +60,44 @@ pub struct AlgorithmParams {
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, JsonSchema, Serialize)]
 #[serde(rename_all = "snake_case")]
+pub enum ClusteringAlgorithm {
+    ClusteringLouvain,
+    ClusteringSpectral,
+}
+
+impl ClusteringAlgorithm {
+    fn statistic(self) -> StatisticKind {
+        match self {
+            Self::ClusteringLouvain => StatisticKind::ClusteringLouvain,
+            Self::ClusteringSpectral => StatisticKind::ClusteringSpectral,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetClusteringInfoParams {
+    pub clustering_algorithm: ClusteringAlgorithm,
+    #[serde(default)]
+    pub offset: usize,
+    #[serde(default = "default_statistics_limit")]
+    pub limit: usize,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetClusterMembersParams {
+    pub clustering_algorithm: ClusteringAlgorithm,
+    #[serde(default)]
+    pub cluster_ids: Vec<f32>,
+    #[serde(default)]
+    pub nodes: Vec<String>,
+    #[serde(default)]
+    pub offset: usize,
+    #[serde(default = "default_statistics_limit")]
+    pub limit: usize,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, JsonSchema, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum StatisticKind {
     DegreeCentrality,
     BetweennessCentrality,
@@ -108,6 +147,12 @@ pub enum StatisticsOrder {
     Lowest,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StatisticsGroupBy {
+    Cluster,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct GetStatisticsDataParams {
     pub statistic: StatisticKind,
@@ -115,6 +160,14 @@ pub struct GetStatisticsDataParams {
     pub order: StatisticsOrder,
     #[serde(default = "default_statistics_limit")]
     pub limit: usize,
+    #[serde(default)]
+    pub clustering_algorithm: Option<ClusteringAlgorithm>,
+    #[serde(default)]
+    pub cluster_ids: Vec<f32>,
+    #[serde(default)]
+    pub group_by: Option<StatisticsGroupBy>,
+    #[serde(default = "default_statistics_limit")]
+    pub limit_per_cluster: usize,
 }
 
 fn default_statistics_limit() -> usize {
@@ -154,12 +207,67 @@ pub struct StatisticsInfo {
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
+pub struct RunAlgorithmResult {
+    pub row_count: usize,
+    pub statistics: Vec<StatisticKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clustering: Option<ClusteringInfo>,
+    pub suggestions: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ClusterInfo {
+    pub cluster_id: f32,
+    pub node_count: usize,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ClusteringInfo {
+    pub clustering_algorithm: ClusteringAlgorithm,
+    pub node_count: usize,
+    pub cluster_count: usize,
+    pub offset: usize,
+    pub returned_clusters: usize,
+    pub clusters: Vec<ClusterInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ClusterMember {
+    pub iri: String,
+    pub cluster_id: f32,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ClusterMembersResult {
+    pub clustering_algorithm: ClusteringAlgorithm,
+    pub total_rows: usize,
+    pub returned_rows: usize,
+    pub offset: usize,
+    pub members: Vec<ClusterMember>,
+    pub missing_nodes: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ClusterStatisticsData {
+    pub cluster_id: f32,
+    pub node_count: usize,
+    pub returned_rows: usize,
+    pub values: Vec<NodeValue>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct StatisticsDataResult {
     pub statistic: StatisticKind,
     pub order: StatisticsOrder,
     pub total_rows: usize,
     pub returned_rows: usize,
     pub values: Vec<NodeValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clustering_algorithm: Option<ClusteringAlgorithm>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_by: Option<StatisticsGroupBy>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<ClusterStatisticsData>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -467,10 +575,7 @@ pub fn statistics_info(app: &RdfGlanceApp) -> Result<StatisticsInfo, String> {
     })
 }
 
-pub fn get_statistics_data(
-    app: &RdfGlanceApp,
-    parameters: GetStatisticsDataParams,
-) -> Result<StatisticsDataResult, String> {
+fn current_statistics(app: &RdfGlanceApp) -> Result<&StatisticsData, String> {
     let statistics = app
         .statistics_data
         .as_ref()
@@ -478,56 +583,235 @@ pub fn get_statistics_data(
     if statistics.data_epoch != app.visible_nodes.data_epoch {
         return Err("statistics are outdated; run wg_run_algorithm again".to_string());
     }
+    Ok(statistics)
+}
+
+fn statistic_values(statistics: &StatisticsData, statistic: StatisticKind) -> Result<&[f32], String> {
     let result = statistics
         .results
         .iter()
-        .find(|result| StatisticKind::from_statistic_value(result.statistics_value()) == parameters.statistic)
+        .find(|result| StatisticKind::from_statistic_value(result.statistics_value()) == statistic)
         .ok_or_else(|| {
             format!(
                 "statistic {:?} is not available; run wg_run_algorithm for this statistic first",
-                parameters.statistic
+                statistic
             )
         })?;
     if statistics.nodes.len() != result.get_data_vec().len() {
         return Err("statistics data does not match the current working graph".to_string());
+    }
+    Ok(result.get_data_vec())
+}
+
+fn cluster_counts(values: &[f32]) -> Result<BTreeMap<u32, usize>, String> {
+    let mut counts = BTreeMap::new();
+    for &value in values {
+        if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value as f64 > u32::MAX as f64 {
+            return Err("clustering contains an invalid cluster ID; run wg_run_algorithm again".to_string());
+        }
+        *counts.entry(value as u32).or_default() += 1;
+    }
+    Ok(counts)
+}
+
+fn validate_cluster_filter(ids: &[f32], counts: &BTreeMap<u32, usize>) -> Result<(), String> {
+    for &id in ids {
+        if !id.is_finite() || !counts.keys().any(|&existing| existing as f32 == id) {
+            return Err(format!(
+                "cluster ID {id} is not available for the selected clustering algorithm"
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn get_clustering_info(app: &RdfGlanceApp, parameters: GetClusteringInfoParams) -> Result<ClusteringInfo, String> {
+    let statistics = current_statistics(app)?;
+    let values = statistic_values(statistics, parameters.clustering_algorithm.statistic())?;
+    let counts = cluster_counts(values)?;
+    let cluster_count = counts.len();
+    let mut clusters = counts
+        .into_iter()
+        .map(|(cluster_id, node_count)| ClusterInfo {
+            cluster_id: cluster_id as f32,
+            node_count,
+        })
+        .collect::<Vec<_>>();
+    clusters.sort_by(|left, right| {
+        right
+            .node_count
+            .cmp(&left.node_count)
+            .then_with(|| left.cluster_id.total_cmp(&right.cluster_id))
+    });
+    let clusters = clusters
+        .into_iter()
+        .skip(parameters.offset)
+        .take(parameters.limit)
+        .collect::<Vec<_>>();
+    Ok(ClusteringInfo {
+        clustering_algorithm: parameters.clustering_algorithm,
+        node_count: values.len(),
+        cluster_count,
+        offset: parameters.offset,
+        returned_clusters: clusters.len(),
+        clusters,
+    })
+}
+
+pub fn get_cluster_members(
+    app: &RdfGlanceApp,
+    parameters: GetClusterMembersParams,
+) -> Result<ClusterMembersResult, String> {
+    let statistics = current_statistics(app)?;
+    let values = statistic_values(statistics, parameters.clustering_algorithm.statistic())?;
+    validate_cluster_filter(&parameters.cluster_ids, &cluster_counts(values)?)?;
+    let data = app.rdf_data.read().map_err(|_| "dataset lock is poisoned")?;
+    let graph_nodes = statistics
+        .nodes
+        .iter()
+        .map(|(index, _)| *index)
+        .collect::<BTreeSet<_>>();
+    let mut selected_nodes = BTreeSet::new();
+    let mut missing_nodes = Vec::new();
+    for iri in &parameters.nodes {
+        match resolve_node_index(&data, iri) {
+            Some(index) if graph_nodes.contains(&index) => {
+                selected_nodes.insert(index);
+            }
+            _ => missing_nodes.push(iri.clone()),
+        }
+    }
+    let mut members = Vec::new();
+    for ((node_index, _), &cluster_id) in statistics.nodes.iter().zip(values) {
+        if (!parameters.nodes.is_empty() && !selected_nodes.contains(node_index))
+            || (!parameters.cluster_ids.is_empty() && !parameters.cluster_ids.contains(&cluster_id))
+        {
+            continue;
+        }
+        let (iri, _) = data
+            .node_data
+            .get_node_by_index(*node_index)
+            .ok_or("statistics node is unavailable")?;
+        members.push(ClusterMember {
+            iri: iri.to_string(),
+            cluster_id,
+        });
+    }
+    members.sort_by(|left, right| left.iri.cmp(&right.iri));
+    let total_rows = members.len();
+    let members = members
+        .into_iter()
+        .skip(parameters.offset)
+        .take(parameters.limit)
+        .collect::<Vec<_>>();
+    Ok(ClusterMembersResult {
+        clustering_algorithm: parameters.clustering_algorithm,
+        total_rows,
+        returned_rows: members.len(),
+        offset: parameters.offset,
+        members,
+        missing_nodes,
+    })
+}
+
+pub fn get_statistics_data(
+    app: &RdfGlanceApp,
+    parameters: GetStatisticsDataParams,
+) -> Result<StatisticsDataResult, String> {
+    let statistics = current_statistics(app)?;
+    let result = statistic_values(statistics, parameters.statistic)?;
+    if parameters.clustering_algorithm.is_none()
+        && (!parameters.cluster_ids.is_empty() || parameters.group_by.is_some())
+    {
+        return Err("clustering_algorithm is required when filtering or grouping by cluster".to_string());
+    }
+    let clusters = parameters
+        .clustering_algorithm
+        .map(|algorithm| statistic_values(statistics, algorithm.statistic()))
+        .transpose()?;
+    if let Some(clusters) = clusters {
+        validate_cluster_filter(&parameters.cluster_ids, &cluster_counts(clusters)?)?;
     }
 
     let data = app.rdf_data.read().map_err(|_| "dataset lock is poisoned")?;
     let mut values = statistics
         .nodes
         .iter()
-        .zip(result.get_data_vec())
-        .map(|((node_index, _), value)| {
+        .zip(result)
+        .enumerate()
+        .filter(|(index, _)| {
+            parameters.cluster_ids.is_empty()
+                || clusters.is_some_and(|clusters| parameters.cluster_ids.contains(&clusters[*index]))
+        })
+        .map(|(index, ((node_index, _), value))| {
             let (iri, _) = data
                 .node_data
                 .get_node_by_index(*node_index)
                 .ok_or("statistics node is unavailable")?;
-            Ok(NodeValue {
-                iri: iri.to_string(),
-                value: *value,
-            })
+            Ok((
+                NodeValue {
+                    iri: iri.to_string(),
+                    value: *value,
+                },
+                clusters.map(|clusters| clusters[index]),
+            ))
         })
         .collect::<Result<Vec<_>, String>>()?;
     values.sort_by(|left, right| {
         let order = match parameters.order {
-            StatisticsOrder::Highest => right.value.total_cmp(&left.value),
-            StatisticsOrder::Lowest => left.value.total_cmp(&right.value),
+            StatisticsOrder::Highest => right.0.value.total_cmp(&left.0.value),
+            StatisticsOrder::Lowest => left.0.value.total_cmp(&right.0.value),
         };
-        order.then_with(|| left.iri.cmp(&right.iri))
+        order.then_with(|| left.0.iri.cmp(&right.0.iri))
     });
 
     let total_rows = values.len();
-    values.truncate(parameters.limit);
+    let mut groups = Vec::new();
+    let mut flat_values = Vec::new();
+    if parameters.group_by == Some(StatisticsGroupBy::Cluster) {
+        let mut grouped = BTreeMap::<u32, ClusterStatisticsData>::new();
+        for (value, cluster_id) in values {
+            let cluster_id = cluster_id.ok_or("clustering_algorithm is required when grouping by cluster")?;
+            let group = grouped
+                .entry(cluster_id as u32)
+                .or_insert_with(|| ClusterStatisticsData {
+                    cluster_id,
+                    node_count: 0,
+                    returned_rows: 0,
+                    values: Vec::new(),
+                });
+            group.node_count += 1;
+            if group.values.len() < parameters.limit_per_cluster {
+                group.values.push(value);
+            }
+        }
+        let mut remaining = parameters.limit;
+        for mut group in grouped.into_values() {
+            group.values.truncate(remaining);
+            group.returned_rows = group.values.len();
+            remaining -= group.returned_rows;
+            groups.push(group);
+        }
+    } else {
+        flat_values = values
+            .into_iter()
+            .take(parameters.limit)
+            .map(|(value, _)| value)
+            .collect();
+    }
     Ok(StatisticsDataResult {
         statistic: parameters.statistic,
         order: parameters.order,
         total_rows,
-        returned_rows: values.len(),
-        values,
+        returned_rows: flat_values.len() + groups.iter().map(|group| group.returned_rows).sum::<usize>(),
+        values: flat_values,
+        clustering_algorithm: parameters.clustering_algorithm,
+        group_by: parameters.group_by,
+        groups,
     })
 }
 
-pub fn run_algorithm(app: &mut RdfGlanceApp, parameters: AlgorithmParams) -> Result<StatisticsInfo, String> {
+pub fn run_algorithm(app: &mut RdfGlanceApp, parameters: AlgorithmParams) -> Result<RunAlgorithmResult, String> {
     let algorithm = parameters.algorithm.graph_algorithm();
     if app
         .visible_nodes
@@ -548,5 +832,37 @@ pub fn run_algorithm(app: &mut RdfGlanceApp, parameters: AlgorithmParams) -> Res
     );
     app.visualization_style.use_size_overwrite = true;
     app.visualization_style.use_color_overwrite = true;
-    statistics_info(app)
+    let info = statistics_info(app)?;
+    let clustering_algorithm = match algorithm {
+        GraphAlgorithm::ClusteringLouvain => Some(ClusteringAlgorithm::ClusteringLouvain),
+        GraphAlgorithm::ClusteringSpectral => Some(ClusteringAlgorithm::ClusteringSpectral),
+        _ => None,
+    };
+    let clustering = clustering_algorithm
+        .map(|clustering_algorithm| {
+            get_clustering_info(
+                app,
+                GetClusteringInfoParams {
+                    clustering_algorithm,
+                    offset: 0,
+                    limit: default_statistics_limit(),
+                },
+            )
+        })
+        .transpose()?;
+    let suggestions = if clustering_algorithm.is_some() {
+        vec![
+            "Use get_clustering_info to inspect cluster counts and sizes.".to_string(),
+            "Use get_cluster_members to retrieve node memberships or compare the clusters of specific nodes."
+                .to_string(),
+        ]
+    } else {
+        vec!["Use get_statistics_data to retrieve concrete statistic values.".to_string()]
+    };
+    Ok(RunAlgorithmResult {
+        row_count: info.row_count,
+        statistics: info.statistics,
+        clustering,
+        suggestions,
+    })
 }

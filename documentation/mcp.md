@@ -16,14 +16,30 @@ assistant to selected RDFGlance features.
 
 ## What the server provides
 
+- `load_data` adds a local file and returns dataset counts and suggestions;
+  `reset_data` clears the dataset.
 - `get_dataset_profile` and the `dataset://current/profile` resource provide
-  dataset counts, types, properties, and reference information.
+  dataset counts, types, properties, and reference information. The tool's
+  `include_data_properties` parameter defaults to true; false omits each type's
+  data properties.
+- `get_type_info` returns the same type information for one stored prefixed
+  `type_iri`, with the same optional `include_data_properties` parameter.
 - `show_type_instances` opens a type's instances in the table view and can
   apply filters to data properties.
 - `get_type_instance_range` reads rows from the most recently shown table
   (at most 100 per call).
 - `show_node` opens a node in the browse view; `get_node_info` returns its
   types, properties, and references.
+- `search` matches case-sensitive substrings in literals and optionally stored
+  type, predicate, and instance IRIs. `search_literals` defaults to true;
+  `search_type_iris`, `search_predicate_iris`, and `search_instance_iris` default
+  to false. At least one must be enabled. `max_result` limits the combined list,
+  ordered by kind (literal, type, predicate, instance), IRI, property, and value.
+  Results include a `kind`, `iri`, and `label`; related type and property IRIs
+  also have labels. Labels use the configured node label or an RDF label, falling
+  back to the shortened IRI. Instance results include named nodes, including
+  untyped and unresolved nodes, but not blank nodes. Only literal matches appear
+  in Browse; searches without literals leave the UI unchanged.
 - `query_run`, `query_info`, `query_get_range`, `query_export`, and
   `query_reset` run and manage Visual Queries. Visual Query type, predicate,
   and column identifiers must use known prefixes (for example
@@ -38,6 +54,60 @@ assistant to selected RDFGlance features.
   Returned column objects include `predicate`, `type`, `aggregation` (null for
   non-aggregated columns), and `table_idx` (the zero-based table order).
   Pass the same object shape to `query_get_range.columns` to select columns.
+
+### Working graph clustering
+
+`wg_run_algorithm` runs algorithms on the current working graph and returns
+`row_count`, available `statistics`, and a `suggestions` string list. For
+`clustering_louvain` and `clustering_spectral`, it also returns `clustering`:
+the algorithm, total `node_count`, total `cluster_count`, and the first 100
+`clusters`, each with a float `cluster_id` and `node_count`. Running clustering
+also applies the existing cluster colors in the graph UI.
+
+`clustering_algorithm` selects one of these two algorithm results, not a run ID.
+Cluster IDs are categorical float values matching the statistics matrix; they
+have no rank meaning and are not stable across recomputations. Memberships from
+different algorithms must not be compared by ID. Results concern the working
+graph, not necessarily the complete dataset. Reads require existing, current
+statistics; run missing algorithms with `wg_run_algorithm` first.
+
+- `get_clustering_info` accepts `clustering_algorithm`, `offset` (default 0),
+  and `limit` (default 100). It returns total counts and paginated cluster sizes,
+  sorted largest first and then by ID. `returned_clusters` identifies the page size.
+- `get_cluster_members` accepts `clustering_algorithm`, optional `cluster_ids`
+  and `nodes` lists, and the same pagination parameters. Empty lists mean all;
+  both filters together intersect. It returns `members` containing `iri` and
+  `cluster_id`, ordered by IRI, plus `total_rows`, `returned_rows`, `offset`,
+  and `missing_nodes` for requested IRIs absent from the working graph.
+  Request two nodes and compare their memberships to check whether they share
+  a cluster. Neither read tool changes the UI.
+- `get_statistics_data` still returns sorted `values` for a selected `statistic`.
+  Add `clustering_algorithm` and optional `cluster_ids` to filter by membership.
+  Add `group_by: "cluster"` to receive `groups`, each with `cluster_id`,
+  `node_count`, `returned_rows`, and ranked `values`; the top-level `values`
+  list is then empty. `limit_per_cluster` defaults to 100. `limit` (default 100)
+  caps the total number of returned values, allocated by ascending cluster ID;
+  later groups can have empty values when that budget is exhausted. `total_rows`
+  counts all matching nodes before limits, and `returned_rows` counts all values
+  actually returned. Grouping/filtering requires `clustering_algorithm`.
+
+For example, after running Louvain and PageRank, request the three highest
+PageRank values per cluster, with an overall budget of 100 nodes:
+
+```json
+{
+  "statistic": "page_rank",
+  "clustering_algorithm": "clustering_louvain",
+  "group_by": "cluster",
+  "order": "highest",
+  "limit_per_cluster": 3,
+  "limit": 100
+}
+```
+
+These are whole-working-graph PageRank values grouped by cluster, not PageRank
+recomputed on each cluster's induced subgraph. Membership does not imply a
+direct connection or semantic equivalence.
 
 ### Visual Query examples
 

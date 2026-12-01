@@ -7,8 +7,9 @@ use std::{
 };
 
 use egui::Context;
+use rdf_analytics::graph_algorithms::StatisticValue;
 use rdf_glance::RdfGlanceApp;
-use rdf_glance::domain::visual_query::FilterType;
+use rdf_glance::domain::{statistics::StatisticsResult, visual_query::FilterType};
 use rdf_glance_desktop_mcp::{
     mcp::{MyMcpServer, UiCommand},
     tool_api::{Filter, dataset_profile_from_index},
@@ -66,6 +67,10 @@ async fn get_dataset_profile_returns_loaded_app_profile() {
         .serve(client_transport)
         .await
         .expect("MCP client should connect");
+    let tools = client.list_all_tools().await.expect("tools should be listed");
+    for name in ["get_clustering_info", "get_cluster_members"] {
+        assert!(tools.iter().any(|tool| tool.name == name), "missing {name}");
+    }
     let result = client
         .call_tool(CallToolRequestParams::new("get_dataset_profile"))
         .await
@@ -87,6 +92,314 @@ fn loaded_app() -> RdfGlanceApp {
     app.join_load(false);
     app.visible_nodes.lock_layout = true;
     app
+}
+
+fn working_graph_app() -> RdfGlanceApp {
+    let mut app = loaded_app();
+    working_graph::add_nodes(
+        &mut app,
+        NodeListParams {
+            nodes: vec!["dbr:Niklaus_Wirth".into()],
+        },
+    )
+    .unwrap();
+    working_graph::expand(
+        &mut app,
+        ExpandParams {
+            nodes: Vec::new(),
+            types: vec!["dbo:ProgrammingLanguage".into()],
+            predicates: vec![DirectedPredicate {
+                predicate: "dbo:designer".into(),
+                direction: Direction::Reverse,
+            }],
+        },
+    )
+    .unwrap();
+    app
+}
+
+#[test]
+fn working_graph_clustering_algorithms_return_summaries_and_suggestions() {
+    let mut app = working_graph_app();
+    app.persistent_data.config_data.community_randomize = false;
+    app.persistent_data.config_data.community_resolution = 100.0;
+    assert!(
+        working_graph::get_clustering_info(
+            &app,
+            serde_json::from_value(serde_json::json!({
+                "clustering_algorithm": "clustering_louvain"
+            }))
+            .unwrap()
+        )
+        .is_err()
+    );
+
+    for (algorithm, name) in [
+        (StatisticKind::ClusteringLouvain, "clustering_louvain"),
+        (StatisticKind::ClusteringSpectral, "clustering_spectral"),
+    ] {
+        let result = working_graph::run_algorithm(&mut app, AlgorithmParams { algorithm }).unwrap();
+        let clustering = result.clustering.unwrap();
+        assert_eq!(clustering.node_count, 8);
+        assert_eq!(
+            clustering
+                .clusters
+                .iter()
+                .map(|cluster| cluster.node_count)
+                .sum::<usize>(),
+            8
+        );
+        assert_eq!(clustering.cluster_count, clustering.clusters.len());
+        assert!(
+            result
+                .suggestions
+                .iter()
+                .any(|text| text.contains("get_clustering_info"))
+        );
+        assert!(
+            result
+                .suggestions
+                .iter()
+                .any(|text| text.contains("get_cluster_members"))
+        );
+        let members = working_graph::get_cluster_members(
+            &app,
+            serde_json::from_value(serde_json::json!({
+                "clustering_algorithm": name
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(members.returned_rows, 8);
+        for cluster in clustering.clusters {
+            assert_eq!(
+                members
+                    .members
+                    .iter()
+                    .filter(|member| member.cluster_id == cluster.cluster_id)
+                    .count(),
+                cluster.node_count
+            );
+        }
+    }
+    let available = working_graph::statistics_info(&app).unwrap();
+    assert!(available.statistics.contains(&StatisticKind::ClusteringLouvain));
+    assert!(available.statistics.contains(&StatisticKind::ClusteringSpectral));
+    assert!(available.statistics.contains(&StatisticKind::FiedlerVector));
+    let result = working_graph::run_algorithm(
+        &mut app,
+        AlgorithmParams {
+            algorithm: StatisticKind::DegreeCentrality,
+        },
+    )
+    .unwrap();
+    assert!(result.clustering.is_none());
+    assert!(result.suggestions[0].contains("get_statistics_data"));
+    assert!(app.visualization_style.use_color_overwrite);
+}
+
+#[test]
+fn working_graph_cluster_filters_and_rankings_follow_statistics_rows() {
+    let mut app = working_graph_app();
+    working_graph::run_algorithm(
+        &mut app,
+        AlgorithmParams {
+            algorithm: StatisticKind::DegreeCentrality,
+        },
+    )
+    .unwrap();
+    let original_iris = {
+        let data = app.rdf_data.read().unwrap();
+        app.statistics_data
+            .as_ref()
+            .unwrap()
+            .nodes
+            .iter()
+            .map(|(index, _)| data.node_data.get_node_by_index(*index).unwrap().0.to_string())
+            .collect::<Vec<_>>()
+    };
+    let statistics = app.statistics_data.as_mut().unwrap();
+    statistics.results = vec![
+        StatisticsResult::new_for_values(
+            vec![8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0],
+            StatisticValue::DegreeCentrality,
+        ),
+        StatisticsResult::new_for_values(
+            vec![3.0, 0.0, 3.0, 0.0, 8.0, 8.0, 8.0, 0.0],
+            StatisticValue::ClusteringLouvain,
+        ),
+        StatisticsResult::new_for_values(vec![1.0; 8], StatisticValue::ClusteringSpectral),
+    ];
+    statistics.nodes.swap(0, 7);
+    for result in &mut statistics.results {
+        result.swap_values(0, 7);
+    }
+
+    let info = working_graph::get_clustering_info(
+        &app,
+        serde_json::from_value(serde_json::json!({
+            "clustering_algorithm": "clustering_louvain"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(info.cluster_count, 3);
+    assert_eq!(
+        info.clusters
+            .iter()
+            .map(|cluster| (cluster.cluster_id, cluster.node_count))
+            .collect::<Vec<_>>(),
+        vec![(0.0, 3), (8.0, 3), (3.0, 2)]
+    );
+    let page = working_graph::get_clustering_info(
+        &app,
+        serde_json::from_value(serde_json::json!({
+            "clustering_algorithm": "clustering_louvain", "offset": 1, "limit": 1
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!((page.cluster_count, page.returned_clusters), (3, 1));
+    assert_eq!(page.clusters[0].cluster_id, 8.0);
+
+    let members = working_graph::get_cluster_members(
+        &app,
+        serde_json::from_value(serde_json::json!({
+            "clustering_algorithm": "clustering_louvain", "cluster_ids": [3.0],
+            "nodes": [original_iris[0], original_iris[1], "dbr:missing-node"]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!((members.total_rows, members.returned_rows), (1, 1));
+    assert_eq!(members.members[0].iri, original_iris[0]);
+    assert_eq!(members.members[0].cluster_id, 3.0);
+    assert_eq!(members.missing_nodes, vec!["dbr:missing-node"]);
+    let all_members = working_graph::get_cluster_members(
+        &app,
+        serde_json::from_value(serde_json::json!({
+            "clustering_algorithm": "clustering_louvain"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let member_page = working_graph::get_cluster_members(
+        &app,
+        serde_json::from_value(serde_json::json!({
+            "clustering_algorithm": "clustering_louvain", "offset": 2, "limit": 2
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(member_page.total_rows, 8);
+    assert_eq!(member_page.returned_rows, 2);
+    assert_eq!(member_page.members[0].iri, all_members.members[2].iri);
+    let spectral = working_graph::get_clustering_info(
+        &app,
+        serde_json::from_value(serde_json::json!({
+            "clustering_algorithm": "clustering_spectral"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(spectral.cluster_count, 1);
+    assert_eq!(spectral.clusters[0].cluster_id, 1.0);
+
+    let grouped = working_graph::get_statistics_data(
+        &app,
+        serde_json::from_value(serde_json::json!({
+            "statistic": "degree_centrality", "clustering_algorithm": "clustering_louvain",
+            "group_by": "cluster", "limit_per_cluster": 2
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!((grouped.total_rows, grouped.returned_rows), (8, 6));
+    assert!(grouped.values.is_empty());
+    assert_eq!(grouped.groups.len(), 3);
+    assert_eq!(
+        grouped
+            .groups
+            .iter()
+            .map(|group| (group.cluster_id, group.values[0].value))
+            .collect::<Vec<_>>(),
+        vec![(0.0, 7.0), (3.0, 8.0), (8.0, 4.0)]
+    );
+    assert_eq!(grouped.groups[1].values[0].iri, original_iris[0]);
+    assert_eq!(grouped.groups[1].node_count, 2);
+    let limited = working_graph::get_statistics_data(
+        &app,
+        serde_json::from_value(serde_json::json!({
+            "statistic": "degree_centrality", "clustering_algorithm": "clustering_louvain",
+            "group_by": "cluster", "limit_per_cluster": 2, "limit": 2
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(limited.returned_rows, 2);
+    assert_eq!(limited.groups.iter().map(|group| group.returned_rows).sum::<usize>(), 2);
+    let filtered = working_graph::get_statistics_data(
+        &app,
+        serde_json::from_value(serde_json::json!({
+            "statistic": "degree_centrality", "clustering_algorithm": "clustering_louvain",
+            "cluster_ids": [3.0], "order": "lowest"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(filtered.total_rows, 2);
+    assert_eq!(
+        filtered.values.iter().map(|value| value.value).collect::<Vec<_>>(),
+        vec![6.0, 8.0]
+    );
+
+    for cluster_id in [-1.0, 0.5, 2.0] {
+        assert!(
+            working_graph::get_cluster_members(
+                &app,
+                serde_json::from_value(serde_json::json!({
+                    "clustering_algorithm": "clustering_louvain", "cluster_ids": [cluster_id]
+                }))
+                .unwrap()
+            )
+            .unwrap_err()
+            .contains("cluster ID")
+        );
+    }
+    assert!(
+        working_graph::get_statistics_data(
+            &app,
+            serde_json::from_value(serde_json::json!({
+                "statistic": "degree_centrality", "group_by": "cluster"
+            }))
+            .unwrap()
+        )
+        .unwrap_err()
+        .contains("clustering_algorithm is required")
+    );
+    assert!(
+        working_graph::get_statistics_data(
+            &app,
+            serde_json::from_value(serde_json::json!({
+                "statistic": "page_rank", "clustering_algorithm": "clustering_louvain"
+            }))
+            .unwrap()
+        )
+        .unwrap_err()
+        .contains("not available")
+    );
+    app.visible_nodes.data_epoch = app.visible_nodes.data_epoch.wrapping_add(1);
+    assert!(
+        working_graph::get_clustering_info(
+            &app,
+            serde_json::from_value(serde_json::json!({
+                "clustering_algorithm": "clustering_louvain"
+            }))
+            .unwrap()
+        )
+        .unwrap_err()
+        .contains("outdated")
+    );
 }
 
 #[test]
@@ -172,6 +485,10 @@ fn working_graph_adds_expands_runs_statistics_and_cleans() {
             statistic: StatisticKind::DegreeCentrality,
             order: StatisticsOrder::Highest,
             limit: 3,
+            clustering_algorithm: None,
+            cluster_ids: Vec::new(),
+            group_by: None,
+            limit_per_cluster: 100,
         },
     )
     .unwrap();
@@ -185,6 +502,10 @@ fn working_graph_adds_expands_runs_statistics_and_cleans() {
             statistic: StatisticKind::DegreeCentrality,
             order: StatisticsOrder::Lowest,
             limit: 8,
+            clustering_algorithm: None,
+            cluster_ids: Vec::new(),
+            group_by: None,
+            limit_per_cluster: 100,
         },
     )
     .unwrap();
@@ -340,6 +661,73 @@ impl Drop for DesktopClient {
 
 #[test]
 #[ignore = "requires a graphical desktop"]
+fn desktop_stdio_clustering_tools() {
+    let mut client = DesktopClient::new();
+    client.request(
+        "initialize",
+        serde_json::json!({
+            "protocolVersion": "2024-11-05", "capabilities": {},
+            "clientInfo": {"name": "clustering-integration-test", "version": "1.0"}
+        }),
+    );
+    client.send(serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+    client.call("reset_data", serde_json::json!({}));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+    client.call("load_data", serde_json::json!({"file": path.canonicalize().unwrap()}));
+    client.call("wg_add_nodes", serde_json::json!({"nodes": ["dbr:Niklaus_Wirth"]}));
+    client.call(
+        "wg_expand",
+        serde_json::json!({
+            "types": ["dbo:ProgrammingLanguage"],
+            "predicates": [{"predicate": "dbo:designer", "direction": "reverse"}]
+        }),
+    );
+    client.call(
+        "wg_run_algorithm",
+        serde_json::json!({"algorithm": "degree_centrality"}),
+    );
+    for algorithm in ["clustering_louvain", "clustering_spectral"] {
+        let result = client.call("wg_run_algorithm", serde_json::json!({"algorithm": algorithm}));
+        assert_eq!(result["clustering"]["node_count"], 8);
+        assert!(result["clustering"]["cluster_count"].as_u64().unwrap() > 0);
+        assert_eq!(result["suggestions"].as_array().unwrap().len(), 2);
+        let info = client.call(
+            "get_clustering_info",
+            serde_json::json!({"clustering_algorithm": algorithm}),
+        );
+        assert_eq!(info, result["clustering"]);
+        let cluster_id = info["clusters"][0]["cluster_id"].clone();
+        let members = client.call(
+            "get_cluster_members",
+            serde_json::json!({
+                "clustering_algorithm": algorithm, "cluster_ids": [cluster_id]
+            }),
+        );
+        assert_eq!(members["total_rows"], info["clusters"][0]["node_count"]);
+        let grouped = client.call(
+            "get_statistics_data",
+            serde_json::json!({
+                "statistic": "degree_centrality", "clustering_algorithm": algorithm,
+                "group_by": "cluster", "limit_per_cluster": 2
+            }),
+        );
+        assert_eq!(grouped["total_rows"], 8);
+        assert_eq!(
+            grouped["groups"].as_array().unwrap().len() as u64,
+            info["cluster_count"].as_u64().unwrap()
+        );
+        assert!(
+            grouped["groups"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|group| group["returned_rows"].as_u64().unwrap() <= 2)
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires a graphical desktop"]
 fn desktop_stdio_load_reset_and_working_graph_tools() {
     let mut client = DesktopClient::new();
     client.request(
@@ -366,7 +754,10 @@ fn desktop_stdio_load_reset_and_working_graph_tools() {
         "wg_reset_statistics",
         "statistics_info",
         "get_statistics_data",
+        "get_clustering_info",
+        "get_cluster_members",
         "switch_display",
+        "type_instances_export",
         "query_run",
         "query_info",
         "query_reset",
@@ -453,7 +844,15 @@ fn desktop_stdio_load_reset_and_working_graph_tools() {
     );
     assert_eq!(result["row_count"], 8);
     assert_eq!(result["statistics"][0], "degree_centrality");
-    assert_eq!(client.call("statistics_info", serde_json::json!({})), result);
+    let available = client.call("statistics_info", serde_json::json!({}));
+    assert_eq!(available["row_count"], result["row_count"]);
+    assert_eq!(available["statistics"], result["statistics"]);
+    assert!(
+        result["suggestions"][0]
+            .as_str()
+            .unwrap()
+            .contains("get_statistics_data")
+    );
     let data = client.call(
         "get_statistics_data",
         serde_json::json!({"statistic": "degree_centrality", "order": "highest", "limit": 8}),

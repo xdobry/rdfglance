@@ -14,40 +14,48 @@
 - brauche ich type_instances wenn ich query habe (type instances is einfacher)
 - load_data (content in body)
 
-# tool: take_screen_shot()
-
-state: not implemented
-
-parameter: target_file_localtion
-
-it should make the png screen of the whole application.
-
-
-```
-if ui.button("Take screenshot").clicked() {
-    ui.ctx().request_screenshot(|image| {
-        let result = ::image::save_buffer(
-            "screenshot.png",
-            image.as_raw_rgba(),
-            image.size[0] as u32,
-            image.size[1] as u32,
-            ::image::ColorType::Rgba8,
-        );
-
-        if let Err(err) = result {
-            eprintln!("Screenshot failed: {err}");
-        }
-    });
-}
-```
-
-
 # tool: load_data
+
+state: new result
+
+Result only the condensed data statistics but not dataset_profile.
+The statistic should be same as usize fields in: 
+
+pub struct TypeInstanceIndex {
+    pub nodes: usize,
+    pub unique_predicates: usize,
+    pub unique_types: usize,
+    pub properties: usize,
+    pub references: usize,
+
+Return also the suggestions as string vector. The structure should be also used in another types.
+There should be only one suggestion now ("use tool get_dataset_profile to get dataset derived schema information")
+
+# tool: get_dataset_profile
 
 state: implemented
 
-pass as argument the file location.
-Load from file it might be all supported rdf files. Search in code for all supported formats
+parameters:
+
+include_data_properties: boolen (default True)
+
+If false not data property should be returned
+
+# tool: get_type_info
+
+state: implemented
+
+Get the same structure as get_dataset_profile but only for one type.
+data properties can be ommited.
+
+parameter: type iri (prefixed not full)
+include_data_properties: boolen (default True)
+
+# tool: take_screen_shot()
+
+state: implemented
+
+parameter: target_file_localtion
 
 # tool: reset_data
 
@@ -59,18 +67,11 @@ call RdfGlanceApp.clean_data()
 
 state: implemented
 
-- open 
-- description: full text search for all literals.
-- paremters: 
-  - search_text: string
-  - max_result: int
-
-It should return list of nodes
-iri, types, property (in which value was found), value
-
-It is not implemented in the app.
-The idea is to search directly in indexes for text (So short string and long string) indexes and after it 
-go throw all nodes and find which nodes use the indexes. It should use rayon parallisation. for this 2 steps if possible
+- Search literals and optionally type, predicate, and instance IRIs using a case-sensitive substring.
+- `search_text` and `max_result` are required. `search_literals` defaults to true;
+  `search_type_iris`, `search_predicate_iris`, and `search_instance_iris` default to false.
+- Results include their kind, IRI, and label, as well as labels for returned type and property IRIs.
+- Only literal results are shown in the unchanged Browse UI; IRI-only searches do not change the UI.
 
 # WorkingGraph Tool
 
@@ -144,8 +145,29 @@ state: implemented
 
 Run the selected statistic algorithm on the working graph. The `algorithm`
 parameter uses the same enum as the `statistic` parameter of
-`get_statistics_data`. Return row count and available statistic kinds only;
-retrieve concrete values with `get_statistics_data`.
+`get_statistics_data`. Return row count, available statistic kinds, and a
+`suggestions` string vector. Clustering also returns cluster counts and sizes
+and suggests `get_clustering_info` and `get_cluster_members`; other algorithms
+suggest `get_statistics_data`.
+
+## tool: get_clustering_info
+
+state: implemented
+
+Return the cluster count and per-cluster node counts for `clustering_algorithm`
+(`clustering_louvain` or `clustering_spectral`). Cluster IDs are floats matching
+the statistics matrix. Cluster sizes are sorted descending, with `offset`/`limit`
+pagination (defaults 0/100).
+
+## tool: get_cluster_members
+
+state: implemented
+
+Return node IRIs and float cluster IDs for `clustering_algorithm`. Optional
+`cluster_ids` and `nodes` filters intersect; empty lists mean all. Results are
+sorted by IRI with `offset`/`limit` pagination (defaults 0/100). `missing_nodes`
+reports requested nodes absent from the working graph. Compare two memberships
+from the same algorithm result to check whether they share a cluster.
 
 
 ## tool: wg_reset_statistics
@@ -169,6 +191,14 @@ parameters:
   - statistic: shared enum also used by `wg_run_algorithm`
   - order: highest|lowest (highest is default)
   - limit: maximum number of values (100 is default)
+  - clustering_algorithm: optional clustering_louvain|clustering_spectral
+  - cluster_ids: optional float IDs restricting the result (empty means all)
+  - group_by: optional cluster; requires clustering_algorithm
+  - limit_per_cluster: maximum values per group (100 is default); limit remains
+    the overall value budget, allocated by ascending cluster ID
+
+Grouped results contain per-cluster node counts and ranked values of existing
+whole-working-graph statistics, not statistics recomputed inside each cluster.
 
 
 ## tool: export_statistics_data
@@ -261,8 +291,30 @@ state: to be defined
 
 ## tool: type_instances_export
 
-state: not implemented
+state: implemented
 
-export table to csv as file
+Export the selected type table to the CSV file specified by `file_name`, using the same filtered rows, visible columns, and display settings as the UI export.
 
- 
+# RDFGlance Skill
+
+Allgemeine hinweise
+- Wie such mach nach begriffen. Wie viele Character sind mänlich. (Es ist objekt oder property) auch Programmieren sprachen.
+- Erkennen ist es eine Instanz, Type, Objektproperty, Dataproperty. Auch iri tragen informationen (meist hinter #). Authomatisch Label extrahieren
+- Wie kann ich über beziehungen navigieren. Agent weiß nicht dass es in typen sind. 
+- Wie kann ich Datenset beschreiben
+
+Operationen, die fehlen
+- Sortieren von Typeinstancen
+- Sortieren nach Grad und Objektproperty
+- Clustering
+- Verbindungen zwischen nodes Suchen
+  - Strategie 1. Extrahieren
+  - Über graph
+  - Über visual query
+- Visual query mit fehlenden Properties (z.B FilmRolen die keinen Character haben)
+
+Suggestions
+- Es kann mehrere Suggestions geben
+- load_data gibt nur die gesamtanzahl der noden und suggestions
+
+  

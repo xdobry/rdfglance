@@ -19,16 +19,20 @@ PERSON_IRI = "dbr:Niklaus_Wirth"
 PERSON_LABEL = "Niklaus Wirth"
 TOOLS_WITHOUT_SCREENSHOTS = [
 	"get_dataset_profile",
+	"get_type_info",
 	"get_node_info",
 	"get_prefixes",
 	"get_instance_range",
 	"get_type_instance_range",
+	"type_instances_export",
 	"wg_info",
 	"wg_clean",
 	"wg_set_hidden_predicates",
 	"wg_add_type_instances",
 	"statistics_info",
 	"get_statistics_data",
+	"get_clustering_info",
+	"get_cluster_members",
 	"query_info",
 	"query_reset",
 	"query_get_range",
@@ -241,9 +245,29 @@ def test_data_tools(client, dataset):
 	check(profile["nodes"] == 0 and not profile["types"], "Dataset profile was not cleared")
 	loaded = client.call_tool("load_data", {"file": str(dataset.resolve())})
 	check(loaded["nodes"] > 0, "Expected nodes after load_data")
-	check(any(item["iri"] == PERSON_TYPE for item in loaded["types"]), "Person type not found after loading")
+	counts = {"nodes", "unique_predicates", "unique_types", "properties", "references"}
+	check(set(loaded) == counts | {"suggestions"}, "Unexpected load_data result fields")
+	check(loaded["suggestions"] == ["use tool get_dataset_profile to get dataset derived schema information"], "Unexpected load_data suggestions")
 	profile = client.call_tool("get_dataset_profile")
-	check(profile["nodes"] == loaded["nodes"], "Loaded dataset profile does not match")
+	check(all(profile[field] == loaded[field] for field in counts), "Loaded dataset counts do not match profile")
+	person = next((item for item in profile["types"] if item["iri"] == PERSON_TYPE), None)
+	check(person is not None and person["properties"], "Person type or its data properties not found")
+	check(client.call_tool("get_dataset_profile", {"include_data_properties": True}) == profile, "Explicit profile default differs")
+	without_properties = client.call_tool("get_dataset_profile", {"include_data_properties": False})
+	check(all("properties" not in item for item in without_properties["types"]), "Profile included data properties")
+	check(without_properties == {**profile, "types": [{key: value for key, value in item.items() if key != "properties"} for item in profile["types"]]}, "Profile changed beyond data properties")
+	type_info = client.call_tool("get_type_info", {"type_iri": PERSON_TYPE})
+	check(type_info == person, "Type info does not match dataset profile")
+	check(client.call_tool("get_type_info", {"type_iri": PERSON_TYPE, "include_data_properties": True}) == person, "Explicit type info default differs")
+	type_without_properties = client.call_tool("get_type_info", {"type_iri": PERSON_TYPE, "include_data_properties": False})
+	check(type_without_properties == {key: value for key, value in person.items() if key != "properties"}, "Type info changed beyond data properties")
+	for type_iri in ["dbo:MissingType", "http://dbpedia.org/ontology/Person"]:
+		try:
+			client.call_tool("get_type_info", {"type_iri": type_iri})
+		except RuntimeError as error:
+			check("Type not found" in str(error), f"Unexpected error for {type_iri}: {error}")
+		else:
+			raise RuntimeError(f"Expected an error for type {type_iri}")
 
 
 def test_get_prefixes(client):
@@ -283,7 +307,9 @@ def test_working_graph_tools(client):
 	result = client.call_tool("wg_run_algorithm", {"algorithm": "degree_centrality"})
 	check(result["row_count"] == graph["node_count"], "Unexpected algorithm row count")
 	check("degree_centrality" in result["statistics"], "Degree centrality was not reported")
-	check(client.call_tool("statistics_info") == result, "statistics_info does not match algorithm metadata")
+	info = client.call_tool("statistics_info")
+	check(all(info[key] == result[key] for key in ("row_count", "statistics")), "statistics_info does not match algorithm metadata")
+	check(any("get_statistics_data" in suggestion for suggestion in result["suggestions"]), "Missing statistics suggestion")
 	values = client.call_tool("get_statistics_data", {
 		"statistic": "degree_centrality",
 		"order": "highest",
@@ -322,7 +348,7 @@ def test_statistics_tools(client):
 	check(result["row_count"] == graph["node_count"], "Unexpected betweenness centrality row count")
 	check("betweenness_centrality" in result["statistics"], "Betweenness centrality was not reported")
 	info = client.call_tool("statistics_info")
-	check(info == result, "statistics_info does not match betweenness algorithm metadata")
+	check(all(info[key] == result[key] for key in ("row_count", "statistics")), "statistics_info does not match betweenness algorithm metadata")
 	values = client.call_tool("get_statistics_data", {
 		"statistic": "betweenness_centrality",
 		"order": "highest",
@@ -354,6 +380,63 @@ def test_search_tool(client):
 	check(isinstance(results, list) and len(results) == 1, "Expected exactly one search result")
 	check(results[0]["iri"] == PERSON_IRI, "Search did not return PERSON_IRI")
 	check(results[0]["value"] == PERSON_LABEL, "Search did not return the matching person label")
+	check(results[0]["kind"] == "literal" and results[0]["label"] == PERSON_LABEL, "Literal kind or node label is incorrect")
+	check(results[0]["property_label"] and results[0]["type_labels"], "Literal IRI labels are missing")
+
+
+def test_search_iri_categories(client):
+	client.call_tool("reset_data")
+	with tempfile.TemporaryDirectory() as temp_dir:
+		file_name = Path(temp_dir) / "search.ttl"
+		file_name.write_text(
+			'@prefix ex: <http://example.org/> .\n'
+			'@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n'
+			'ex:123Type rdfs:label "Semantic class"@en .\n'
+			'ex:123Predicate rdfs:label "Semantic predicate"@en .\n'
+			'ex:123 a ex:123Type; rdfs:label "Semantic instance"@en; ex:123Predicate "123 literal" .\n'
+			'ex:456 ex:123Predicate ex:789 .\n'
+			'_:blank a ex:123Type; ex:123Predicate "123 blank" .\n',
+			encoding="utf-8",
+		)
+		client.call_tool("load_data", {"file": str(file_name)})
+
+	def search(**options):
+		return client.call_tool("search", {"search_text": "123", "max_result": 100, **options})
+
+	options = {"search_literals": False}
+	types = search(**options, search_type_iris=True)
+	check(types == [{"kind": "type_iri", "iri": "ex:123Type", "label": "Semantic class"}], "Type IRI or label is incorrect")
+	predicates = search(**options, search_predicate_iris=True)
+	check(predicates == [{"kind": "predicate_iri", "iri": "ex:123Predicate", "label": "Semantic predicate"}], "Predicate IRI or label is incorrect")
+	instances = search(**options, search_instance_iris=True)
+	instance = next((item for item in instances if item["iri"] == "ex:123"), None)
+	check(instance is not None and instance["label"] == "Semantic instance", "Instance IRI or label is incorrect")
+	check(instance["types"] == ["ex:123Type"] and instance["type_labels"] == [{"iri": "ex:123Type", "label": "Semantic class"}], "Instance type label is incorrect")
+	check(all(item["kind"] == "instance_iri" and not item["iri"].startswith("_:") for item in instances), "Invalid instance result")
+	for iri in ["ex:456", "ex:789"]:
+		result = client.call_tool("search", {
+			"search_text": iri, "max_result": 10, "search_literals": False, "search_instance_iris": True,
+		})
+		check(len(result) == 1 and result[0]["iri"] == iri, f"Untyped or referenced node missing: {iri}")
+		check(result[0]["label"] == iri.split(":")[1] and result[0]["types"] == [], f"Unexpected fallback label or types for {iri}")
+	check(client.call_tool("search", {"search_text": "_untyped", "max_result": 10, "search_literals": False, "search_type_iris": True}) == [], "Internal untyped marker is not a type IRI")
+	literals = search()
+	check(all(item["kind"] == "literal" for item in literals), "Default search must return only literals")
+	literal = next(item for item in literals if item["iri"] == "ex:123")
+	check(literal["property_label"] == "Semantic predicate" and literal["label"] == "Semantic instance", "Literal IRI labels are incorrect")
+	all_options = {"search_type_iris": True, "search_predicate_iris": True, "search_instance_iris": True}
+	mixed = search(**all_options)
+	check({item["kind"] for item in mixed} == {"literal", "type_iri", "predicate_iri", "instance_iri"}, "Combined search omitted a category")
+	limited = client.call_tool("search", {"search_text": "123", "max_result": 2, **all_options})
+	check(limited == mixed[:2], "Global limit or stable ordering is incorrect")
+	check(client.call_tool("search", {"search_text": "", "max_result": 10, **all_options}) == [], "Empty search must return no results")
+	check(client.call_tool("search", {"search_text": "123", "max_result": 0, **all_options}) == [], "Zero limit must return no results")
+	try:
+		search(search_literals=False)
+	except RuntimeError as error:
+		check("Select at least one search category" in str(error), "Unexpected empty search scope error")
+	else:
+		raise RuntimeError("Expected an error when all search categories are disabled")
 
 
 def test_type_instances(client):
@@ -367,6 +450,14 @@ def test_type_instances(client):
 	rows = client.call_tool("get_type_instance_range", {"from": 0, "to": 10, "columns": ["label"]})
 	check(rows["columns"] == ["iri", "label"], "Unexpected table columns")
 	check(rows["rows"] == [[PERSON_IRI, PERSON_LABEL]], "Unexpected filtered table rows")
+	file_name = (client.report.directory / "type_instances.csv").resolve()
+	result = client.call_tool("type_instances_export", {"file_name": str(file_name)})
+	check(result == str(file_name), "type_instances_export did not return the saved file path")
+	with file_name.open(encoding="utf-8", newline="") as csv_file:
+		csv_rows = list(csv.reader(csv_file))
+	check(len(csv_rows) == filtered["count"] + 1, "CSV export did not include the filtered rows")
+	check(csv_rows[0][0] == "iri", "Unexpected type instances CSV header")
+	check(csv_rows[1][0] == PERSON_IRI and PERSON_LABEL in csv_rows[1], "Unexpected type instances CSV row")
 
 
 def test_visual_query(client):
@@ -501,6 +592,7 @@ def run_tool_tests(client, dataset):
 		(test_statistics_tools, ()),
 		(test_type_instances, ()),
 		(test_visual_query, ()),
+		(test_search_iri_categories, ()),
 	]
 	for test_function, arguments in test_cases:
 		with client.report.chapter(test_function.__name__):

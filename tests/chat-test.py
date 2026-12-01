@@ -11,12 +11,15 @@ import sys
 import time
 from typing import Any
 
+from markdown_it import MarkdownIt
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = Path(__file__).resolve().with_name("chat-test-programming.yaml")
 DEFAULT_DATASET = ROOT / "sample-rdf-data" / "programming_languages.ttl"
 DEFAULT_EXECUTABLE = ROOT / "target" / "debug" / "rdf-glance-mcp.exe"
 DEFAULT_REPORT = ROOT / "target" / "chat-test-report" / "index.html"
+MARKDOWN = MarkdownIt("commonmark", {"html": False}).enable("table")
 
 MCP_ONLY_INSTRUCTIONS = """
 You are a data analysis assistant for rdfglance.
@@ -147,7 +150,7 @@ class EventRecorder:
         self.current_step: dict[str, Any] | None = None
 
     def begin_step(self) -> dict[str, Any]:
-        step = {"tools": [], "assistant_messages": [], "_tool_ids": {}}
+        step = {"tools": [], "assistant_messages": [], "token_usage": {}, "_tool_ids": {}}
         self.steps.append(step)
         self.current_step = step
         return step
@@ -160,6 +163,14 @@ class EventRecorder:
         kind = event_type(event)
         data = to_jsonable(getattr(event, "data", None))
         if not isinstance(data, dict):
+            return
+
+        if kind == "assistant.usage":
+            for token_kind in ("input", "output"):
+                count = field_value(data, f"{token_kind}Tokens", f"{token_kind}_tokens")
+                if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
+                    usage = step["token_usage"]
+                    usage[token_kind] = usage.get(token_kind, 0) + count
             return
 
         if kind == "assistant.message":
@@ -222,18 +233,42 @@ class HtmlReport:
         self.config_path = config_path
         self.steps = steps
         self.status = "Running"
+        self.error: str | None = None
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def write(self) -> None:
         sections = []
         contents = []
+        total_input = 0
+        total_output = 0
+        has_usage = False
+        incomplete_steps = 0
         for index, step in enumerate(self.steps, start=1):
             section_id = f"step-{index}"
             question = html.escape(step["user"])
-            answer = html.escape(step.get("answer") or "(No assistant response received.)")
+            answer = MARKDOWN.render(step.get("answer") or "(No assistant response received.)")
             status = html.escape(step.get("status", "Pending"))
             duration = step.get("duration_seconds")
             timing = f"{duration:.2f} s" if duration is not None else "Not started"
+            usage = step.get("token_usage", {})
+            input_tokens = usage.get("input")
+            output_tokens = usage.get("output")
+            if input_tokens is not None or output_tokens is not None:
+                has_usage = True
+                total_input += input_tokens if input_tokens is not None else 0
+                total_output += output_tokens if output_tokens is not None else 0
+            if input_tokens is None or output_tokens is None:
+                incomplete_steps += 1
+            token_text = "Tokens: Unavailable"
+            if input_tokens is not None or output_tokens is not None:
+                total = (
+                    str(input_tokens + output_tokens)
+                    if input_tokens is not None and output_tokens is not None else "Unavailable"
+                )
+                token_text = (
+                    f"Tokens: {total} (input: {input_tokens if input_tokens is not None else 'Unavailable'}, "
+                    f"output: {output_tokens if output_tokens is not None else 'Unavailable'})"
+                )
             tools = []
             for tool_index, tool in enumerate(step.get("tools", []), start=1):
                 tool_name = html.escape(str(tool["name"]))
@@ -275,13 +310,26 @@ class HtmlReport:
             contents.append(f'<li><a href="#{section_id}">Step {index}: {question}</a></li>')
             sections.append(
                 f'<section id="{section_id}"><h2>Step {index}</h2>'
-                f'<p class="status">{status} | {timing}</p>'
+                f'<p class="status">{status} | {timing} | {token_text}</p>'
                 f"<h3>User</h3><p>{question}</p>{expected_text}"
                 f"<h3>Assistant</h3><div class=\"answer\">{answer}</div>"
                 f"<h3>MCP and tool calls</h3>{''.join(tools) or '<p>No tool calls recorded.</p>'}"
                 f"{screenshot}</section>"
             )
 
+        total_token_text = "Total tokens: Unavailable"
+        if has_usage:
+            total_token_text = (
+                f"Total tokens: {total_input + total_output} "
+                f"(input: {total_input}, output: {total_output})"
+            )
+            if incomplete_steps:
+                total_token_text += f" (partial: usage missing for {incomplete_steps} step(s))"
+
+        error_section = (
+            f'<section id="error"><h2>Error</h2><pre>{html.escape(self.error)}</pre></section>'
+            if self.error else ""
+        )
         document = (
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -289,12 +337,15 @@ class HtmlReport:
             "<style>body{font:16px system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem}"
             "pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f4;padding:1rem}"
             "section{border-top:1px solid #bbb;padding:1rem 0;scroll-margin-top:1rem}"
-            ".status{color:#555}.answer{white-space:pre-wrap}.tool{border-left:3px solid #bbb;padding-left:1rem}"
+            ".status{color:#555}.answer{overflow-x:auto}.answer table{border-collapse:collapse}"
+            ".answer th,.answer td{border:1px solid #bbb;padding:.4rem .6rem;text-align:left}"
+            ".tool{border-left:3px solid #bbb;padding-left:1rem}"
             ".screenshot{max-width:100%;height:auto;border:1px solid #bbb}</style></head><body>"
             "<h1>RDFGlance Chat Test Report</h1>"
             f"<p>Configuration: {html.escape(str(self.config_path))}</p>"
+            f'<p class="status">{total_token_text}</p>'
             f'<p class="status">{html.escape(self.status)}</p><nav><h2>Steps</h2><ol>'
-            f"{''.join(contents)}</ol></nav>{''.join(sections)}</body></html>"
+            f"{''.join(contents)}</ol></nav>{''.join(sections)}{error_section}</body></html>"
         )
         self.path.write_text(document, encoding="utf-8")
 
@@ -427,6 +478,7 @@ async def run_chat(
                 prompt = build_prompt(step, screenshot_path, dataset)
                 started_at = time.perf_counter()
                 try:
+                    report.write()
                     response = await session.send_and_wait(prompt, timeout=timeout)
                     report_step["duration_seconds"] = time.perf_counter() - started_at
                     response_data = to_jsonable(getattr(response, "data", None))
@@ -475,15 +527,21 @@ async def run_chat(
 
                     report_step["status"] = "Passed"
                     print(f"Question {index}/{len(steps)} completed.", flush=True)
-                except Exception:
+                except Exception as error:
                     report_step["duration_seconds"] = time.perf_counter() - started_at
+                    messages = event_step["assistant_messages"]
+                    if not report_step.get("answer") and messages:
+                        report_step["answer"] = messages[-1]
                     for tool in event_step["tools"]:
                         tool.pop("_started_at", None)
                     report_step["tools"] = event_step["tools"]
                     report_step["status"] = "Failed"
-                    raise
+                    report.error = f"Chat step {index}: {type(error).__name__}: {error}"
+                    report.status = "Failed"
+                    break
                 finally:
                     recorder.current_step = None
+                    report_step["token_usage"] = event_step["token_usage"]
                     report.write()
 
 
@@ -530,10 +588,15 @@ def main() -> int:
                 report,
             )
         )
+        if report.error is not None:
+            print(f"Chat test failed: {report.error}. Report: {report.path}", file=sys.stderr)
+            return 1
         report.status = "Passed"
         print(f"Chat test passed. Report: {report.path}")
         return 0
     except Exception as error:
+        if report.error is None:
+            report.error = f"{type(error).__name__}: {error}"
         report.status = f"Failed: {error}"
         print(f"Chat test failed: {error}", file=sys.stderr)
         return 1

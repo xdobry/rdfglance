@@ -819,49 +819,51 @@ impl<'a> TypeDataView<'a> {
         }
     }
 
-    fn export_csv_writer<W: io::Write>(
-        &self,
-        rdf_data: &RdfData,
-        wtr: &mut csv::Writer<W>,
-        iri_display: IriDisplay,
-        lang_index: LangIndex,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        wtr.write_field("iri")?;
-        let label_context = LabelContext::new(lang_index, iri_display, &rdf_data.prefix_manager);
-        for column_desc in self.instance_view.display_properties.iter() {
-            if column_desc.visible {
-                let predicate = rdf_data.node_data.predicate_display(
-                    column_desc.predicate_index,
-                    &label_context,
-                    &rdf_data.node_data.indexers,
-                );
-                wtr.write_field(predicate.as_str())?;
-            }
-        }
-        wtr.write_record(None::<&[u8]>)?;
+}
 
-        for instance_index in &self.type_data.filtered_instances {
-            let node = rdf_data.node_data.get_node_by_index(*instance_index);
-            if let Some((node_iri, node)) = node {
-                let iri_ref: &str = &node_iri;
-                wtr.write_field(iri_ref)?;
-                for column_desc in self.instance_view.display_properties.iter() {
-                    if column_desc.visible {
-                        let property = node.get_property_count(column_desc.predicate_index, lang_index);
-                        if let Some((property, _count)) = property {
-                            let value = property.as_str_ref(&rdf_data.node_data.indexers);
-                            wtr.write_field(value)?;
-                        } else {
-                            wtr.write_field("")?;
-                        }
+pub fn export_csv_writer<W: io::Write>(
+    type_data: &TypeData,
+    instance_view: &InstanceView,
+    rdf_data: &RdfData,
+    wtr: &mut csv::Writer<W>,
+    iri_display: IriDisplay,
+    lang_index: LangIndex,
+) -> Result<(), Box<dyn std::error::Error>> {
+    wtr.write_field("iri")?;
+    let label_context = LabelContext::new(lang_index, iri_display, &rdf_data.prefix_manager);
+    for column_desc in instance_view.display_properties.iter() {
+        if column_desc.visible {
+            let predicate = rdf_data.node_data.predicate_display(
+                column_desc.predicate_index,
+                &label_context,
+                &rdf_data.node_data.indexers,
+            );
+            wtr.write_field(predicate.as_str())?;
+        }
+    }
+    wtr.write_record(None::<&[u8]>)?;
+
+    for instance_index in &type_data.filtered_instances {
+        let node = rdf_data.node_data.get_node_by_index(*instance_index);
+        if let Some((node_iri, node)) = node {
+            let iri_ref: &str = &node_iri;
+            wtr.write_field(iri_ref)?;
+            for column_desc in instance_view.display_properties.iter() {
+                if column_desc.visible {
+                    let property = node.get_property_count(column_desc.predicate_index, lang_index);
+                    if let Some((property, _count)) = property {
+                        let value = property.as_str_ref(&rdf_data.node_data.indexers);
+                        wtr.write_field(value)?;
+                    } else {
+                        wtr.write_field("")?;
                     }
                 }
-                wtr.write_record(None::<&[u8]>)?;
             }
+            wtr.write_record(None::<&[u8]>)?;
         }
-        wtr.flush()?;
-        Ok(())
     }
+    wtr.flush()?;
+    Ok(())
 }
 
 pub fn display_data_props(type_data: &TypeData, ui: &mut egui::Ui, label_context: &LabelContext, node_data: &NodeData) {
@@ -1261,7 +1263,9 @@ impl TypeInstanceIndexView {
                                 .save_file()
                             {
                                 let mut wtr = csv::Writer::from_path(path).unwrap();
-                                let _ = type_data_view.export_csv_writer(
+                                let _ = export_csv_writer(
+                                    type_data_view.type_data,
+                                    type_data_view.instance_view,
                                     &rdf_data,
                                     &mut wtr,
                                     iri_display,
@@ -1274,7 +1278,9 @@ impl TypeInstanceIndexView {
 
                                 let buf = Vec::new();
                                 let mut wtr = csv::Writer::from_writer(buf);
-                                let _ = type_data_view.export_csv_writer(
+                                let _ = export_csv_writer(
+                                    type_data_view.type_data,
+                                    type_data_view.instance_view,
                                     &rdf_data,
                                     &mut wtr,
                                     iri_display,

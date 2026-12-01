@@ -3,8 +3,7 @@ use egui::Ui;
 use rdf_analytics::domain::{
     type_index::{TypeData, ValueTypes},
     visual_query::{
-        PredicateAggregation, PredicateFilter, QueryReference, TableQuery, VisualQuery,
-        query_instances_for_table_query,
+        PredicateAggregation, PredicateFilter, QueryReference, TableQuery, VisualQuery, query_instances_for_table_query,
     },
 };
 use rdf_glance::domain::{
@@ -28,8 +27,9 @@ use tokio::sync::{mpsc::Receiver, oneshot};
 use crate::mcp::{GetTypeInstanceRangeParams, UiCommand};
 use crate::tool_api::{
     DatasetProfile, Filter, InstanceQueryRangeResult, InstanceQueryResult, NodeInfo, NodePropertyInfo,
-    NodeReferenceInfo, SearchNodeResult, VisualQueryColumn, VisualQueryInfo, VisualQueryRangeParams,
-    VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult, VisualQuerySpec, dataset_profile_from_index,
+    NodeReferenceInfo, PredicateProfile, SearchNodeResult, SearchResultKind, VisualQueryColumn, VisualQueryInfo,
+    VisualQueryRangeParams, VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult, VisualQuerySpec,
+    dataset_profile_from_index,
 };
 
 pub struct RdfGlanceMcpApp {
@@ -97,6 +97,12 @@ impl RdfGlanceMcpApp {
                 }
                 UiCommand::GetStatisticsData { parameters, reply } => {
                     let _ = reply.send(crate::working_graph::get_statistics_data(&self.my_app, parameters));
+                }
+                UiCommand::GetClusteringInfo { parameters, reply } => {
+                    let _ = reply.send(crate::working_graph::get_clustering_info(&self.my_app, parameters));
+                }
+                UiCommand::GetClusterMembers { parameters, reply } => {
+                    let _ = reply.send(crate::working_graph::get_cluster_members(&self.my_app, parameters));
                 }
                 UiCommand::WgResetStatistics { reply } => {
                     let _ = reply.send(crate::working_graph::reset_statistics(&mut self.my_app));
@@ -191,6 +197,9 @@ impl RdfGlanceMcpApp {
                     let result = instance_query_range(&self.my_app.type_index, &rdf_data, &parameters);
                     let _ = reply.send(result);
                 }
+                UiCommand::TypeInstancesExport { file_name, reply } => {
+                    let _ = reply.send(self.export_type_instances(&file_name));
+                }
                 UiCommand::QueryRun { parameters, reply } => {
                     let result = self.run_visual_query(parameters, ctx.content_rect().width());
                     let _ = reply.send(result);
@@ -253,20 +262,17 @@ impl RdfGlanceMcpApp {
                             continue;
                         }
                     };
-                    let mut search_results = rdf_data.search_nodes(&parameters.search_text);
-                    search_results.truncate(parameters.max_result);
-                    let result = search_results
-                        .iter()
-                        .map(|result| search_node_result(&rdf_data, result, &parameters.search_text))
-                        .collect::<Result<Vec<_>, _>>();
+                    let result = search_results(&self.my_app, &rdf_data, &parameters);
                     drop(rdf_data);
 
                     match result {
-                        Ok(results) => {
-                            self.my_app.search_string = parameters.search_text;
-                            self.my_app.search_results = search_results;
-                            self.my_app.display_type = DisplayType::Browse;
-                            let _ = reply.send(Ok(results));
+                        Ok(matches) => {
+                            if parameters.search_literals {
+                                self.my_app.search_string = parameters.search_text;
+                                self.my_app.search_results = matches.iter().filter_map(|(_, result)| *result).collect();
+                                self.my_app.display_type = DisplayType::Browse;
+                            }
+                            let _ = reply.send(Ok(matches.into_iter().map(|(result, _)| result).collect()));
                         }
                         Err(error) => {
                             let _ = reply.send(Err(error));
@@ -414,7 +420,10 @@ impl RdfGlanceMcpApp {
         }
 
         let selected_columns = query_value_columns(&visual_query, &rdf_data, true)?;
-        let columns = selected_columns.iter().map(|column| column.info.clone()).collect::<Vec<_>>();
+        let columns = selected_columns
+            .iter()
+            .map(|column| column.info.clone())
+            .collect::<Vec<_>>();
         let row_count = visual_query.query.len();
         self.my_app.visual_query = visual_query;
         self.my_app.ui_state.visual_query.selected_type_iri = Some(root_type);
@@ -429,14 +438,10 @@ impl RdfGlanceMcpApp {
             .clone()
             .ok_or_else(|| "no Visual Query exists; query_run must be used first".to_string())?;
         let rdf_data = self.my_app.rdf_data.read().map_err(|_| "no data lock".to_string())?;
-        let columns = query_value_columns(
-            &self.my_app.visual_query,
-            &rdf_data,
-            true,
-        )?
-        .into_iter()
-        .map(|column| column.info)
-        .collect();
+        let columns = query_value_columns(&self.my_app.visual_query, &rdf_data, true)?
+            .into_iter()
+            .map(|column| column.info)
+            .collect();
         Ok(VisualQueryInfo {
             row_count: self.my_app.visual_query.query.len(),
             columns,
@@ -467,6 +472,35 @@ impl RdfGlanceMcpApp {
             columns: columns.into_iter().map(|column| column.info).collect(),
             rows,
         })
+    }
+
+    fn export_type_instances(&self, file_name: &str) -> Result<String, String> {
+        let type_index = &self.my_app.type_index;
+        let selected_type = type_index
+            .selected_type
+            .ok_or_else(|| "no type is currently selected".to_string())?;
+        let type_data = type_index
+            .type_instance_index
+            .types
+            .get(&selected_type)
+            .ok_or_else(|| "the selected type has no instance data".to_string())?;
+        let instance_view = type_index
+            .instance_views
+            .get(&selected_type)
+            .ok_or_else(|| "the selected type has no table view".to_string())?;
+        let rdf_data = self.my_app.rdf_data.read().map_err(|_| "no data lock".to_string())?;
+        let mut writer = csv::Writer::from_path(file_name)
+            .map_err(|error| format!("could not create type instances CSV file '{file_name}': {error}"))?;
+        rdf_glance::ui::table_view::export_csv_writer(
+            type_data,
+            instance_view,
+            &rdf_data,
+            &mut writer,
+            self.my_app.persistent_data.config_data.iri_display,
+            self.my_app.ui_state.display_language,
+        )
+        .map_err(|error| format!("could not export type instances CSV to '{file_name}': {error}"))?;
+        Ok(file_name.to_string())
     }
 
     fn export_visual_query(&self, file_name: &str) -> Result<String, String> {
@@ -999,7 +1033,136 @@ fn node_info(rdf_data: &RdfData, requested_iri: &str) -> Result<NodeInfo, String
     })
 }
 
+fn iri_label(app: &RdfGlanceApp, rdf_data: &RdfData, iri: &str) -> String {
+    let node_data = &rdf_data.node_data;
+    node_data
+        .get_node(iri)
+        .and_then(|node| {
+            node.node_label_opt(
+                &app.visualization_style,
+                app.ui_state.display_language,
+                &node_data.indexers,
+            )
+            .or_else(|| {
+                node.get_property(0, app.ui_state.display_language)
+                    .map(|value| value.as_str_ref(&node_data.indexers))
+            })
+            .or_else(|| {
+                node.properties.iter().find_map(|(predicate, value)| {
+                    (*predicate == 0 && !matches!(value, rdf_glance::domain::Literal::NoValue()))
+                        .then(|| value.as_str_ref(&node_data.indexers))
+                })
+            })
+        })
+        .unwrap_or_else(|| short_iri(iri))
+        .to_string()
+}
+
+fn search_results(
+    app: &RdfGlanceApp,
+    rdf_data: &RdfData,
+    parameters: &crate::mcp::SearchParams,
+) -> Result<Vec<(SearchNodeResult, Option<SearchResult>)>, String> {
+    let mut candidates = Vec::new();
+    if parameters.search_text.is_empty() || parameters.max_result == 0 {
+        return Ok(Vec::new());
+    }
+    let node_data = &rdf_data.node_data;
+    if parameters.search_literals {
+        for result in rdf_data.search_nodes(&parameters.search_text) {
+            let (iri, _) = node_data
+                .get_node_by_index(result.node_index)
+                .ok_or_else(|| format!("search result node {} is unavailable", result.node_index))?;
+            let property = node_data
+                .get_predicate(result.found_property_index)
+                .ok_or_else(|| format!("search result property {} is unavailable", result.found_property_index))?;
+            candidates.push((SearchResultKind::Literal, iri.as_ref(), Some(property), Some(result)));
+        }
+    }
+    let type_index = &app.type_index.type_instance_index;
+    if parameters.search_type_iris {
+        for type_index in type_index.types.keys() {
+            if let Some(iri) = node_data
+                .get_type(*type_index)
+                .filter(|iri| *iri != "_untyped" && iri.contains(&parameters.search_text))
+            {
+                candidates.push((SearchResultKind::TypeIri, iri, None, None));
+            }
+        }
+    }
+    if parameters.search_predicate_iris {
+        for predicate_index in &type_index.predicates {
+            if let Some(iri) = node_data
+                .get_predicate(*predicate_index)
+                .filter(|iri| iri.contains(&parameters.search_text))
+            {
+                candidates.push((SearchResultKind::PredicateIri, iri, None, None));
+            }
+        }
+    }
+    if parameters.search_instance_iris {
+        for (iri, node) in node_data.iter() {
+            if !node.is_blank_node && iri.contains(&parameters.search_text) {
+                candidates.push((SearchResultKind::InstanceIri, iri.as_ref(), None, None));
+            }
+        }
+    }
+    candidates.sort_unstable_by(|left, right| (left.0, left.1, left.2).cmp(&(right.0, right.1, right.2)));
+    candidates.truncate(parameters.max_result);
+    candidates
+        .into_iter()
+        .map(|(kind, iri, _, literal)| {
+            if let Some(literal) = literal {
+                return Ok((
+                    search_node_result(app, rdf_data, &literal, &parameters.search_text)?,
+                    Some(literal),
+                ));
+            }
+            let mut result = iri_search_result(app, rdf_data, iri, kind);
+            if kind == SearchResultKind::InstanceIri {
+                let node = node_data
+                    .get_node(iri)
+                    .ok_or_else(|| format!("search result node {iri} is unavailable"))?;
+                let types = node
+                    .types
+                    .iter()
+                    .map(|index| {
+                        node_data
+                            .get_type(*index)
+                            .ok_or_else(|| format!("node {iri} has an invalid type index {index}"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                result.type_labels = Some(
+                    types
+                        .iter()
+                        .map(|iri| PredicateProfile {
+                            iri: (*iri).to_string(),
+                            label: iri_label(app, rdf_data, iri),
+                        })
+                        .collect(),
+                );
+                result.types = Some(types.into_iter().map(str::to_string).collect());
+            }
+            Ok((result, None))
+        })
+        .collect()
+}
+
+fn iri_search_result(app: &RdfGlanceApp, rdf_data: &RdfData, iri: &str, kind: SearchResultKind) -> SearchNodeResult {
+    SearchNodeResult {
+        kind,
+        iri: iri.to_string(),
+        label: iri_label(app, rdf_data, iri),
+        types: None,
+        type_labels: None,
+        property: None,
+        property_label: None,
+        value: None,
+    }
+}
+
 fn search_node_result(
+    app: &RdfGlanceApp,
     rdf_data: &RdfData,
     result: &SearchResult,
     search_text: &str,
@@ -1037,10 +1200,22 @@ fn search_node_result(
         .ok_or_else(|| format!("matching value for property {predicate} on node {iri} is unavailable"))?;
 
     Ok(SearchNodeResult {
+        kind: SearchResultKind::Literal,
         iri: iri.to_string(),
-        types,
-        property: predicate.to_string(),
-        value,
+        label: iri_label(app, rdf_data, iri),
+        type_labels: Some(
+            types
+                .iter()
+                .map(|iri| PredicateProfile {
+                    iri: iri.to_string(),
+                    label: iri_label(app, rdf_data, iri),
+                })
+                .collect(),
+        ),
+        types: Some(types),
+        property: Some(predicate.to_string()),
+        property_label: Some(iri_label(app, rdf_data, predicate)),
+        value: Some(value),
     })
 }
 
@@ -1231,6 +1406,111 @@ mod tests {
     };
     use rdf_glance::domain::visual_query::{AggregationType, FilterType};
     use std::path::PathBuf;
+
+    #[test]
+    fn type_instances_export_uses_selected_table_and_ui_csv_writer() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        let export_path = std::env::temp_dir().join(format!(
+            "rdf-glance-instances-export-{}-{}.csv",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let file_name = export_path.to_string_lossy().into_owned();
+        assert!(
+            mcp_app
+                .export_type_instances(&file_name)
+                .unwrap_err()
+                .contains("no type")
+        );
+        assert!(!export_path.exists());
+
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        let rdf_data = mcp_app.my_app.rdf_data.read().unwrap();
+        let selected_type = rdf_data
+            .node_data
+            .indexers
+            .type_indexer
+            .get_index_opt("dbo:ProgrammingLanguage")
+            .unwrap();
+        let type_data = mcp_app
+            .my_app
+            .type_index
+            .type_instance_index
+            .types
+            .get(&selected_type)
+            .unwrap();
+        let filtered = filter_type_instances(
+            type_data,
+            &rdf_data,
+            &[Filter {
+                attribute: "rdfs:label".to_string(),
+                operator: FilterType::Equals,
+                value: "Rust".to_string(),
+            }],
+        )
+        .unwrap();
+        assert_eq!(filtered.len(), 1);
+        let label = rdf_data
+            .node_data
+            .indexers
+            .predicate_indexer
+            .get_index_opt("rdfs:label")
+            .unwrap();
+        let type_index = &mut mcp_app.my_app.type_index;
+        type_index.selected_type = Some(selected_type);
+        let type_data = type_index.type_instance_index.types.get_mut(&selected_type).unwrap();
+        type_data.filtered_instances = vec![filtered[0]; 101];
+        let instance_view = type_index.instance_views.get_mut(&selected_type).unwrap();
+        assert!(instance_view.display_properties.len() > 1);
+        for column in &mut instance_view.display_properties {
+            column.visible = column.predicate_index == label;
+        }
+        let mut expected = csv::Writer::from_writer(Vec::new());
+        rdf_glance::ui::table_view::export_csv_writer(
+            type_data,
+            instance_view,
+            &rdf_data,
+            &mut expected,
+            mcp_app.my_app.persistent_data.config_data.iri_display,
+            mcp_app.my_app.ui_state.display_language,
+        )
+        .unwrap();
+        let expected = expected.into_inner().unwrap();
+        drop(rdf_data);
+
+        let (reply, result_rx) = oneshot::channel();
+        ui_tx
+            .blocking_send(UiCommand::TypeInstancesExport {
+                file_name: file_name.clone(),
+                reply,
+            })
+            .unwrap();
+        mcp_app.process_mcp_commands(&egui::Context::default());
+        assert_eq!(result_rx.blocking_recv().unwrap().unwrap(), file_name);
+        let contents = std::fs::read(&export_path).unwrap();
+        assert_eq!(contents, expected);
+        let mut reader = csv::Reader::from_reader(contents.as_slice());
+        assert_eq!(reader.headers().unwrap().len(), 2);
+        let records = reader.records().collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(records.len(), 101);
+        assert_eq!(&records[0][1], "Rust");
+        std::fs::remove_file(&export_path).unwrap();
+
+        let invalid_path = export_path.join("missing-parent").join("file.csv");
+        assert!(
+            mcp_app
+                .export_type_instances(invalid_path.to_str().unwrap())
+                .unwrap_err()
+                .contains("could not create")
+        );
+    }
 
     #[test]
     fn visual_query_tools_run_read_export_and_reset_results() {
@@ -1603,18 +1883,26 @@ mod tests {
             .unwrap();
         let root_columns = &mcp_app.my_app.visual_query.table_views[&root.id].visible_predicates;
         let child_columns = &mcp_app.my_app.visual_query.table_views[&child.id].visible_predicates;
-        assert!(root_columns
-            .iter()
-            .any(|column| column.predicate_index == label_index && column.visible));
-        assert!(!root_columns
-            .iter()
-            .any(|column| column.predicate_index == release_date_index && column.visible));
-        assert!(!child_columns
-            .iter()
-            .any(|column| column.predicate_index == label_index && column.visible));
-        assert!(child_columns
-            .iter()
-            .any(|column| column.predicate_index == release_date_index && column.visible));
+        assert!(
+            root_columns
+                .iter()
+                .any(|column| column.predicate_index == label_index && column.visible)
+        );
+        assert!(
+            !root_columns
+                .iter()
+                .any(|column| column.predicate_index == release_date_index && column.visible)
+        );
+        assert!(
+            !child_columns
+                .iter()
+                .any(|column| column.predicate_index == label_index && column.visible)
+        );
+        assert!(
+            child_columns
+                .iter()
+                .any(|column| column.predicate_index == release_date_index && column.visible)
+        );
         drop(ui_tx);
     }
 
@@ -1865,6 +2153,10 @@ mod tests {
                     parameters: SearchParams {
                         search_text: "Rust".to_string(),
                         max_result: 100,
+                        search_literals: true,
+                        search_type_iris: false,
+                        search_predicate_iris: false,
+                        search_instance_iris: false,
                     },
                     reply,
                 })
@@ -1875,13 +2167,91 @@ mod tests {
         let results = result_rx.blocking_recv().unwrap().unwrap();
         let rust_result = results
             .iter()
-            .find(|result| result.value == "Rust" && !result.types.is_empty())
+            .find(|result| {
+                result.value.as_deref() == Some("Rust") && result.types.as_ref().is_some_and(|types| !types.is_empty())
+            })
             .expect("search should return the typed Rust node and its matching value");
         assert!(rust_result.iri.contains("Rust"));
-        assert!(rust_result.property.ends_with("label"));
+        assert!(
+            rust_result
+                .property
+                .as_deref()
+                .is_some_and(|property| property.ends_with("label"))
+        );
+        assert_eq!(rust_result.label, "Rust");
         assert_eq!(mcp_app.my_app.search_string, "Rust");
         assert_eq!(mcp_app.my_app.search_results.len(), results.len());
         assert_eq!(mcp_app.my_app.display_type, DisplayType::Browse);
+
+        let rust_iri = rust_result.iri.clone();
+        let (type_index, label_index) = {
+            let mut rdf_data = mcp_app.my_app.rdf_data.write().unwrap();
+            let node_data = &mut rdf_data.node_data;
+            let label_index = node_data.get_predicate_index("ex:customLabel");
+            let literal_index = node_data.indexers.short_literal_indexer.get_index("Custom Rust label");
+            let node = node_data.get_node_mut(&rust_iri).unwrap();
+            node.properties
+                .push((label_index, rdf_glance::domain::Literal::StringShort(literal_index)));
+            (node.types[0], label_index)
+        };
+        mcp_app
+            .my_app
+            .visualization_style
+            .node_styles
+            .get_mut(&type_index)
+            .unwrap()
+            .label_index = label_index;
+        let (reply, result_rx) = oneshot::channel();
+        ui_tx
+            .try_send(UiCommand::Search {
+                parameters: SearchParams {
+                    search_text: rust_iri.clone(),
+                    max_result: 10,
+                    search_literals: false,
+                    search_type_iris: false,
+                    search_predicate_iris: false,
+                    search_instance_iris: true,
+                },
+                reply,
+            })
+            .unwrap();
+        mcp_app.process_mcp_commands(&egui::Context::default());
+        let configured_label = result_rx.blocking_recv().unwrap().unwrap();
+        assert_eq!(
+            configured_label
+                .iter()
+                .find(|result| result.iri == rust_iri)
+                .unwrap()
+                .label,
+            "Custom Rust label"
+        );
+
+        mcp_app.my_app.display_type = DisplayType::Graph;
+        let previous_results = mcp_app.my_app.search_results.clone();
+        let (reply, result_rx) = oneshot::channel();
+        ui_tx
+            .try_send(UiCommand::Search {
+                parameters: SearchParams {
+                    search_text: "Person".to_string(),
+                    max_result: 100,
+                    search_literals: false,
+                    search_type_iris: true,
+                    search_predicate_iris: true,
+                    search_instance_iris: true,
+                },
+                reply,
+            })
+            .unwrap();
+        mcp_app.process_mcp_commands(&egui::Context::default());
+        let iri_results = result_rx.blocking_recv().unwrap().unwrap();
+        assert!(
+            iri_results
+                .iter()
+                .any(|result| result.kind == SearchResultKind::TypeIri && result.iri == "dbo:Person")
+        );
+        assert_eq!(mcp_app.my_app.display_type, DisplayType::Graph);
+        assert_eq!(mcp_app.my_app.search_string, "Rust");
+        assert_eq!(mcp_app.my_app.search_results, previous_results);
     }
 
     #[test]

@@ -33,7 +33,7 @@ pub fn cluster_spectral(nodes_len: u32, edges: &[Edge], config: &ClusteringConfi
         }
     }
     ClusterResult {
-        cluster_size: 2,
+        cluster_size: clusters.iter().filter(|cluster| !cluster.is_empty()).count() as u32,
         node_cluster: node_cluster,
         parameters: Some(fiedler_vector)
     }
@@ -91,4 +91,32 @@ fn cluster_fiedler(
     }
 
     clusters
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn test_cluster_spectral_size_matches_nonempty_clusters() {
+        let nodes_len = 6;
+        let edges = (0..nodes_len - 1)
+            .map(|from| Edge { from, to: from + 1, predicate: 0 })
+            .collect::<Vec<_>>();
+        let hidden_predicates = SortedVec::new();
+
+        for resolution in [0.0, 100.0] {
+            let config = ClusteringConfig { resolution, randomize: false };
+            let result = cluster_spectral(nodes_len as u32, &edges, &config, &hidden_predicates);
+            let distinct_clusters = result.node_cluster.iter().copied().collect::<BTreeSet<_>>();
+
+            assert_eq!(result.cluster_size as usize, distinct_clusters.len());
+            if resolution == 100.0 {
+                assert_eq!(result.cluster_size, 1);
+            } else {
+                assert!(result.cluster_size > 1);
+            }
+        }
+    }
 }

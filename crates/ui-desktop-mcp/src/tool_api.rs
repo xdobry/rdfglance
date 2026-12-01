@@ -10,6 +10,29 @@ use rmcp::schemars::JsonSchema;
 
 pub const DATASET_PROFILE_RESOURCE_URI: &str = "dataset://current/profile";
 
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct DatasetSummary {
+    pub nodes: usize,
+    pub unique_predicates: usize,
+    pub unique_types: usize,
+    pub properties: usize,
+    pub references: usize,
+    pub suggestions: Vec<String>,
+}
+
+impl From<DatasetProfile> for DatasetSummary {
+    fn from(profile: DatasetProfile) -> Self {
+        Self {
+            nodes: profile.nodes,
+            unique_predicates: profile.unique_predicates,
+            unique_types: profile.unique_types,
+            properties: profile.properties,
+            references: profile.references,
+            suggestions: vec!["use tool get_dataset_profile to get dataset derived schema information".to_string()],
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct DatasetProfile {
     pub nodes: usize,
@@ -36,7 +59,8 @@ pub struct TypeProfile {
     pub iri: String,
     pub label: String,
     pub instance_count: usize,
-    pub properties: Vec<PropertyProfile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub properties: Option<Vec<PropertyProfile>>,
     pub references: Vec<ReferenceProfile>,
     pub reverse_references: Vec<ReferenceProfile>,
 }
@@ -104,7 +128,7 @@ pub fn dataset_profile_from_index(rdf_data: &RdfData, type_index: &TypeInstanceI
                 iri: iri.to_string(),
                 label: short_iri(iri).to_string(),
                 instance_count: type_data.instances.len(),
-                properties,
+                properties: Some(properties),
                 references: reference_profiles(node_data, &type_data.references),
                 reverse_references: reference_profiles(node_data, &type_data.rev_references),
             })
@@ -214,12 +238,30 @@ pub struct NodeReferenceInfo {
     pub node_iri: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchResultKind {
+    Literal,
+    TypeIri,
+    PredicateIri,
+    InstanceIri,
+}
+
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SearchNodeResult {
+    pub kind: SearchResultKind,
     pub iri: String,
-    pub types: Vec<String>,
-    pub property: String,
-    pub value: String,
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub types: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub type_labels: Option<Vec<PredicateProfile>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub property: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub property_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]

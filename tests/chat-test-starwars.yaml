@@ -23,11 +23,14 @@ chat:
 
   # Relationship exploration and paths
   - user: How are Luke Skywalker and Darth Vader connected?
+    take_screen_shot: true
   - user: Find the shortest connection between Yoda and Han Solo.
   - user: Which characters have appeared together in at least three films?
   - user: Show all actors within two relationship steps of Luke Skywalker.
+    take_screen_shot: true
   - user: Which characters connect the original and prequel trilogies?
   - user: Show the subgraph of characters, actors, and films connected to Leia.
+    take_screen_shot: true
 
   # Centrality and importance
   - user: Who are the ten most central characters in the Star Wars network?

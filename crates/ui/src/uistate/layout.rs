@@ -412,6 +412,46 @@ impl SortedNodeLayout {
         self.get_pos(value).is_some()
     }
 
+    pub fn cluster_of(&self, node_index: IriIndex) -> Option<u16> {
+        let nodes = self.nodes.read().ok()?;
+        let pos = nodes.binary_search_by_key(&node_index, |node| node.node_index).ok()?;
+        let styles = self.individual_node_styles.read().ok()?;
+        styles
+            .get(pos)
+            .map(|style| style.color_overwrite)
+            .filter(|cluster| *cluster > 0)
+    }
+
+    pub fn hide_by_cluster(&mut self, node_index: IriIndex, other: bool, hidden_predicates: &SortedVec) -> bool {
+        let nodes_to_remove = {
+            let Ok(nodes) = self.nodes.read() else {
+                return false;
+            };
+            let Ok(styles) = self.individual_node_styles.read() else {
+                return false;
+            };
+            let Ok(pos) = nodes.binary_search_by_key(&node_index, |node| node.node_index) else {
+                return false;
+            };
+            let Some(cluster) = styles
+                .get(pos)
+                .map(|style| style.color_overwrite)
+                .filter(|cluster| *cluster > 0)
+            else {
+                return false;
+            };
+            nodes
+                .iter()
+                .zip(styles.iter())
+                .filter(|(_, style)| style.color_overwrite > 0 && (style.color_overwrite != cluster) == other)
+                .map(|(node, _)| node.node_index)
+                .collect::<BTreeSet<_>>()
+        };
+        self.retain(hidden_predicates, false, |node| {
+            !nodes_to_remove.contains(&node.node_index)
+        })
+    }
+
     pub fn mut_nodes<R>(
         &mut self,
         mutator: impl Fn(
@@ -1447,6 +1487,37 @@ impl NodeCommand {
 mod tests {
     use super::*;
     use crate::{IriIndex, domain::config::Config};
+
+    #[test]
+    fn test_hide_by_cluster() {
+        let hidden_predicates = SortedVec::new();
+        for other in [false, true] {
+            let mut layout = SortedNodeLayout::new();
+            for index in 0..5 {
+                layout.add(NodeLayout::new(index));
+            }
+            {
+                let mut styles = layout.individual_node_styles.write().unwrap();
+                for (style, cluster) in styles.iter_mut().zip([1, 2, 1, 0, 3]) {
+                    style.color_overwrite = cluster;
+                }
+            }
+            assert_eq!(layout.cluster_of(0), Some(1));
+            assert_eq!(layout.cluster_of(3), None);
+            assert!(!layout.hide_by_cluster(3, other, &hidden_predicates));
+            assert!(!layout.hide_by_cluster(9, other, &hidden_predicates));
+            assert!(layout.hide_by_cluster(0, other, &hidden_predicates));
+            let remaining: Vec<_> = layout
+                .nodes
+                .read()
+                .unwrap()
+                .iter()
+                .map(|node| node.node_index)
+                .collect();
+            assert_eq!(remaining, if other { vec![0, 2, 3] } else { vec![1, 3, 4] });
+            assert_eq!(layout.undo_stack.len(), 1);
+        }
+    }
 
     #[test]
     fn test_graph_nodes() {

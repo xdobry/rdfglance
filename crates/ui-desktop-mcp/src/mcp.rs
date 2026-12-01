@@ -21,18 +21,36 @@ use std::sync::{Arc, RwLock};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::tool_api::{
-    DATASET_PROFILE_RESOURCE_URI, DatasetProfile, Filter, InstanceQueryRangeResult, InstanceQueryResult, NodeInfo,
-    SearchNodeResult, VisualQueryInfo, VisualQueryRangeParams, VisualQueryRangeResult, VisualQueryRunParams,
-    VisualQueryRunResult,
+    DATASET_PROFILE_RESOURCE_URI, DatasetProfile, DatasetSummary, Filter, InstanceQueryRangeResult,
+    InstanceQueryResult, NodeInfo, SearchNodeResult, TypeProfile, VisualQueryInfo, VisualQueryRangeParams,
+    VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult,
 };
 use crate::working_graph::{
-    AddTypeInstancesParams, AlgorithmParams, ExpandParams, GetStatisticsDataParams, GraphInfo, NodeListParams,
-    SetHiddenPredicatesParams, StatisticsDataResult, StatisticsInfo,
+    AddTypeInstancesParams, AlgorithmParams, ClusterMembersResult, ClusteringInfo, ExpandParams,
+    GetClusterMembersParams, GetClusteringInfoParams, GetStatisticsDataParams, GraphInfo, NodeListParams,
+    RunAlgorithmResult, SetHiddenPredicatesParams, StatisticsDataResult, StatisticsInfo,
 };
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct LoadDataParams {
     pub file: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DatasetProfileParams {
+    #[serde(default = "default_true")]
+    pub include_data_properties: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct TypeInfoParams {
+    pub type_iri: String,
+    #[serde(default = "default_true")]
+    pub include_data_properties: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -51,6 +69,11 @@ pub struct GetTypeInstanceRangeParams {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct TypeInstancesExportParams {
+    pub file_name: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct ShowNodeParams {
     pub iri: String,
 }
@@ -64,6 +87,14 @@ pub struct GetNodeInfoParams {
 pub struct SearchParams {
     pub search_text: String,
     pub max_result: usize,
+    #[serde(default = "default_true")]
+    pub search_literals: bool,
+    #[serde(default)]
+    pub search_type_iris: bool,
+    #[serde(default)]
+    pub search_predicate_iris: bool,
+    #[serde(default)]
+    pub search_instance_iris: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -98,6 +129,28 @@ pub struct SwitchDisplayParams {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profile_parameters_include_data_properties_by_default() {
+        let dataset: DatasetProfileParams = serde_json::from_value(serde_json::json!({})).unwrap();
+        let type_info: TypeInfoParams = serde_json::from_value(serde_json::json!({
+            "type_iri": "dbo:Person"
+        }))
+        .unwrap();
+        assert!(dataset.include_data_properties);
+        assert!(type_info.include_data_properties);
+
+        for schema in [
+            serde_json::to_value(rmcp::schemars::schema_for!(DatasetProfileParams)).unwrap(),
+            serde_json::to_value(rmcp::schemars::schema_for!(TypeInfoParams)).unwrap(),
+        ] {
+            assert!(
+                !schema["required"]
+                    .as_array()
+                    .is_some_and(|required| required.iter().any(|field| field == "include_data_properties"))
+            );
+        }
+    }
 
     #[test]
     fn show_type_instances_filters_default_to_empty() {
@@ -136,6 +189,24 @@ mod tests {
     }
 
     #[test]
+    fn type_instances_export_requires_file_name() {
+        let parameters: TypeInstancesExportParams = serde_json::from_value(serde_json::json!({
+            "file_name": "exports/instances.csv"
+        }))
+        .unwrap();
+        assert_eq!(parameters.file_name, "exports/instances.csv");
+        assert!(serde_json::from_value::<TypeInstancesExportParams>(serde_json::json!({})).is_err());
+        let schema = serde_json::to_value(rmcp::schemars::schema_for!(TypeInstancesExportParams)).unwrap();
+        assert!(
+            schema["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|field| field == "file_name")
+        );
+    }
+
+    #[test]
     fn get_node_info_accepts_multiple_iris() {
         let parameters: GetNodeInfoParams = serde_json::from_value(serde_json::json!({
             "node_iris": ["https://example.org/a", "https://example.org/b"]
@@ -155,6 +226,10 @@ mod tests {
 
         assert_eq!(parameters.search_text, "Rust");
         assert_eq!(parameters.max_result, 25);
+        assert!(parameters.search_literals);
+        assert!(!parameters.search_type_iris);
+        assert!(!parameters.search_predicate_iris);
+        assert!(!parameters.search_instance_iris);
         assert!(serde_json::from_value::<SearchParams>(serde_json::json!({ "search_text": "Rust" })).is_err());
     }
 
@@ -218,6 +293,29 @@ mod tests {
         .expect("statistic parameters should deserialize with defaults");
         assert_eq!(parameters.statistic, crate::working_graph::StatisticKind::PageRank);
         assert_eq!(parameters.order, crate::working_graph::StatisticsOrder::Highest);
+        assert_eq!(parameters.limit, 100);
+        assert!(parameters.clustering_algorithm.is_none());
+        assert!(parameters.cluster_ids.is_empty());
+        assert!(parameters.group_by.is_none());
+        assert_eq!(parameters.limit_per_cluster, 100);
+    }
+
+    #[test]
+    fn clustering_parameters_require_a_clustering_algorithm() {
+        assert!(serde_json::from_value::<GetClusteringInfoParams>(serde_json::json!({})).is_err());
+        assert!(
+            serde_json::from_value::<GetClusterMembersParams>(serde_json::json!({
+                "clustering_algorithm": "degree_centrality"
+            }))
+            .is_err()
+        );
+        let parameters: GetClusterMembersParams = serde_json::from_value(serde_json::json!({
+            "clustering_algorithm": "clustering_louvain", "cluster_ids": [3.0]
+        }))
+        .unwrap();
+        assert_eq!(parameters.cluster_ids, vec![3.0]);
+        assert!(parameters.nodes.is_empty());
+        assert_eq!(parameters.offset, 0);
         assert_eq!(parameters.limit, 100);
     }
 
@@ -288,7 +386,7 @@ pub enum UiCommand {
     },
     WgRunAlgorithm {
         parameters: AlgorithmParams,
-        reply: oneshot::Sender<Result<StatisticsInfo, String>>,
+        reply: oneshot::Sender<Result<RunAlgorithmResult, String>>,
     },
     StatisticsInfo {
         reply: oneshot::Sender<Result<StatisticsInfo, String>>,
@@ -296,6 +394,14 @@ pub enum UiCommand {
     GetStatisticsData {
         parameters: GetStatisticsDataParams,
         reply: oneshot::Sender<Result<StatisticsDataResult, String>>,
+    },
+    GetClusteringInfo {
+        parameters: GetClusteringInfoParams,
+        reply: oneshot::Sender<Result<ClusteringInfo, String>>,
+    },
+    GetClusterMembers {
+        parameters: GetClusterMembersParams,
+        reply: oneshot::Sender<Result<ClusterMembersResult, String>>,
     },
     WgResetStatistics {
         reply: oneshot::Sender<Result<GraphInfo, String>>,
@@ -318,6 +424,10 @@ pub enum UiCommand {
     GetTypeInstanceRange {
         parameters: GetTypeInstanceRangeParams,
         reply: oneshot::Sender<Result<InstanceQueryRangeResult, String>>,
+    },
+    TypeInstancesExport {
+        file_name: String,
+        reply: oneshot::Sender<Result<String, String>>,
     },
     QueryRun {
         parameters: VisualQueryRunParams,
@@ -492,11 +602,13 @@ impl MyMcpServer {
         ))
     }
 
-    #[tool(description = "Run a graph algorithm on the current working graph")]
+    #[tool(
+        description = "Run a graph algorithm on the current working graph. Return available statistics and suggestions; clustering also returns cluster counts and sizes (first 100 clusters, largest first). Clustering colors graph nodes by membership."
+    )]
     async fn wg_run_algorithm(
         &self,
         Parameters(parameters): Parameters<AlgorithmParams>,
-    ) -> Result<Json<StatisticsInfo>, McpError> {
+    ) -> Result<Json<RunAlgorithmResult>, McpError> {
         let (reply, receiver) = oneshot::channel();
         self.ui_tx
             .send(UiCommand::WgRunAlgorithm { parameters, reply })
@@ -527,7 +639,9 @@ impl MyMcpServer {
         ))
     }
 
-    #[tool(description = "Return working graph node values for a statistic, sorted highest or lowest first")]
+    #[tool(
+        description = "Return existing working graph statistic values, sorted highest or lowest first. Optional clustering_algorithm selects clustering_louvain or clustering_spectral for cluster_ids filtering or group_by: cluster. Cluster IDs are floats identifying categories, not scores. Empty cluster_ids means all. Grouping returns up to limit_per_cluster values per cluster; limit is the overall value budget, allocated in ascending cluster ID order. Statistics remain computed on the whole working graph, not within each cluster. Run missing algorithms with wg_run_algorithm first."
+    )]
     async fn get_statistics_data(
         &self,
         Parameters(parameters): Parameters<GetStatisticsDataParams>,
@@ -535,6 +649,48 @@ impl MyMcpServer {
         let (reply, receiver) = oneshot::channel();
         self.ui_tx
             .send(UiCommand::GetStatisticsData { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(
+        description = "Read cluster counts and sizes for an existing clustering_algorithm (clustering_louvain or clustering_spectral). Clusters are sorted largest first, then by float cluster_id, with offset/limit pagination (default limit 100). Cluster IDs are categories valid only for this algorithm and working graph result. Run wg_run_algorithm first."
+    )]
+    async fn get_clustering_info(
+        &self,
+        Parameters(parameters): Parameters<GetClusteringInfoParams>,
+    ) -> Result<Json<ClusteringInfo>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::GetClusteringInfo { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(
+        description = "Read node IRIs and float cluster IDs for an existing clustering_algorithm. Optional cluster_ids and nodes filters intersect; empty lists mean all. Members are sorted by IRI with offset/limit pagination (default limit 100). missing_nodes lists requested IRIs absent from the working graph. Query two nodes and compare their cluster IDs to check shared membership in this algorithm result. Does not change the UI."
+    )]
+    async fn get_cluster_members(
+        &self,
+        Parameters(parameters): Parameters<GetClusterMembersParams>,
+    ) -> Result<Json<ClusterMembersResult>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::GetClusterMembers { parameters, reply })
             .await
             .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
         self.egui_ctx.request_repaint();
@@ -585,9 +741,9 @@ impl MyMcpServer {
     }
 
     #[tool(
-        description = "Add a local file to the current dataset and return the updated profile. Supported extensions: ttl, rdf, nt, trig, nq, jsonld, csv, json, xml, ndjson."
+        description = "Add a local file to the current dataset and return summary statistics. Supported extensions: ttl, rdf, nt, trig, nq, jsonld, csv, json, xml, ndjson."
     )]
-    async fn load_data(&self, Parameters(args): Parameters<LoadDataParams>) -> Result<Json<DatasetProfile>, McpError> {
+    async fn load_data(&self, Parameters(args): Parameters<LoadDataParams>) -> Result<Json<DatasetSummary>, McpError> {
         let (reply_tx, reply_rx) = oneshot::channel();
         self.ui_tx
             .send(UiCommand::LoadData {
@@ -601,7 +757,7 @@ impl MyMcpServer {
             .await
             .map_err(|_| McpError::internal_error("egui did not respond", None))?
             .map_err(|error| McpError::internal_error(error, None))?;
-        Ok(Json(profile))
+        Ok(Json(profile.into()))
     }
 
     #[tool(description = "Clear the current dataset and its derived views")]
@@ -619,14 +775,44 @@ impl MyMcpServer {
         Ok(Json(profile))
     }
 
-    #[tool(description = "Get the current dataset profile as JSON, matching dataset://current/profile")]
-    async fn get_dataset_profile(&self) -> Result<Json<DatasetProfile>, McpError> {
+    #[tool(description = "Get the current dataset profile, optionally omitting type data properties")]
+    async fn get_dataset_profile(
+        &self,
+        Parameters(parameters): Parameters<DatasetProfileParams>,
+    ) -> Result<Json<DatasetProfile>, McpError> {
         let profile = self
             .dataset_profile
             .read()
             .map_err(|_| McpError::internal_error("Dataset profile lock is poisoned", None))?;
 
-        Ok(Json(profile.clone()))
+        let mut profile = profile.clone();
+        if !parameters.include_data_properties {
+            for type_profile in &mut profile.types {
+                type_profile.properties = None;
+            }
+        }
+        Ok(Json(profile))
+    }
+
+    #[tool(description = "Get the profile of one type by its stored prefixed IRI, optionally omitting data properties")]
+    async fn get_type_info(
+        &self,
+        Parameters(parameters): Parameters<TypeInfoParams>,
+    ) -> Result<Json<TypeProfile>, McpError> {
+        let profile = self
+            .dataset_profile
+            .read()
+            .map_err(|_| McpError::internal_error("Dataset profile lock is poisoned", None))?;
+        let mut type_profile = profile
+            .types
+            .iter()
+            .find(|type_profile| type_profile.iri == parameters.type_iri)
+            .cloned()
+            .ok_or_else(|| McpError::invalid_params(format!("Type not found: {}", parameters.type_iri), None))?;
+        if !parameters.include_data_properties {
+            type_profile.properties = None;
+        }
+        Ok(Json(type_profile))
     }
 
     #[tool(description = "Return a map of dataset prefixes to their full IRIs")]
@@ -728,6 +914,30 @@ impl MyMcpServer {
         let result = result.map_err(|error| McpError::internal_error(error, None))?;
 
         Ok(Json(result))
+    }
+
+    #[tool(
+        description = "Export the currently selected type instance table to a CSV file and return the saved path. Exports all filtered rows and visible property columns using the current display settings."
+    )]
+    async fn type_instances_export(
+        &self,
+        Parameters(parameters): Parameters<TypeInstancesExportParams>,
+    ) -> Result<Json<String>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::TypeInstancesExport {
+                file_name: parameters.file_name,
+                reply,
+            })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
     }
 
     #[tool(
@@ -848,11 +1058,17 @@ impl MyMcpServer {
         Ok(Json(iri))
     }
 
-    #[tool(description = "Full-text search RDF literals and show up to max_result matches in the browse view")]
+    #[tool(
+        description = "Search literals and selected stored RDF IRI categories; only literal matches appear in the browse view"
+    )]
     async fn search(
         &self,
         Parameters(args): Parameters<SearchParams>,
     ) -> Result<Json<Vec<SearchNodeResult>>, McpError> {
+        if !args.search_literals && !args.search_type_iris && !args.search_predicate_iris && !args.search_instance_iris
+        {
+            return Err(McpError::invalid_params("Select at least one search category", None));
+        }
         let (reply_tx, reply_rx) = oneshot::channel();
 
         self.ui_tx
