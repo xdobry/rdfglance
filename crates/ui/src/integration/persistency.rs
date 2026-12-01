@@ -1126,7 +1126,7 @@ mod tests {
             let duration = start.elapsed();
             println!("Time taken to read ttl {:?}", duration);
         }
-        if let Ok(rdf_data) = vs.rdf_data.read() {
+        if let Ok(mut rdf_data) = vs.rdf_data.write() {
             let label_index = rdf_data.node_data.indexers.predicate_indexer.get_index("rdfs:label");
             assert_eq!(0, label_index);
         }
