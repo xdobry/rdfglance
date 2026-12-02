@@ -459,6 +459,29 @@ def test_type_instances(client):
 	check(csv_rows[0][0] == "iri", "Unexpected type instances CSV header")
 	check(csv_rows[1][0] == PERSON_IRI and PERSON_LABEL in csv_rows[1], "Unexpected type instances CSV row")
 
+	ranked = client.call_tool("show_type_instances", {
+		"type_name": PERSON_TYPE,
+		"degree_filters": [{"direction": "in", "predicate": "dbo:designer", "operator": "gte", "value": 1}],
+		"sort_by": {"kind": "degree", "direction": "in", "predicate": "dbo:designer", "order": "desc"},
+	})
+	check(ranked["count"] > 1, "Expected multiple persons with incoming designer references")
+	rows = client.call_tool("get_type_instance_range", {"from": 0, "to": min(10, ranked["count"]), "columns": []})["rows"]
+	infos = client.call_tool("get_node_info", {"node_iris": [row[0] for row in rows]})
+	degrees_by_iri = {info["iri"]: sum(ref["predicate"] == "dbo:designer" for ref in info["reverse_references"]) for info in infos}
+	degrees = [degrees_by_iri[row[0]] for row in rows]
+	check(all(degree >= 1 for degree in degrees), "Degree filter returned a person without a designer reference")
+	check(degrees == sorted(degrees, reverse=True), "Persons are not sorted by incoming designer degree")
+
+	filtered = client.call_tool("show_type_instances", {
+		"type_name": PERSON_TYPE,
+		"filters": [{"attribute": "rdfs:label", "operator": "Contains", "value": "a"}],
+		"sort_by": {"kind": "property", "predicate": "rdfs:label", "order": "asc"},
+	})
+	check(filtered["count"] > 1, "Expected multiple persons matching the label filter")
+	rows = client.call_tool("get_type_instance_range", {"from": 0, "to": min(10, filtered["count"]), "columns": ["label"]})["rows"]
+	labels = [row[1] for row in rows]
+	check(labels == sorted(labels), "Persons are not sorted by label")
+
 
 def test_visual_query(client):
 	language_type = "dbo:ProgrammingLanguage"
@@ -528,6 +551,37 @@ def test_visual_query(client):
 		check(len(csv_rows[0]) == len(info["columns"]), "CSV columns differ from Visual Query column metadata")
 		check(len(csv_rows) == query_result["row_count"] + 1, "CSV export did not include every query row")
 		check(all(row[0] == PERSON_LABEL for row in csv_rows[1:]), "CSV export omitted the filtered person")
+
+	person_info = client.call_tool("get_node_info", {"node_iris": [PERSON_IRI]})[0]
+	designed_iris = [reference["node_iri"] for reference in person_info["reverse_references"] if reference["predicate"] == "dbo:designer"]
+	designed = client.call_tool("get_node_info", {"node_iris": designed_iris})
+	expected = []
+	for node in designed:
+		degree = sum(reference["predicate"] == "dbo:influencedBy" for reference in node["references"])
+		labels = [prop["value"] for prop in node["properties"] if prop["predicate"] == label_predicate]
+		if language_type in node["types"] and degree >= 2 and labels:
+			expected.append((degree, labels[0]))
+	check(expected, "Expected designed languages with at least two influences")
+	expected.sort(key=lambda item: (-item[0], item[1]))
+	degree_query = {
+		"type_iri": PERSON_TYPE,
+		"visible_predicates": [label_predicate],
+		"predicate_filters": [{"predicate_iri": label_predicate, "filter_type": "Equals", "filter_value": PERSON_LABEL}],
+		"degree_filters": [{"direction": "in", "predicate": "dbo:designer", "operator": "gte", "value": 1}],
+		"references": [{"predicate": "dbo:designer", "is_outgoing": False, "table_query": {
+			"type_iri": language_type,
+			"visible_predicates": [label_predicate],
+			"degree_filters": [{"direction": "out", "predicate": "dbo:influencedBy", "operator": "gte", "value": 2}],
+			"sorting": [{"kind": "degree", "direction": "out", "predicate": "dbo:influencedBy", "order": "desc"}, [label_predicate, True]],
+		}}],
+	}
+	degree_result = client.call_tool("query_run", {"query": degree_query})
+	check(degree_result["row_count"] == len(expected), "Unexpected number of degree-filtered languages")
+	degree_info = client.call_tool("query_info")["query"]
+	check(degree_info["degree_filters"] == degree_query["degree_filters"], "Root degree filters did not round-trip")
+	check(degree_info["references"][0]["table_query"]["sorting"] == degree_query["references"][0]["table_query"]["sorting"], "Degree sorting did not round-trip")
+	degree_rows = client.call_tool("query_get_range", {"from": 0, "to": degree_result["row_count"]})["rows"]
+	check([row[1] for row in degree_rows] == [label for _, label in expected], "Degree-filtered languages are not correctly sorted")
 
 	typing_query = client.call_tool("query_run", {
 		"query": {

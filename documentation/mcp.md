@@ -24,8 +24,8 @@ assistant to selected RDFGlance features.
   data properties.
 - `get_type_info` returns the same type information for one stored prefixed
   `type_iri`, with the same optional `include_data_properties` parameter.
-- `show_type_instances` opens a type's instances in the table view and can
-  apply filters to data properties.
+- `show_type_instances` opens a type's instances in the table view, filters by
+  data properties and reference degrees, and optionally sorts the filtered rows.
 - `get_type_instance_range` reads rows from the most recently shown table
   (at most 100 per call).
 - `show_node` opens a node in the browse view; `get_node_info` returns its
@@ -48,12 +48,91 @@ assistant to selected RDFGlance features.
   to the requested `file_name` and returns the saved path. Set
   `visible_predicates` on each query node to choose the predicate columns shown
   for that table; omitting it or using an empty list shows all predicates.
-  Each node can also set `sorting` to ordered `[predicate, is_asc]` pairs;
-  the first pair is the primary sort key. A sort predicate can match either an
-  instance column or an aggregation column on that node.
+  Each node can also set `degree_filters` and `sorting` using property or degree
+  keys. Existing `[predicate, is_asc]` sorting pairs remain supported. Keys are
+  applied by priority, with parent node keys before child node keys. A property
+  sort predicate can match either an instance or aggregation column on that node.
   Returned column objects include `predicate`, `type`, `aggregation` (null for
   non-aggregated columns), and `table_idx` (the zero-based table order).
   Pass the same object shape to `query_get_range.columns` to select columns.
+
+### Type instance filtering and sorting
+
+Existing `filters` apply to data properties. Optional `degree_filters` are
+combined with them using AND. Each degree filter has `direction` (`in`, `out`,
+or `total`), an optional object `predicate` IRI, an `operator` (`eq`, `lt`,
+`lte`, `gt`, or `gte`), and a nonnegative integer `value`. Omit `predicate` to
+count all object predicates. Counts cover the entire dataset, including nodes
+outside the result or working graph. `total` adds incoming and outgoing counts,
+so a self-reference counts twice. Repeated stored references count separately;
+`rdf:type` is excluded. Unknown or non-object predicates are errors; a known
+object predicate with no references in the chosen direction has degree zero.
+
+The data-property operator `ValueCountGraterThen` matches nodes having strictly
+more literal values for the selected property than the nonnegative integer
+threshold supplied as a string. Missing properties have zero values; invalid
+thresholds match no nodes. This operator also works in Visual Query
+`predicate_filters` and `wg_add_type_instances`. It does not count object
+references; use degree filters for those.
+
+```json
+{
+  "type_name": "dbo:Person",
+  "filters": [
+    {"attribute": "rdfs:label", "operator": "ValueCountGraterThen", "value": "1"}
+  ]
+}
+```
+
+An optional `sort_by` is applied after filtering. Set `kind` to `property` and
+give a data-property `predicate`, or set `kind` to `degree` and give a
+`direction` and optional object `predicate`. Both take `order` (`asc` or `desc`).
+Equal values are ordered by IRI. Property sorting uses the UI's display language
+and existing rules for missing values. If omitted, no explicit sort is applied.
+
+```json
+{
+  "type_name": "dbo:Person",
+  "degree_filters": [
+    {"direction": "in", "predicate": "dbo:designer", "operator": "gte", "value": 2}
+  ],
+  "sort_by": {"kind": "degree", "direction": "in", "predicate": "dbo:designer", "order": "desc"}
+}
+```
+
+Read the ordered rows using `get_type_instance_range`, or export the displayed
+table using `type_instances_export`. `wg_add_type_instances` continues to use
+only the existing data-property filters.
+
+### Working graph expansion
+
+`wg_expand` expands one level by default. Set `recursive` to `true` to follow
+relations transitively, for example to find indirect dependencies:
+
+```json
+{
+  "nodes": ["ex:component"],
+  "predicates": [{"predicate": "ex:dependsOn", "direction": "standard"}],
+  "recursive": true
+}
+```
+
+Use `reverse` to find nodes depending on the selected node instead. Empty
+`nodes` starts from all currently visible nodes; empty `predicates` follows
+all predicates in both directions. Target `types` filters and hidden predicates
+apply at every step, so nonmatching intermediate nodes are not traversed.
+Already visible intermediate nodes are traversed, cycles terminate, and the
+configured visible node limit still applies. The operation uses the usual
+graph insertion, edge update, layout, and undo logic.
+
+### Working graph PageRank
+
+Use `wg_run_algorithm` with `{"algorithm": "page_rank"}` for normal PageRank,
+or `{"algorithm": "reverse_page_rank"}` to reverse edge direction internally
+without changing the working graph. Both respect hidden predicates and are
+available as separate statistics through `get_statistics_data` using the same
+names. For relations pointing from an influencer to an influenced node,
+reverse PageRank ranks influence sources instead of influence recipients.
 
 ### Working graph clustering
 
@@ -144,11 +223,37 @@ from the person to the language, so `is_outgoing` is `false`.
 Each nested `table_query` is another query node and can set its own
 `visible_predicates`, `sorting`, filters, references, or aggregations.
 
+Each node's optional `degree_filters` uses the same fields and dataset-wide
+reference counts as `show_type_instances`, and is AND-combined with that node's
+`predicate_filters`. Filters on an aggregated node apply before aggregation.
+In `sorting`, a degree key has the shape below; omit `predicate` to count all
+object predicates. A property key can alternatively use `{"kind":"property",
+"predicate":"rdfs:label","order":"asc"}`. Keys can be mixed with legacy
+`[predicate, is_asc]` pairs. Keys within a node are prioritized in list order;
+parent-node keys take precedence over child-node keys. Sorts are stable for
+equal values. Degree sorting requires a node represented by an instance column;
+sorting an aggregated-only node by degree is an error. Degree values are not
+automatically included in the output columns.
+
+```json
+{
+  "query": {
+    "type_iri": "dbo:Person",
+    "degree_filters": [
+      {"direction": "in", "predicate": "dbo:designer", "operator": "gte", "value": 2}
+    ],
+    "sorting": [
+      {"kind": "degree", "direction": "in", "predicate": "dbo:designer", "order": "desc"},
+      ["rdfs:label", true]
+    ]
+  }
+}
+```
+
 This example groups programming languages by typing category, counts the
 language labels for each category, and sorts by that count descending.
-`sorting` is an ordered list of `[predicate, is_asc]` pairs; the first pair is
-the primary key. A sorting predicate matching an aggregation on the same node
-sorts by the aggregate value.
+The legacy `sorting` pair below sorts by the aggregate value because its
+predicate matches an aggregation on the same node.
 
 ```json
 {

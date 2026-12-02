@@ -20,6 +20,7 @@ pub struct TableQuery {
     pub id: TableQueryId,
     pub type_iri: IriIndex,
     pub predicate_filters: Vec<PredicateFilter>,
+    pub degree_filters: Vec<DegreeFilter>,
     pub references: Vec<QueryReference>,
     pub aggregations: Vec<PredicateAggregation>,
     pub row_index: usize,
@@ -34,6 +35,58 @@ pub struct PredicateFilter {
     pub predicate_iri: IriIndex,
     pub filter_type: FilterType,
     pub filter_value: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DegreeDirection {
+    In,
+    Out,
+    Total,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DegreeOperator {
+    Eq,
+    Lt,
+    Lte,
+    Gt,
+    Gte,
+}
+
+pub struct DegreeFilter {
+    pub direction: DegreeDirection,
+    pub predicate: Option<IriIndex>,
+    pub operator: DegreeOperator,
+    pub value: usize,
+}
+
+pub fn node_degree(node: &NObject, direction: DegreeDirection, predicate: Option<IriIndex>) -> usize {
+    let count = |references: &[(IriIndex, IriIndex)]| {
+        references
+            .iter()
+            .filter(|(index, _)| predicate.is_none_or(|predicate| predicate == *index))
+            .count()
+    };
+    match direction {
+        DegreeDirection::In => count(&node.reverse_references),
+        DegreeDirection::Out => count(&node.references),
+        DegreeDirection::Total => count(&node.reverse_references) + count(&node.references),
+    }
+}
+
+impl DegreeFilter {
+    fn matches(&self, node: &NObject) -> bool {
+        let degree = node_degree(node, self.direction, self.predicate);
+        match self.operator {
+            DegreeOperator::Eq => degree == self.value,
+            DegreeOperator::Lt => degree < self.value,
+            DegreeOperator::Lte => degree <= self.value,
+            DegreeOperator::Gt => degree > self.value,
+            DegreeOperator::Gte => degree >= self.value,
+        }
+    }
 }
 
 pub struct PredicateAggregation {
@@ -71,6 +124,8 @@ pub enum FilterType {
     Exists,
     #[strum(to_string = "Not Exists")]
     NotExists,
+    #[strum(to_string = "Value Count >")]
+    ValueCountGraterThen,
 }
 
 #[derive(Debug, Clone, Copy, EnumIter, Display, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -115,6 +170,7 @@ impl Default for TableQuery {
             id: TableQueryId::default(),
             type_iri: 0,
             predicate_filters: vec![],
+            degree_filters: vec![],
             references: vec![],
             aggregations: vec![],
             row_index: 0,
@@ -163,6 +219,34 @@ impl VisualQuery {
     pub fn clear_instances(&mut self) {
         self.instances.clear();
         self.aggregated_values.clear();
+    }
+    pub fn sort_degree(
+        &mut self,
+        table_idx: usize,
+        direction: DegreeDirection,
+        predicate: Option<IriIndex>,
+        rdf_data: &NodeData,
+        is_asc: bool,
+    ) {
+        let pairs = self
+            .instances
+            .chunks(self.tables_pro_row)
+            .enumerate()
+            .map(|(row_id, instances)| {
+                let degree = rdf_data
+                    .get_node_by_index(instances[table_idx])
+                    .map_or(0, |(_, node)| node_degree(node, direction, predicate));
+                (row_id, degree)
+            })
+            .collect();
+        sort_from_pairs(
+            &mut self.instances,
+            &mut self.aggregated_values,
+            pairs,
+            is_asc,
+            self.tables_pro_row,
+            self.aggregations_pro_row,
+        );
     }
     pub fn sort_instances(
         &mut self,
@@ -653,19 +737,26 @@ impl<'a> Iterator for TableQueryIter<'a> {
 
 pub struct FilterEvaluator<'a> {
     predicate_filters: &'a [PredicateFilter],
+    degree_filters: &'a [DegreeFilter],
 }
 
 impl<'a> FilterEvaluator<'a> {
     pub fn from_table(table_query: &'a TableQuery) -> Self {
-        Self::from_predicate_filters(&table_query.predicate_filters)
+        Self {
+            predicate_filters: &table_query.predicate_filters,
+            degree_filters: &table_query.degree_filters,
+        }
     }
 
     pub fn from_predicate_filters(predicate_filters: &'a [PredicateFilter]) -> Self {
-        Self { predicate_filters }
+        Self {
+            predicate_filters,
+            degree_filters: &[],
+        }
     }
 
     pub fn match_object(&self, iri_idx: IriIndex, rdf_data: &NodeData) -> bool {
-        if self.predicate_filters.is_empty() {
+        if self.predicate_filters.is_empty() && self.degree_filters.is_empty() {
             return true;
         }
         if let Some((_iri, nobject)) = rdf_data.get_node_by_index(iri_idx) {
@@ -676,7 +767,26 @@ impl<'a> FilterEvaluator<'a> {
     }
 
     pub fn match_nobject(&self, nobject: &NObject, rdf_data: &NodeData) -> bool {
+        if self.degree_filters.iter().any(|filter| !filter.matches(nobject)) {
+            return false;
+        }
         for predicate_filter in self.predicate_filters.iter() {
+            if predicate_filter.filter_type == FilterType::ValueCountGraterThen {
+                let Ok(threshold) = predicate_filter.filter_value.parse::<usize>() else {
+                    return false;
+                };
+                let count = nobject
+                    .properties
+                    .iter()
+                    .filter(|(predicate, value)| {
+                        *predicate == predicate_filter.predicate_iri && !matches!(value, Literal::NoValue())
+                    })
+                    .count();
+                if count <= threshold {
+                    return false;
+                }
+                continue;
+            }
             let mut has_match = false;
             for (predicate_idx, literal) in nobject.properties.iter() {
                 if *predicate_idx == predicate_filter.predicate_iri {
@@ -1042,6 +1152,47 @@ mod tests {
                 },
             ],
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn value_count_grater_then_filters_property_values() {
+        let rdf_data = NodeData::new();
+        let node = NObject {
+            types: vec![],
+            properties: vec![
+                (1, Literal::StringShort(0)),
+                (2, Literal::StringShort(0)),
+                (1, Literal::StringShort(0)),
+                (1, Literal::NoValue()),
+            ],
+            references: vec![(1, 3)],
+            reverse_references: vec![],
+            has_subject: true,
+            is_blank_node: false,
+        };
+
+        for (predicate, value, expected) in [
+            (1, "0", true),
+            (1, "1", true),
+            (1, "2", false),
+            (1, "3", false),
+            (2, "1", false),
+            (3, "0", false),
+            (1, "-1", false),
+            (1, "1.5", false),
+            (1, "invalid", false),
+        ] {
+            let filters = [PredicateFilter {
+                predicate_iri: predicate,
+                filter_type: FilterType::ValueCountGraterThen,
+                filter_value: value.to_string(),
+            }];
+            assert_eq!(
+                FilterEvaluator::from_predicate_filters(&filters).match_nobject(&node, &rdf_data),
+                expected,
+                "predicate {predicate}, threshold {value}"
+            );
         }
     }
 

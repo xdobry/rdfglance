@@ -15,6 +15,26 @@ Rules:
 - load_data adds a local file to the current dataset and returns summary counts and suggestions; reset_data clears it.
 - get_dataset_profile returns the dataset schema; set include_data_properties to false to omit type data properties (default true).
 - get_type_info returns one type's schema using its stored prefixed type_iri; include_data_properties defaults to true and can be set to false.
+- Type profiles include label_property, the prefixed data-property IRI selected by the graph style for node labels; it may be absent when no style or matching predicate is available.
+- The data-property filter ValueCountGraterThen matches strictly more literal values for the selected property than a nonnegative integer threshold supplied as a string. Missing properties have zero values; invalid thresholds match nothing. It does not count object references.
+- show_type_instances combines its existing data-property filters with optional
+	degree_filters using AND, then applies an optional sort_by. A degree filter has
+	direction in, out, or total, operator eq, lt, lte, gt, or gte, a nonnegative
+	integer value, and an optional object predicate IRI. Omit predicate to count
+	all object predicates. Degrees count references in the entire dataset, not
+	just the result or working graph; total is in plus out. Self-references count
+	twice in total; rdf:type is excluded. Unknown or non-object predicates fail.
+- sort_by is either {"kind":"property","predicate":"rdfs:label","order":"asc"}
+	or {"kind":"degree","direction":"total","order":"desc"}, optionally with
+	an object predicate for degree. Property sorting uses the UI's display
+	language and existing missing-value rules. Ties are ordered by IRI. Use
+	get_type_instance_range to read sorted rows and type_instances_export to
+	export the displayed result.
+- type_instances_value_statistics accepts data_property as a prefixed data-property
+	IRI and calculates ValueStatistics over the currently selected table's filtered
+	rows. It reports occurrence and missing counts, up to 10 most frequent literal
+	values, and a numeric summary when applicable. It errors if the property is not
+	present for the selected type.
 - wg_add_nodes, wg_add_type_instances, wg_expand, wg_set_hidden_predicates,
 	 wg_info, and wg_clean operate on the working graph.
 - wg_add_type_instances accepts the same data-property filters as show_type_instances.
@@ -22,6 +42,9 @@ Rules:
 - wg_info reports total, visible, and hidden edge counts per predicate.
 - For wg_expand, empty nodes, types, or predicates lists mean all. Predicate
 	directions are standard (outgoing) or reverse (incoming).
+	Set recursive to true for transitive expansion (default false). Filters and
+	hidden predicates apply at every step; nonmatching target types stop traversal.
+	Already visible nodes are traversed, cycles terminate, and the visible node limit applies.
 - wg_run_algorithm uses the current working graph; wg_reset_statistics clears
 	the computed results and statistics styling.
 - wg_run_algorithm returns the available statistic kinds, row count, and suggestions.
@@ -48,6 +71,15 @@ Rules:
 	`dbo:ProgrammingLanguage` and `rdfs:label`); never send full IRIs.
 - query_run validates and runs a Visual Query, then opens the visual_query view.
     It is capable to create linked table between multiple types using object properties (normal and reverse) and also compute aggregations like COUNT, MAX, SUM on types and specific data properties.
+	Each query node may use degree_filters with the same fields and dataset-wide
+	semantics as show_type_instances; filters are combined with predicate_filters.
+	Each node's sorting accepts ordered [predicate, is_ascending] pairs or objects
+	like {"kind":"degree","direction":"in","predicate":"dbo:designer","order":"desc"}
+	and {"kind":"property","predicate":"rdfs:label","order":"asc"}. Omit the
+	degree predicate to count all object references. Keys are prioritized in order,
+	with parent nodes before child nodes. Degree sorting requires an instance
+	column and cannot sort an aggregation-only table; degree filters still apply
+	to nodes being aggregated. Degree values do not become output columns.
 	Use query_info for its current structure and columns, query_get_range for
 	result rows, query_export with a file_name path to save the CSV, and
 	query_reset to clear it. An empty columns list means all columns; omitted

@@ -29,6 +29,8 @@ pub enum GraphAlgorithm {
     EigenvectorCentrality,
     #[strum(to_string = "Page rank")]
     PageRank,
+    #[strum(to_string = "Reverse page rank")]
+    ReversePageRank,
     #[strum(to_string = "Clustering (Louvain)")]
     ClusteringLouvain,
     #[strum(to_string = "Clustering (Spectral)")]
@@ -49,6 +51,8 @@ pub enum StatisticValue {
     EigenvectorCentrality,
     #[strum(to_string = "Page rank")]
     PageRank,
+    #[strum(to_string = "Reverse page rank")]
+    ReversePageRank,
     #[strum(to_string = "Clustering (Louvain)")]
     ClusteringLouvain,
     #[strum(to_string = "Clustering (Spectral)")]
@@ -69,6 +73,7 @@ impl GraphAlgorithm {
             GraphAlgorithm::KCoreCentrality => vec![StatisticValue::KCoreCentrality],
             GraphAlgorithm::EigenvectorCentrality => vec![StatisticValue::EigenvectorCentrality],
             GraphAlgorithm::PageRank => vec![StatisticValue::PageRank],
+            GraphAlgorithm::ReversePageRank => vec![StatisticValue::ReversePageRank],
             GraphAlgorithm::ClusteringLouvain => vec![StatisticValue::ClusteringLouvain],
             GraphAlgorithm::ClusteringSpectral => vec![StatisticValue::ClusteringSpectral, StatisticValue::FiedlerVector],
         }
@@ -103,8 +108,13 @@ pub fn run_algorithm(algorithm: GraphAlgorithm, nodes_len: usize, edges: &[Edge]
             let values = eigenvector::compute_eigenvector_centrality(nodes_len, edges, hidden_predicates);
             normalize(values)
         },
-        GraphAlgorithm::PageRank => {
-            let values = page_rank::compute_page_rank(nodes_len, edges, hidden_predicates);
+        GraphAlgorithm::PageRank | GraphAlgorithm::ReversePageRank => {
+            let values = page_rank::compute_page_rank(
+                nodes_len,
+                edges,
+                hidden_predicates,
+                algorithm == GraphAlgorithm::ReversePageRank,
+            );
             normalize(values)
         },
         GraphAlgorithm::ClusteringLouvain => {

@@ -33,6 +33,8 @@ pub struct SetHiddenPredicatesParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ExpandParams {
     #[serde(default)]
+    pub recursive: bool,
+    #[serde(default)]
     pub nodes: Vec<String>,
     #[serde(default)]
     pub types: Vec<String>,
@@ -105,6 +107,7 @@ pub enum StatisticKind {
     KCoreCentrality,
     EigenvectorCentrality,
     PageRank,
+    ReversePageRank,
     ClusteringLouvain,
     ClusteringSpectral,
     FiedlerVector,
@@ -119,6 +122,7 @@ impl StatisticKind {
             Self::KCoreCentrality => GraphAlgorithm::KCoreCentrality,
             Self::EigenvectorCentrality => GraphAlgorithm::EigenvectorCentrality,
             Self::PageRank => GraphAlgorithm::PageRank,
+            Self::ReversePageRank => GraphAlgorithm::ReversePageRank,
             Self::ClusteringLouvain => GraphAlgorithm::ClusteringLouvain,
             Self::ClusteringSpectral | Self::FiedlerVector => GraphAlgorithm::ClusteringSpectral,
         }
@@ -132,6 +136,7 @@ impl StatisticKind {
             StatisticValue::KCoreCentrality => Self::KCoreCentrality,
             StatisticValue::EigenvectorCentrality => Self::EigenvectorCentrality,
             StatisticValue::PageRank => Self::PageRank,
+            StatisticValue::ReversePageRank => Self::ReversePageRank,
             StatisticValue::ClusteringLouvain => Self::ClusteringLouvain,
             StatisticValue::ClusteringSpectral => Self::ClusteringSpectral,
             StatisticValue::FiedlerVector => Self::FiedlerVector,
@@ -494,7 +499,12 @@ pub fn expand(app: &mut RdfGlanceApp, parameters: ExpandParams) -> Result<GraphI
             })
             .collect::<Result<Vec<_>, String>>()?;
         let mut targets = Vec::new();
-        for source in selected {
+        let mut visited = selected.clone();
+        let mut pending: Vec<_> = selected.into_iter().collect();
+        let mut next = 0;
+        while next < pending.len() {
+            let source = pending[next];
+            next += 1;
             let (_, node) = data
                 .node_data
                 .get_node_by_index(source)
@@ -519,8 +529,13 @@ pub fn expand(app: &mut RdfGlanceApp, parameters: ExpandParams) -> Result<GraphI
                         .node_data
                         .get_node_by_index(*target)
                         .ok_or("referenced node is unavailable")?;
-                    if types.is_empty() || target_node.match_types(&types) {
+                    if (types.is_empty() || target_node.match_types(&types))
+                        && (!parameters.recursive || visited.insert(*target))
+                    {
                         targets.push((source, *target));
+                        if parameters.recursive {
+                            pending.push(*target);
+                        }
                     }
                 }
             }

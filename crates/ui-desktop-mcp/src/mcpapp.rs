@@ -3,7 +3,8 @@ use egui::Ui;
 use rdf_analytics::domain::{
     type_index::{TypeData, ValueTypes},
     visual_query::{
-        PredicateAggregation, PredicateFilter, QueryReference, TableQuery, VisualQuery, query_instances_for_table_query,
+        DegreeFilter as QueryDegreeFilter, PredicateAggregation, PredicateFilter, QueryReference, TableQuery,
+        VisualQuery, node_degree, query_instances_for_table_query,
     },
 };
 use rdf_glance::domain::{
@@ -24,11 +25,14 @@ use std::{
 };
 use tokio::sync::{mpsc::Receiver, oneshot};
 
-use crate::mcp::{GetTypeInstanceRangeParams, UiCommand};
+use crate::mcp::{
+    DegreeDirection, DegreeFilter, DegreeOperator, GetTypeInstanceRangeParams, InstanceSort, SortOrder, UiCommand,
+};
 use crate::tool_api::{
     DatasetProfile, Filter, InstanceQueryRangeResult, InstanceQueryResult, NodeInfo, NodePropertyInfo,
-    NodeReferenceInfo, PredicateProfile, SearchNodeResult, SearchResultKind, VisualQueryColumn, VisualQueryInfo,
-    VisualQueryRangeParams, VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult, VisualQuerySpec,
+    NodeReferenceInfo, NumericValueStatistics, PredicateProfile, SearchNodeResult, SearchResultKind,
+    TypeInstancesValueStatistics, ValueFrequency, VisualQueryColumn, VisualQueryInfo, VisualQueryRangeParams,
+    VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult, VisualQuerySort, VisualQuerySpec,
     dataset_profile_from_index,
 };
 
@@ -168,7 +172,14 @@ impl RdfGlanceMcpApp {
                         let _ = reply.send(Err(format!("no instances found for type {}", parameters.type_name)));
                         continue;
                     };
-                    let instances = match filter_type_instances(type_data, &rdf_data, &parameters.filters) {
+                    let instances = match select_type_instances(
+                        type_data,
+                        &rdf_data,
+                        &parameters.filters,
+                        &parameters.degree_filters,
+                        parameters.sort_by.as_ref(),
+                        self.my_app.ui_state.display_language,
+                    ) {
                         Ok(instances) => instances,
                         Err(error) => {
                             let _ = reply.send(Err(error));
@@ -199,6 +210,9 @@ impl RdfGlanceMcpApp {
                 }
                 UiCommand::TypeInstancesExport { file_name, reply } => {
                     let _ = reply.send(self.export_type_instances(&file_name));
+                }
+                UiCommand::TypeInstancesValueStatistics { data_property, reply } => {
+                    let _ = reply.send(self.type_instances_value_statistics(&data_property));
                 }
                 UiCommand::QueryRun { parameters, reply } => {
                     let result = self.run_visual_query(parameters, ctx.content_rect().width());
@@ -337,6 +351,12 @@ enum QueryValueSource {
 }
 
 enum QuerySort {
+    Degree {
+        table_idx: usize,
+        direction: DegreeDirection,
+        predicate: Option<IriIndex>,
+        is_asc: bool,
+    },
     Instance {
         table_idx: usize,
         predicate: IriIndex,
@@ -399,6 +419,14 @@ impl RdfGlanceMcpApp {
         )?;
         for sort in sorting.into_iter().rev() {
             match sort {
+                QuerySort::Degree {
+                    table_idx,
+                    direction,
+                    predicate,
+                    is_asc,
+                } => visual_query
+                    .query
+                    .sort_degree(table_idx, direction, predicate, &rdf_data.node_data, is_asc),
                 QuerySort::Instance {
                     table_idx,
                     predicate,
@@ -503,6 +531,57 @@ impl RdfGlanceMcpApp {
         Ok(file_name.to_string())
     }
 
+    fn type_instances_value_statistics(&self, data_property: &str) -> Result<TypeInstancesValueStatistics, String> {
+        let type_index = self
+            .my_app
+            .type_index
+            .selected_type
+            .ok_or_else(|| "no type is currently selected".to_string())?;
+        let type_data = self
+            .my_app
+            .type_index
+            .type_instance_index
+            .types
+            .get(&type_index)
+            .ok_or_else(|| "the selected type has no instance data".to_string())?;
+        let rdf_data = self.my_app.rdf_data.read().map_err(|_| "no data lock".to_string())?;
+        let predicate_index = rdf_data
+            .node_data
+            .indexers
+            .predicate_indexer
+            .get_index_opt(data_property)
+            .filter(|predicate| type_data.properties.contains_key(predicate))
+            .ok_or_else(|| format!("data property {data_property} does not exist in the current type instances"))?;
+        let statistics = type_data.calculate_value_statistics(predicate_index, &rdf_data.node_data);
+        let most_frequent_values = statistics
+            .most_frequent_values
+            .into_iter()
+            .filter_map(|(value_index, count)| {
+                rdf_data
+                    .node_data
+                    .indexers
+                    .short_literal_indexer
+                    .index_to_str(value_index)
+                    .map(|value| ValueFrequency {
+                        value: value.to_string(),
+                        count,
+                    })
+            })
+            .collect();
+        Ok(TypeInstancesValueStatistics {
+            count: statistics.count,
+            missing: statistics.missing,
+            most_frequent_values,
+            num_statistic: statistics.num_statistic.map(|statistics| NumericValueStatistics {
+                max: statistics.max,
+                count: statistics.count,
+                min: statistics.min,
+                avg: statistics.avg,
+                sum: statistics.sum,
+            }),
+        })
+    }
+
     fn export_visual_query(&self, file_name: &str) -> Result<String, String> {
         if self.visual_query_spec.is_none() {
             return Err("no Visual Query exists; query_run must be used first".to_string());
@@ -554,6 +633,19 @@ fn build_visual_query(
         })
         .collect::<Result<Vec<_>, String>>()?;
 
+    let degree_filters = spec
+        .degree_filters
+        .iter()
+        .map(|filter| {
+            Ok(QueryDegreeFilter {
+                direction: filter.direction,
+                predicate: resolve_query_degree_predicate(rdf_data, filter.predicate.as_deref())?,
+                operator: filter.operator,
+                value: filter.value,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+
     let aggregations = spec
         .aggregations
         .iter()
@@ -585,13 +677,24 @@ fn build_visual_query(
             Ok(predicate_index)
         })
         .collect::<Result<std::collections::HashSet<_>, String>>()?;
-    for (predicate_iri, _) in &spec.sorting {
-        let predicate_index = resolve_query_predicate(predicate_iri, rdf_data)?;
-        if !type_data.properties.contains_key(&predicate_index) {
-            return Err(format!(
-                "sort predicate {} is not a property of type {}",
-                predicate_iri, spec.type_iri
-            ));
+    for sort in &spec.sorting {
+        match sort {
+            VisualQuerySort::Column((predicate_iri, _))
+            | VisualQuerySort::Key(InstanceSort::Property {
+                predicate: predicate_iri,
+                ..
+            }) => {
+                let predicate_index = resolve_query_predicate(predicate_iri, rdf_data)?;
+                if !type_data.properties.contains_key(&predicate_index) {
+                    return Err(format!(
+                        "sort predicate {} is not a property of type {}",
+                        predicate_iri, spec.type_iri
+                    ));
+                }
+            }
+            VisualQuerySort::Key(InstanceSort::Degree { predicate, .. }) => {
+                resolve_query_degree_predicate(rdf_data, predicate.as_deref())?;
+            }
         }
     }
 
@@ -659,6 +762,7 @@ fn build_visual_query(
         id: table_id,
         type_iri: type_index_value,
         predicate_filters,
+        degree_filters,
         references,
         aggregations,
         ..Default::default()
@@ -673,7 +777,32 @@ fn collect_query_sorting(
     rdf_data: &RdfData,
     sorting: &mut Vec<QuerySort>,
 ) -> Result<(), String> {
-    for (predicate_iri, is_asc) in &spec.sorting {
+    for sort in &spec.sorting {
+        let (predicate_iri, is_asc) = match sort {
+            VisualQuerySort::Column((predicate, is_asc)) => (predicate, *is_asc),
+            VisualQuerySort::Key(InstanceSort::Property { predicate, order }) => {
+                (predicate, matches!(order, SortOrder::Asc))
+            }
+            VisualQuerySort::Key(InstanceSort::Degree {
+                direction,
+                predicate,
+                order,
+            }) => {
+                if table.row_index >= query.tables_pro_row {
+                    return Err(format!(
+                        "cannot sort table {} by degree because it has no instance column",
+                        table.row_index
+                    ));
+                }
+                sorting.push(QuerySort::Degree {
+                    table_idx: table.row_index,
+                    direction: *direction,
+                    predicate: resolve_query_degree_predicate(rdf_data, predicate.as_deref())?,
+                    is_asc: matches!(order, SortOrder::Asc),
+                });
+                continue;
+            }
+        };
         let predicate_index = resolve_query_predicate(predicate_iri, rdf_data)?;
         let aggregation_indices = table
             .aggregations
@@ -685,7 +814,7 @@ fn collect_query_sorting(
         match aggregation_indices.as_slice() {
             [aggregation_idx] => sorting.push(QuerySort::Aggregation {
                 aggregation_idx: *aggregation_idx,
-                is_asc: *is_asc,
+                is_asc,
             }),
             [] if table.row_index < query.tables_pro_row => {
                 let value_type = query.value_type(table.row_index, predicate_index, type_index);
@@ -693,7 +822,7 @@ fn collect_query_sorting(
                     table_idx: table.row_index,
                     predicate: predicate_index,
                     value_type,
-                    is_asc: *is_asc,
+                    is_asc,
                 });
             }
             [] => {
@@ -751,6 +880,13 @@ fn resolve_query_predicate(predicate_iri: &str, rdf_data: &RdfData) -> Result<Ir
         .get_index_opt(predicate_iri)
         .or_else(|| rdf_data.node_data.indexers.predicate_indexer.get_index_opt(&full_iri))
         .ok_or_else(|| format!("no predicate with IRI {predicate_iri} found"))
+}
+
+fn resolve_query_degree_predicate(rdf_data: &RdfData, predicate: Option<&str>) -> Result<Option<IriIndex>, String> {
+    if let Some(predicate) = predicate {
+        require_prefixed_iri(predicate, rdf_data)?;
+    }
+    resolve_degree_predicate(rdf_data, predicate)
 }
 
 fn require_prefixed_iri(iri: &str, rdf_data: &RdfData) -> Result<(), String> {
@@ -1397,6 +1533,102 @@ pub(crate) fn filter_type_instances(
         .collect())
 }
 
+fn resolve_degree_predicate(rdf_data: &RdfData, predicate: Option<&str>) -> Result<Option<IriIndex>, String> {
+    let Some(predicate) = predicate else {
+        return Ok(None);
+    };
+    let indexer = &rdf_data.node_data.indexers.predicate_indexer;
+    let index = indexer
+        .get_index_opt(predicate)
+        .or_else(|| indexer.get_index_opt(&rdf_data.prefix_manager.get_prefixed(predicate)))
+        .ok_or_else(|| format!("no object predicate with IRI {predicate} found"))?;
+    if !rdf_data.node_data.node_cache.cache.values().any(|node| {
+        node.references
+            .iter()
+            .any(|(reference_predicate, _)| *reference_predicate == index)
+    }) {
+        return Err(format!("predicate {predicate} is not an object predicate"));
+    }
+    Ok(Some(index))
+}
+
+fn instance_degree(
+    rdf_data: &RdfData,
+    instance: IriIndex,
+    direction: DegreeDirection,
+    predicate: Option<IriIndex>,
+) -> usize {
+    let Some((_, node)) = rdf_data.node_data.get_node_by_index(instance) else {
+        return 0;
+    };
+    node_degree(node, direction, predicate)
+}
+
+fn select_type_instances(
+    type_data: &TypeData,
+    rdf_data: &RdfData,
+    filters: &[Filter],
+    degree_filters: &[DegreeFilter],
+    sort_by: Option<&InstanceSort>,
+    language: u16,
+) -> Result<Vec<IriIndex>, String> {
+    let mut instances = filter_type_instances(type_data, rdf_data, filters)?;
+    for filter in degree_filters {
+        let predicate = resolve_degree_predicate(rdf_data, filter.predicate.as_deref())?;
+        instances.retain(|instance| {
+            let degree = instance_degree(rdf_data, *instance, filter.direction, predicate);
+            match filter.operator {
+                DegreeOperator::Eq => degree == filter.value,
+                DegreeOperator::Lt => degree < filter.value,
+                DegreeOperator::Lte => degree <= filter.value,
+                DegreeOperator::Gt => degree > filter.value,
+                DegreeOperator::Gte => degree >= filter.value,
+            }
+        });
+    }
+    if let Some(sort) = sort_by {
+        instances.sort_by(|left, right| {
+            let left = rdf_data.node_data.get_node_by_index(*left).map(|(iri, _)| iri);
+            let right = rdf_data.node_data.get_node_by_index(*right).map(|(iri, _)| iri);
+            left.cmp(&right)
+        });
+        match sort {
+            InstanceSort::Property { predicate, order } => {
+                let indexer = &rdf_data.node_data.indexers.predicate_indexer;
+                let index = indexer
+                    .get_index_opt(predicate)
+                    .or_else(|| indexer.get_index_opt(&rdf_data.prefix_manager.get_prefixed(predicate)))
+                    .ok_or_else(|| format!("no predicate with IRI {predicate} found"))?;
+                if !type_data.properties.contains_key(&index) {
+                    return Err(format!("property {predicate} is not used for the type"));
+                }
+                type_data.sort_instance_list(
+                    &mut instances,
+                    index,
+                    matches!(order, SortOrder::Asc),
+                    &rdf_data.node_data,
+                    language,
+                );
+            }
+            InstanceSort::Degree {
+                direction,
+                predicate,
+                order,
+            } => {
+                let predicate = resolve_degree_predicate(rdf_data, predicate.as_deref())?;
+                instances.sort_by_cached_key(|instance| {
+                    let degree = instance_degree(rdf_data, *instance, *direction, predicate);
+                    match order {
+                        SortOrder::Asc => degree,
+                        SortOrder::Desc => usize::MAX - degree,
+                    }
+                });
+            }
+        }
+    }
+    Ok(instances)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1406,6 +1638,131 @@ mod tests {
     };
     use rdf_glance::domain::visual_query::{AggregationType, FilterType};
     use std::path::PathBuf;
+
+    #[test]
+    fn value_count_filter_matches_in_type_instances_and_visual_query() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+
+        for threshold in ["0", "1", "invalid"] {
+            let rdf_data = mcp_app.my_app.rdf_data.read().unwrap();
+            let type_index = rdf_data.node_data.indexers.type_indexer.get_index_opt("dbo:ProgrammingLanguage").unwrap();
+            let type_data = &mcp_app.my_app.type_index.type_instance_index.types[&type_index];
+            let selected = filter_type_instances(
+                type_data,
+                &rdf_data,
+                &[Filter {
+                    attribute: "rdfs:label".into(),
+                    operator: FilterType::ValueCountGraterThen,
+                    value: threshold.into(),
+                }],
+            )
+            .unwrap();
+            if threshold == "0" {
+                assert!(!selected.is_empty());
+            } else if threshold == "invalid" {
+                assert!(selected.is_empty());
+            }
+            drop(rdf_data);
+
+            let query = VisualQuerySpec {
+                type_iri: "dbo:ProgrammingLanguage".into(),
+                visible_predicates: vec![],
+                sorting: vec![],
+                predicate_filters: vec![VisualQueryFilter {
+                    predicate_iri: "rdfs:label".into(),
+                    filter_type: FilterType::ValueCountGraterThen,
+                    filter_value: threshold.into(),
+                }],
+                degree_filters: vec![],
+                references: vec![],
+                aggregations: vec![],
+            };
+            let (reply, result_rx) = oneshot::channel();
+            ui_tx.blocking_send(UiCommand::QueryRun { parameters: VisualQueryRunParams { query }, reply }).unwrap();
+            mcp_app.process_mcp_commands(&egui::Context::default());
+            let result = result_rx.blocking_recv().unwrap().unwrap();
+            assert_eq!(result.row_count, selected.len(), "threshold {threshold}");
+            let mut query_instances = mcp_app.my_app.visual_query.query.instances.clone();
+            let mut selected = selected;
+            query_instances.sort_unstable();
+            selected.sort_unstable();
+            assert_eq!(query_instances, selected, "threshold {threshold}");
+        }
+    }
+
+    #[test]
+    fn type_instances_value_statistics_uses_filtered_rows_and_rejects_unknown_properties() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+
+        let rdf_data = mcp_app.my_app.rdf_data.read().unwrap();
+        let selected_type = rdf_data
+            .node_data
+            .indexers
+            .type_indexer
+            .get_index_opt("dbo:ProgrammingLanguage")
+            .unwrap();
+        let type_data = mcp_app
+            .my_app
+            .type_index
+            .type_instance_index
+            .types
+            .get(&selected_type)
+            .unwrap();
+        let filtered_instances = filter_type_instances(
+            type_data,
+            &rdf_data,
+            &[Filter {
+                attribute: "rdfs:label".to_string(),
+                operator: FilterType::Equals,
+                value: "Rust".to_string(),
+            }],
+        )
+        .unwrap();
+        assert_eq!(filtered_instances.len(), 1);
+        drop(rdf_data);
+
+        mcp_app.my_app.type_index.selected_type = Some(selected_type);
+        mcp_app
+            .my_app
+            .type_index
+            .type_instance_index
+            .types
+            .get_mut(&selected_type)
+            .unwrap()
+            .filtered_instances = filtered_instances;
+
+        let (reply, result_rx) = oneshot::channel();
+        ui_tx
+            .blocking_send(UiCommand::TypeInstancesValueStatistics {
+                data_property: "rdfs:label".to_string(),
+                reply,
+            })
+            .unwrap();
+        mcp_app.process_mcp_commands(&egui::Context::default());
+        let statistics = result_rx.blocking_recv().unwrap().unwrap();
+        assert_eq!(statistics.count, 1);
+        assert_eq!(statistics.missing, 0);
+        assert_eq!(statistics.most_frequent_values.len(), 1);
+        assert_eq!(statistics.most_frequent_values[0].value, "Rust");
+        assert_eq!(statistics.most_frequent_values[0].count, 1);
+        assert!(statistics.num_statistic.is_none());
+        assert!(
+            mcp_app
+                .type_instances_value_statistics("urn:missing-property")
+                .unwrap_err()
+                .contains("does not exist in the current type instances")
+        );
+    }
 
     #[test]
     fn type_instances_export_uses_selected_table_and_ui_csv_writer() {
@@ -1531,6 +1888,7 @@ mod tests {
             type_iri: "dbo:ProgrammingLanguage".to_string(),
             visible_predicates: vec!["rdfs:label".to_string()],
             sorting: Vec::new(),
+            degree_filters: Vec::new(),
             predicate_filters: vec![VisualQueryFilter {
                 predicate_iri: "rdfs:label".to_string(),
                 filter_type: FilterType::Equals,
@@ -1639,6 +1997,7 @@ mod tests {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
                         visible_predicates: Vec::new(),
                         sorting: Vec::new(),
+                        degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
                         references: Vec::new(),
                         aggregations: vec![crate::tool_api::VisualQueryAggregation {
@@ -1687,7 +2046,8 @@ mod tests {
                     query: VisualQuerySpec {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
                         visible_predicates: vec!["rdfs:label".to_string()],
-                        sorting: vec![("rdfs:label".to_string(), true)],
+                        sorting: vec![VisualQuerySort::Column(("rdfs:label".to_string(), true))],
+                        degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
                         references: Vec::new(),
                         aggregations: Vec::new(),
@@ -1709,6 +2069,199 @@ mod tests {
     }
 
     #[test]
+    fn visual_query_degree_filters_and_sorts_nested_rows() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        let parameters: VisualQueryRunParams = serde_json::from_value(serde_json::json!({"query": {
+            "type_iri": "dbo:Person", "visible_predicates": ["rdfs:label"],
+            "degree_filters": [{"direction": "in", "predicate": "dbo:designer", "operator": "gte", "value": 2}],
+            "sorting": [{"kind": "degree", "direction": "in", "predicate": "dbo:designer", "order": "desc"}, ["rdfs:label", true]],
+            "references": [{"predicate": "dbo:designer", "is_outgoing": false, "table_query": {
+                "type_iri": "dbo:ProgrammingLanguage", "visible_predicates": ["rdfs:label"],
+                "degree_filters": [{"direction": "out", "predicate": "dbo:influencedBy", "operator": "gte", "value": 2}],
+                "sorting": [{"kind": "degree", "direction": "out", "predicate": "dbo:influencedBy", "order": "asc"}]
+            }}]
+        }})).unwrap();
+        let expected_spec = parameters.query.clone();
+        let result = mcp_app.run_visual_query(parameters, 1200.0).unwrap();
+        assert!(result.row_count > 1);
+        assert_eq!(mcp_app.visual_query_info().unwrap().query, expected_spec);
+        let rdf_data = mcp_app.my_app.rdf_data.read().unwrap();
+        let designer = resolve_query_predicate("dbo:designer", &rdf_data).unwrap();
+        let influenced = resolve_query_predicate("dbo:influencedBy", &rdf_data).unwrap();
+        let label = resolve_query_predicate("rdfs:label", &rdf_data).unwrap();
+        let language = mcp_app.my_app.ui_state.display_language;
+        let query = &mcp_app.my_app.visual_query.query;
+        let rows: Vec<_> = query.instances.chunks(query.tables_pro_row).collect();
+        assert!(rows.iter().all(|row| {
+            let person = rdf_data.node_data.get_node_by_index(row[0]).unwrap().1;
+            let language = rdf_data.node_data.get_node_by_index(row[1]).unwrap().1;
+            person
+                .reverse_references
+                .iter()
+                .filter(|(predicate, _)| *predicate == designer)
+                .count()
+                >= 2
+                && language
+                    .references
+                    .iter()
+                    .filter(|(predicate, _)| *predicate == influenced)
+                    .count()
+                    >= 2
+        }));
+        for pair in rows.windows(2) {
+            let left_person = rdf_data.node_data.get_node_by_index(pair[0][0]).unwrap().1;
+            let right_person = rdf_data.node_data.get_node_by_index(pair[1][0]).unwrap().1;
+            let left_degree = left_person
+                .reverse_references
+                .iter()
+                .filter(|(predicate, _)| *predicate == designer)
+                .count();
+            let right_degree = right_person
+                .reverse_references
+                .iter()
+                .filter(|(predicate, _)| *predicate == designer)
+                .count();
+            assert!(left_degree >= right_degree);
+            if left_degree == right_degree {
+                let left_label = left_person
+                    .get_property(label, language)
+                    .map(|literal| literal.as_str_ref(&rdf_data.node_data.indexers));
+                let right_label = right_person
+                    .get_property(label, language)
+                    .map(|literal| literal.as_str_ref(&rdf_data.node_data.indexers));
+                if let (Some(left_label), Some(right_label)) = (left_label, right_label) {
+                    assert!(left_label <= right_label);
+                }
+                if pair[0][0] == pair[1][0] {
+                    let left = rdf_data.node_data.get_node_by_index(pair[0][1]).unwrap().1;
+                    let right = rdf_data.node_data.get_node_by_index(pair[1][1]).unwrap().1;
+                    assert!(
+                        left.references
+                            .iter()
+                            .filter(|(predicate, _)| *predicate == influenced)
+                            .count()
+                            <= right
+                                .references
+                                .iter()
+                                .filter(|(predicate, _)| *predicate == influenced)
+                                .count()
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn visual_query_degree_sort_keeps_aggregations_aligned() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        let parameters: VisualQueryRunParams = serde_json::from_value(serde_json::json!({"query": {
+            "type_iri": "dbo:Person", "visible_predicates": ["rdfs:label"],
+            "sorting": [{"kind": "degree", "direction": "in", "predicate": "dbo:designer", "order": "desc"}],
+            "references": [{"predicate": "dbo:designer", "is_outgoing": false, "table_query": {
+                "type_iri": "dbo:ProgrammingLanguage", "degree_filters": [{"direction": "out", "predicate": "dbo:influencedBy", "operator": "gte", "value": 2}],
+                "aggregations": [{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}]
+            }}]
+        }})).unwrap();
+        let result = mcp_app.run_visual_query(parameters, 1200.0).unwrap();
+        assert!(result.row_count > 1);
+        let rdf_data = mcp_app.my_app.rdf_data.read().unwrap();
+        let designer = resolve_query_predicate("dbo:designer", &rdf_data).unwrap();
+        let influenced = resolve_query_predicate("dbo:influencedBy", &rdf_data).unwrap();
+        let label = resolve_query_predicate("rdfs:label", &rdf_data).unwrap();
+        let language_type = resolve_query_type("dbo:ProgrammingLanguage", &rdf_data).unwrap();
+        let query = &mcp_app.my_app.visual_query.query;
+        let mut previous_degree = usize::MAX;
+        for (person_index, aggregated) in query.instances.iter().zip(&query.aggregated_values) {
+            let person = rdf_data.node_data.get_node_by_index(*person_index).unwrap().1;
+            let degree = person
+                .reverse_references
+                .iter()
+                .filter(|(predicate, _)| *predicate == designer)
+                .count();
+            assert!(previous_degree >= degree);
+            previous_degree = degree;
+            let expected: usize = person
+                .reverse_references
+                .iter()
+                .filter(|(predicate, _)| *predicate == designer)
+                .filter_map(|(_, node_index)| rdf_data.node_data.get_node_by_index(*node_index))
+                .filter(|(_, node)| {
+                    node.types.contains(&language_type)
+                        && node
+                            .references
+                            .iter()
+                            .filter(|(predicate, _)| *predicate == influenced)
+                            .count()
+                            >= 2
+                })
+                .map(|(_, node)| {
+                    node.properties
+                        .iter()
+                        .filter(|(predicate, _)| *predicate == label)
+                        .count()
+                })
+                .sum();
+            assert_eq!(
+                aggregated
+                    .to_display_str(&rdf_data.node_data.indexers)
+                    .parse::<usize>()
+                    .unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn visual_query_rejects_invalid_degree_predicates_and_aggregate_sorts() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        for predicate in [
+            "rdfs:label",
+            "dbo:MissingPredicate",
+            "http://dbpedia.org/ontology/designer",
+        ] {
+            let parameters = serde_json::from_value(serde_json::json!({"query": {
+                "type_iri": "dbo:Person",
+                "degree_filters": [{"direction": "in", "predicate": predicate, "operator": "eq", "value": 0}]
+            }}))
+            .unwrap();
+            assert!(mcp_app.run_visual_query(parameters, 1200.0).is_err(), "{predicate}");
+            let parameters = serde_json::from_value(serde_json::json!({"query": {
+                "type_iri": "dbo:Person",
+                "sorting": [{"kind": "degree", "direction": "in", "predicate": predicate, "order": "asc"}]
+            }}))
+            .unwrap();
+            assert!(mcp_app.run_visual_query(parameters, 1200.0).is_err(), "{predicate}");
+        }
+        let parameters = serde_json::from_value(serde_json::json!({"query": {
+            "type_iri": "dbo:ProgrammingLanguage",
+            "aggregations": [{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}],
+            "sorting": [{"kind": "degree", "direction": "total", "order": "desc"}]
+        }}))
+        .unwrap();
+        assert!(
+            mcp_app
+                .run_visual_query(parameters, 1200.0)
+                .unwrap_err()
+                .contains("no instance column")
+        );
+    }
+
+    #[test]
     fn visual_query_sorts_aggregation_columns() {
         let data_path =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
@@ -1724,13 +2277,15 @@ mod tests {
                         type_iri: "dbo:Typing".to_string(),
                         visible_predicates: vec!["rdfs:label".to_string()],
                         sorting: Vec::new(),
+                        degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
                         references: vec![crate::tool_api::VisualQueryReference {
                             predicate: "dbp:typing".to_string(),
                             table_query: Box::new(VisualQuerySpec {
                                 type_iri: "dbo:ProgrammingLanguage".to_string(),
                                 visible_predicates: vec!["rdfs:label".to_string()],
-                                sorting: vec![("rdfs:label".to_string(), false)],
+                                sorting: vec![VisualQuerySort::Column(("rdfs:label".to_string(), false))],
+                                degree_filters: Vec::new(),
                                 predicate_filters: Vec::new(),
                                 references: Vec::new(),
                                 aggregations: vec![crate::tool_api::VisualQueryAggregation {
@@ -1784,6 +2339,7 @@ mod tests {
                         type_iri: "dbo:Person".to_string(),
                         visible_predicates: Vec::new(),
                         sorting: Vec::new(),
+                        degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
                         references: vec![crate::tool_api::VisualQueryReference {
                             predicate: "dbo:designer".to_string(),
@@ -1791,6 +2347,7 @@ mod tests {
                                 type_iri: "dbo:ProgrammingLanguage".to_string(),
                                 visible_predicates: Vec::new(),
                                 sorting: Vec::new(),
+                                degree_filters: Vec::new(),
                                 predicate_filters: Vec::new(),
                                 references: Vec::new(),
                                 aggregations: Vec::new(),
@@ -1829,6 +2386,7 @@ mod tests {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
                         visible_predicates: vec!["rdfs:label".to_string()],
                         sorting: Vec::new(),
+                        degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
                         references: vec![crate::tool_api::VisualQueryReference {
                             predicate: "dbo:influencedBy".to_string(),
@@ -1836,6 +2394,7 @@ mod tests {
                                 type_iri: "dbo:ProgrammingLanguage".to_string(),
                                 visible_predicates: vec!["dbo:latestReleaseDate".to_string()],
                                 sorting: Vec::new(),
+                                degree_filters: Vec::new(),
                                 predicate_filters: Vec::new(),
                                 references: Vec::new(),
                                 aggregations: Vec::new(),
@@ -1921,6 +2480,7 @@ mod tests {
                     type_iri: "http://dbpedia.org/ontology/ProgrammingLanguage".to_string(),
                     visible_predicates: Vec::new(),
                     sorting: Vec::new(),
+                    degree_filters: Vec::new(),
                     predicate_filters: Vec::new(),
                     references: Vec::new(),
                     aggregations: Vec::new(),
@@ -1949,6 +2509,167 @@ mod tests {
         assert!(app.is_empty());
         assert_eq!(result.nodes, 0);
         assert_eq!(profile.read().unwrap().nodes, 0);
+    }
+
+    #[test]
+    fn select_type_instances_filters_and_sorts_by_degree_and_property() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let mut app = RdfGlanceApp::new(None, vec![]);
+        app.load_ttl(data_path.to_str().unwrap(), true);
+        app.join_load(false);
+        let rdf_data = app.rdf_data.read().unwrap();
+        let type_index = rdf_data
+            .node_data
+            .indexers
+            .type_indexer
+            .get_index_opt("dbo:ProgrammingLanguage")
+            .unwrap();
+        let type_data = app.type_index.type_instance_index.types.get(&type_index).unwrap();
+        let language = app.ui_state.display_language;
+        let label_filter = Filter {
+            attribute: "rdfs:label".into(),
+            value: ".QL".into(),
+            operator: FilterType::Equals,
+        };
+        for (operator, value, expected) in [("eq", 1, 1), ("lt", 1, 0), ("lte", 1, 1), ("gt", 1, 0), ("gte", 1, 1)] {
+            let degree_filter: DegreeFilter = serde_json::from_value(serde_json::json!({
+                "direction": "out", "predicate": "dbo:influencedBy", "operator": operator, "value": value
+            }))
+            .unwrap();
+            let filters = [Filter {
+                attribute: label_filter.attribute.clone(),
+                value: label_filter.value.clone(),
+                operator: label_filter.operator,
+            }];
+            let selected =
+                select_type_instances(type_data, &rdf_data, &filters, &[degree_filter], None, language).unwrap();
+            assert_eq!(selected.len(), expected, "operator {operator}");
+        }
+        let ql = resolve_node_index(&rdf_data, "dbr:.QL").unwrap();
+        assert_eq!(instance_degree(&rdf_data, ql, DegreeDirection::Out, None), 6);
+        let incoming = instance_degree(&rdf_data, ql, DegreeDirection::In, None);
+        assert_eq!(
+            instance_degree(&rdf_data, ql, DegreeDirection::Total, None),
+            incoming + 6
+        );
+
+        for direction in ["in", "out", "total"] {
+            for order in ["asc", "desc"] {
+                let sort: InstanceSort = serde_json::from_value(serde_json::json!({
+                    "kind": "degree", "direction": direction, "predicate": "dbo:influencedBy", "order": order
+                }))
+                .unwrap();
+                let selected = select_type_instances(type_data, &rdf_data, &[], &[], Some(&sort), language).unwrap();
+                let predicate = resolve_degree_predicate(&rdf_data, Some("dbo:influencedBy")).unwrap();
+                let direction = match direction {
+                    "in" => DegreeDirection::In,
+                    "out" => DegreeDirection::Out,
+                    _ => DegreeDirection::Total,
+                };
+                for pair in selected.windows(2) {
+                    let left = instance_degree(&rdf_data, pair[0], direction, predicate);
+                    let right = instance_degree(&rdf_data, pair[1], direction, predicate);
+                    assert!(if order == "asc" { left <= right } else { left >= right });
+                    if left == right {
+                        assert!(
+                            rdf_data.node_data.get_node_by_index(pair[0]).unwrap().0
+                                <= rdf_data.node_data.get_node_by_index(pair[1]).unwrap().0
+                        );
+                    }
+                }
+            }
+        }
+        let property_sort: InstanceSort =
+            serde_json::from_value(serde_json::json!({"kind": "property", "predicate": "rdfs:label", "order": "asc"}))
+                .unwrap();
+        let selected = select_type_instances(type_data, &rdf_data, &[], &[], Some(&property_sort), language).unwrap();
+        let label = rdf_data
+            .node_data
+            .indexers
+            .predicate_indexer
+            .get_index_opt("rdfs:label")
+            .unwrap();
+        let labels: Vec<_> = selected
+            .iter()
+            .filter_map(|instance| {
+                rdf_data
+                    .node_data
+                    .get_node_by_index(*instance)
+                    .unwrap()
+                    .1
+                    .get_property(label, language)
+                    .map(|literal| literal.as_str_ref(&rdf_data.node_data.indexers))
+            })
+            .collect();
+        assert!(labels.windows(2).all(|pair| pair[0] <= pair[1]));
+
+        for predicate in ["rdfs:label", "dbo:MissingPredicate"] {
+            let filter: DegreeFilter = serde_json::from_value(
+                serde_json::json!({"direction": "in", "predicate": predicate, "operator": "eq", "value": 0}),
+            )
+            .unwrap();
+            assert!(select_type_instances(type_data, &rdf_data, &[], &[filter], None, language).is_err());
+        }
+    }
+
+    #[test]
+    fn degree_counts_self_references_and_combines_filters() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let mut app = RdfGlanceApp::new(None, vec![]);
+        app.load_ttl(data_path.to_str().unwrap(), true);
+        app.join_load(false);
+        let mut rdf_data = app.rdf_data.write().unwrap();
+        let ql = resolve_node_index(&rdf_data, "dbr:.QL").unwrap();
+        let predicate = resolve_degree_predicate(&rdf_data, Some("dbo:influencedBy"))
+            .unwrap()
+            .unwrap();
+        let original_in = instance_degree(&rdf_data, ql, DegreeDirection::In, Some(predicate));
+        let original_out = instance_degree(&rdf_data, ql, DegreeDirection::Out, Some(predicate));
+        let (_, node) = rdf_data.node_data.get_node_by_index_mut(ql).unwrap();
+        node.references.extend([(predicate, ql), (predicate, ql)]);
+        node.reverse_references.extend([(predicate, ql), (predicate, ql)]);
+        assert_eq!(
+            instance_degree(&rdf_data, ql, DegreeDirection::In, Some(predicate)),
+            original_in + 2
+        );
+        assert_eq!(
+            instance_degree(&rdf_data, ql, DegreeDirection::Out, Some(predicate)),
+            original_out + 2
+        );
+        assert_eq!(
+            instance_degree(&rdf_data, ql, DegreeDirection::Total, Some(predicate)),
+            original_in + original_out + 4
+        );
+
+        let type_index = rdf_data
+            .node_data
+            .indexers
+            .type_indexer
+            .get_index_opt("dbo:ProgrammingLanguage")
+            .unwrap();
+        let type_data = app.type_index.type_instance_index.types.get(&type_index).unwrap();
+        let property_filter = Filter {
+            attribute: "rdfs:label".into(),
+            value: ".QL".into(),
+            operator: FilterType::Equals,
+        };
+        let degree_filters: Vec<DegreeFilter> = serde_json::from_value(serde_json::json!([
+            {"direction": "total", "operator": "gte", "value": 10},
+            {"direction": "out", "predicate": "dbo:designer", "operator": "eq", "value": 0}
+        ]))
+        .unwrap();
+        let result = select_type_instances(
+            type_data,
+            &rdf_data,
+            &[property_filter],
+            &degree_filters,
+            None,
+            app.ui_state.display_language,
+        )
+        .unwrap();
+        assert_eq!(result, vec![ql]);
     }
 
     #[test]
@@ -2289,8 +3010,11 @@ impl eframe::App for RdfGlanceMcpApp {
                     self.my_app.visual_query.clean();
                     self.my_app.ui_state.visual_query.clean();
                     if let Ok(rdf_data) = self.my_app.rdf_data.read() {
-                        let profile =
-                            dataset_profile_from_index(&rdf_data, &self.my_app.type_index.type_instance_index);
+                        let profile = dataset_profile_from_index(
+                            &rdf_data,
+                            &self.my_app.type_index.type_instance_index,
+                            &self.my_app.visualization_style,
+                        );
                         if let Ok(mut dataset_profile) = self.dataset_profile.write() {
                             *dataset_profile = profile;
                         }

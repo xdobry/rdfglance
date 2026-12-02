@@ -13,9 +13,9 @@
 - Override the MCP test executable or dataset with `--executable <path>` or `--dataset <path>`; adjust its wait limit with `--timeout <seconds>`.
 - Formatting check (uses `rustfmt.toml`): `cargo fmt --check`
 - Optional Clippy lint: `cargo clippy --all-targets` (not currently part of CI)
-- WASM compile: `rustup target add wasm32-unknown-unknown`, then `cargo build --target wasm32-unknown-unknown`
+- WASM compile: `rustup target add wasm32-unknown-unknown`, then `cargo build --package rdf-glance-wasm --target wasm32-unknown-unknown`.
+- `crates/ui-wasm` (`rdf-glance-wasm`) targets WASM only. `rdf-glance-desktop-mcp` is native-only and must not be checked or built for WASM. Check shared crates through the WASM package.
 - WASM site build: `trunk build --release --public-url /rdfglance/`
-
 CI runs the native build and full tests, then compiles the WASM target; see `.github/workflows/rust.yml`. The user-facing build and run details are in `Readme.md`.
 
 ## Architecture

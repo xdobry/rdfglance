@@ -151,7 +151,7 @@ impl<'a> TypeDataView<'a> {
                     } else if i.modifiers.is_none() && i.key_pressed(Key::Num1) {
                         *table_action = TableAction::SortIriAsc();
                     } else if i.modifiers.is_none() && i.key_pressed(Key::Num2) {
-                        *table_action = TableAction::SortRefAsc()
+                        *table_action = TableAction::SortRefDesc()
                     } else if i.modifiers.is_none() && i.key_pressed(Key::Num3) {
                         filter_idx = Some(0);
                     } else if i.modifiers.is_none() && i.key_pressed(Key::Num4) {
@@ -1344,7 +1344,7 @@ impl TypeInstanceIndexView {
                             type_data_view.type_data.sort_instances(predicate_to_sort, false, &rdf_data.node_data, layout_data.display_language);
                             type_data_view.update_selected_index();
                         }
-                        TableAction::SortRefAsc() => {
+                        TableAction::SortRefDesc() => {
                             type_data_view.type_data.filtered_instances.par_sort_by(|a, b| {
                                 let node_a = rdf_data.node_data.get_node_by_index(*a);
                                 let node_b = rdf_data.node_data.get_node_by_index(*b);
@@ -1362,7 +1362,7 @@ impl TypeInstanceIndexView {
                             });
                             type_data_view.update_selected_index();
                         }
-                        TableAction::SortRefDesc() => {
+                        TableAction::SortRefAsc() => {
                             type_data_view.type_data.filtered_instances.par_sort_by(|a, b| {
                                 let node_a = rdf_data.node_data.get_node_by_index(*a);
                                 let node_b = rdf_data.node_data.get_node_by_index(*b);

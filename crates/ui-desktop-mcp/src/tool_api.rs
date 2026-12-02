@@ -2,11 +2,13 @@ use rdf_analytics::domain::type_index::{ReferenceCharacteristics, TypeInstanceIn
 use rdf_glance::domain::visual_query::{AggregationType, FilterType};
 use rdf_glance::{
     IriIndex,
-    domain::{RdfData, graph_model::short_iri},
+    domain::{RdfData, graph_model::short_iri, graph_styles::GVisualizationStyle},
 };
 use serde::{Deserialize, Serialize};
 
 use rmcp::schemars::JsonSchema;
+
+use crate::mcp::{DegreeFilter, InstanceSort};
 
 pub const DATASET_PROFILE_RESOURCE_URI: &str = "dataset://current/profile";
 
@@ -58,6 +60,7 @@ pub struct PredicateProfile {
 pub struct TypeProfile {
     pub iri: String,
     pub label: String,
+    pub label_property: Option<String>,
     pub instance_count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub properties: Option<Vec<PropertyProfile>>,
@@ -86,7 +89,11 @@ pub struct ReferenceProfile {
     pub reference_types: Vec<String>,
 }
 
-pub fn dataset_profile_from_index(rdf_data: &RdfData, type_index: &TypeInstanceIndex) -> DatasetProfile {
+pub fn dataset_profile_from_index(
+    rdf_data: &RdfData,
+    type_index: &TypeInstanceIndex,
+    visualization_style: &GVisualizationStyle,
+) -> DatasetProfile {
     let node_data = &rdf_data.node_data;
     let mut predicates: Vec<PredicateProfile> = type_index
         .predicates
@@ -127,6 +134,11 @@ pub fn dataset_profile_from_index(rdf_data: &RdfData, type_index: &TypeInstanceI
             Some(TypeProfile {
                 iri: iri.to_string(),
                 label: short_iri(iri).to_string(),
+                label_property: visualization_style
+                    .node_styles
+                    .get(type_index)
+                    .and_then(|style| node_data.get_predicate(style.label_index))
+                    .map(str::to_string),
                 instance_count: type_data.instances.len(),
                 properties: Some(properties),
                 references: reference_profiles(node_data, &type_data.references),
@@ -215,6 +227,29 @@ pub struct InstanceQueryRangeResult {
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct TypeInstancesValueStatistics {
+    pub count: usize,
+    pub missing: usize,
+    pub most_frequent_values: Vec<ValueFrequency>,
+    pub num_statistic: Option<NumericValueStatistics>,
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct ValueFrequency {
+    pub value: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct NumericValueStatistics {
+    pub max: f64,
+    pub count: f64,
+    pub min: f64,
+    pub avg: f64,
+    pub sum: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct NodeInfo {
     pub iri: String,
     pub types: Vec<String>,
@@ -268,6 +303,7 @@ pub struct SearchNodeResult {
 pub struct Filter {
     #[serde(alias = "atrribute")]
     pub attribute: String,
+    #[schemars(description = "Filter value; ValueCountGraterThen matches strictly more property literal values than this nonnegative integer threshold encoded as a string. Invalid thresholds match nothing.")]
     pub value: String,
     pub operator: FilterType,
 }
@@ -278,9 +314,17 @@ pub struct VisualQuerySpec {
     #[serde(default)]
     pub visible_predicates: Vec<String>,
     #[serde(default)]
-    pub sorting: Vec<(String, bool)>,
+    #[schemars(
+        description = "Ordered sort keys: legacy [property IRI, is_ascending] pairs or kind-tagged property/degree objects; first key has highest priority."
+    )]
+    pub sorting: Vec<VisualQuerySort>,
     #[serde(default)]
     pub predicate_filters: Vec<VisualQueryFilter>,
+    #[serde(default)]
+    #[schemars(
+        description = "AND-combined reference degree filters for this query node, counting references in the entire dataset."
+    )]
+    pub degree_filters: Vec<DegreeFilter>,
     #[serde(default)]
     pub references: Vec<VisualQueryReference>,
     #[serde(default)]
@@ -288,9 +332,17 @@ pub struct VisualQuerySpec {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+#[serde(untagged)]
+pub enum VisualQuerySort {
+    Column((String, bool)),
+    Key(InstanceSort),
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
 pub struct VisualQueryFilter {
     pub predicate_iri: String,
     pub filter_type: FilterType,
+    #[schemars(description = "Filter value; ValueCountGraterThen matches strictly more property literal values than this nonnegative integer threshold encoded as a string. Invalid thresholds match nothing.")]
     pub filter_value: String,
 }
 
@@ -390,9 +442,25 @@ mod tests {
                 "GraterThan",
                 "LessThan",
                 "Exists",
-                "NotExists"
+                "NotExists",
+                "ValueCountGraterThen"
             ])
         );
+    }
+
+    #[test]
+    fn value_count_filter_deserializes_for_instance_and_visual_query_filters() {
+        let filter: Filter = serde_json::from_value(serde_json::json!({
+            "attribute": "rdfs:label", "operator": "ValueCountGraterThen", "value": "1"
+        }))
+        .unwrap();
+        let query_filter: VisualQueryFilter = serde_json::from_value(serde_json::json!({
+            "predicate_iri": "rdfs:label", "filter_type": "ValueCountGraterThen", "filter_value": "1"
+        }))
+        .unwrap();
+        assert_eq!(filter.operator, FilterType::ValueCountGraterThen);
+        assert_eq!(query_filter.filter_type, FilterType::ValueCountGraterThen);
+        assert_eq!(serde_json::to_value(query_filter).unwrap()["filter_type"], "ValueCountGraterThen");
     }
 
     #[test]
@@ -420,11 +488,32 @@ mod tests {
         assert_eq!(parameters.query.visible_predicates, vec!["rdfs:label"]);
         assert_eq!(
             parameters.query.sorting,
-            vec![("rdfs:label".to_string(), true)]
+            vec![VisualQuerySort::Column(("rdfs:label".to_string(), true))]
         );
         assert_eq!(
             parameters.query.aggregations[0].aggregation_type,
             AggregationType::Count
+        );
+    }
+
+    #[test]
+    fn visual_query_degree_filters_and_sorting_round_trip() {
+        let query = serde_json::json!({
+            "type_iri": "dbo:Person",
+            "degree_filters": [{"direction": "in", "predicate": "dbo:designer", "operator": "gte", "value": 2}],
+            "sorting": [{"kind": "degree", "direction": "total", "order": "desc"}, ["rdfs:label", true], {"kind": "property", "predicate": "rdfs:label", "order": "asc"}],
+            "references": [{"predicate": "dbo:designer", "is_outgoing": false, "table_query": {
+                "type_iri": "dbo:ProgrammingLanguage",
+                "degree_filters": [{"direction": "out", "operator": "eq", "value": 0}]
+            }}]
+        });
+        let parsed: VisualQuerySpec = serde_json::from_value(query.clone()).unwrap();
+        let serialized = serde_json::to_value(parsed).unwrap();
+        assert_eq!(serialized["sorting"], query["sorting"]);
+        assert_eq!(serialized["degree_filters"], query["degree_filters"]);
+        assert_eq!(
+            serialized["references"][0]["table_query"]["degree_filters"][0]["predicate"],
+            serde_json::Value::Null
         );
     }
 

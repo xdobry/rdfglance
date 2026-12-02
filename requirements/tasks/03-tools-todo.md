@@ -16,12 +16,12 @@
 
 # tool: load_data
 
-state: new result
+state: implemented
 
 Result only the condensed data statistics but not dataset_profile.
 The statistic should be same as usize fields in: 
 
-pub struct TypeInstanceIndex {
+pub struct TypeInstanceIndex
     pub nodes: usize,
     pub unique_predicates: usize,
     pub unique_types: usize,
@@ -80,7 +80,7 @@ on it.
 
 ## tool: switch_display
 
-state: not implemented
+state: implemented
 
 parameter: display_type enum according to DisplayType
 
@@ -113,9 +113,21 @@ parameter:
 
 It correspond already to existing functionality in system
 
+## tool: wg_remove_nodes
+
+state: not implemented
+
+arguments
+
+nodes_to_remove: list of node's iris
+nodes_to_leave: list of node's iris
+
+The same as interface as wg_add_nodes but remove the nodes from working graph or remove all not specified nodes.
+Only one of the list can be filled otherwise return error
+
 ## tool: wg_info
 
-state: implemented
+state: need extension
 
 give info about existing nodes in visual graph
 result:
@@ -126,6 +138,44 @@ result:
   - visible_edge_count and hidden_edge_count
   - per predicate: total, visible, and hidden edge counts
   - hidden_predicates: currently hidden predicate IRIs
+  - (open) selected nodes, direct selected node
+  - (open) semantic zoom factor (also information if semantic zoom is avaiable)
+  - (open) boolean - are selected nodes highlighted
+
+## tool: wg_set_view
+
+state: no implemented
+
+It can set the view of working grap (in ui visual graph)
+
+Parameter
+
+- selected nodes: list of iris (only with prefixes)
+- highligh_selected: bool
+- semantic_zoom: optional(int) - set semantic zoom
+- auto_zoom: bool
+- reset_view: bool
+
+If auto_zoom  is true. The view need to be moved and zommed so that all nodes are visible
+If reset_view is true the view shold be resetet (middle) and no zoom
+
+Result
+- return count of nodes and edges
+
+## tool: wg_analyze
+
+state: not_implemented
+
+Make some statistical information about visual graph
+
+- avg grad
+- max grad
+- count of connected subgraphs
+- is cyclic (count of cyclic subgraphs)
+- count of most root nodes
+- count of unconnected
+- count of types
+- count of predicated (map of predicate->int)
 
 ## tool: wg_set_hidden_predicates
 
@@ -139,6 +189,51 @@ state: implemented
 
 remove all data from graph
 
+## tool: wg_find_nodes
+
+state: not implemented
+
+arguments:
+
+nodes_list: string[] short prefixed iri
+
+result
+success: boolean
+found_list: string[]
+no_found_list: string[]
+
+test if the list of nodes are currently in working graph
+
+## tool: wg_find_shortest_connection
+
+state: not_implemented
+
+argument: list of 2 nodes
+ignore_direction: boolean (default true)
+
+it is related to existing ui funciton see menu "Find Shortest Connection".
+It should use the same functionality/algorithm as the ui and additionaly return the shortest path
+the hidden predicates should be always respected.
+
+result: list of node's iri list
+
+So for graph
+A->B
+B->C
+A->D
+D->C
+
+For find shortes_connection A, C
+Following path should be returned
+A-B-C
+A-D-C
+
+## tool: wg_layout
+
+argument: layout algorithm
+
+Apply layout algorithm on the working graph
+
 ## tool: wg_run_algorithm
 
 state: implemented
@@ -149,6 +244,29 @@ parameter uses the same enum as the `statistic` parameter of
 `suggestions` string vector. Clustering also returns cluster counts and sizes
 and suggests `get_clustering_info` and `get_cluster_members`; other algorithms
 suggest `get_statistics_data`.
+
+## tool: wg_remove_unconnected
+
+state: not_implemented
+
+arguments: list of nodes
+
+result: number of hidden nodes
+
+Remove all nodes from working graph that are not connected to list of nodes.
+See existing ui function "Hide Unconnected"
+
+## tool: wg_list_instances_of_type
+
+state: not_implemented
+
+argument: type_iri
+
+It picks all instances of the type and shows in type_instances
+It is usable to see all types as result of expand operation in table.
+There is existing ui function "List all instance of this type"
+
+result: the same as show_type_instances
 
 ## tool: get_clustering_info
 
@@ -237,6 +355,15 @@ If errors are found the error message should describe the exact reason
 
 returns `row_count` and `columns` (tuples of type and predicate).
 
+Each query node accepts the same `degree_filters` as `show_type_instances`,
+AND-combined with its data-property filters and evaluated before aggregation.
+Each node's `sorting` accepts legacy `[predicate, is_asc]` pairs as well as
+`{"kind":"property","predicate":"rdfs:label","order":"asc"}` and
+`{"kind":"degree","direction":"total","order":"desc"}` objects. A degree
+sort may optionally specify an object predicate. Keys are ordered by priority,
+with parent keys before child keys. Degree sorting requires an instance column;
+it is invalid for aggregation-only nodes.
+
 ## tool: query_info
 
 state: implemented
@@ -275,10 +402,43 @@ columns; an empty list returns all query columns.
 
 # Type Instances
 
-state: to be defined
+# tool: show_type_instances
 
-  - Add column visibility
-  - Add column sort
+state: implemented
+
+Keep the existing optional `filters` for data properties. Add optional
+`degree_filters`, AND-combined with each other and the data-property filters.
+Each degree filter has `direction` (`in`, `out`, or `total`), optional object
+`predicate` IRI (omitted means all object predicates), numeric `operator`
+(`eq`, `lt`, `lte`, `gt`, `gte`), and nonnegative integer `value`.
+
+Degrees count references in the entire dataset, not just the filtered instances
+or working graph. `total` is `in + out`; self-references count twice, duplicate
+stored references count individually, and `rdf:type` is excluded. Unknown or
+non-object predicates return an error. A known object predicate with no matching
+references has degree zero.
+
+Apply optional `sort_by` after filtering, with a single sort key. Use `kind` to
+select property or degree sorting; `order` is `asc` or `desc`. Property sorting
+uses the existing UI semantics and display language. Ties are ordered by IRI.
+Omitting `sort_by` preserves the existing unsorted behavior.
+
+```json
+{
+  "type_name": "dbo:Person",
+  "filters": [{"attribute": "rdfs:label", "operator": "Contains", "value": "a"}],
+  "degree_filters": [
+    {"direction": "in", "predicate": "dbo:designer", "operator": "gte", "value": 2}
+  ],
+  "sort_by": {"kind": "degree", "direction": "in", "predicate": "dbo:designer", "order": "desc"}
+}
+```
+
+Property sorting uses `{"kind": "property", "predicate": "rdfs:label",
+"order": "asc"}`. For degree sorting, omit `predicate` to count all object
+predicates. The displayed table, range reads and CSV export use the resulting
+filtered and sorted rows. `wg_add_type_instances` keeps its existing
+data-property filters.
 
 ## tool: type_instances_info
 
@@ -295,6 +455,18 @@ state: implemented
 
 Export the selected type table to the CSV file specified by `file_name`, using the same filtered rows, visible columns, and display settings as the UI export.
 
+## tool: type_instances_value_statistics
+
+state: implemented
+
+input parameter: data_property IRI
+
+Create value statistics for the selected property's filtered type-instance rows.
+Return occurrence and missing counts, the most frequent literal values, and a
+numeric summary when applicable. If the property does not exist for the selected
+type, return an error.
+
+
 # RDFGlance Skill
 
 Allgemeine hinweise
@@ -304,9 +476,7 @@ Allgemeine hinweise
 - Wie kann ich Datenset beschreiben
 
 Operationen, die fehlen
-- Sortieren von Typeinstancen
-- Sortieren nach Grad und Objektproperty
-- Clustering
+
 - Verbindungen zwischen nodes Suchen
   - Strategie 1. Extrahieren
   - Über graph

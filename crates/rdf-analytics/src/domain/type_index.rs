@@ -195,11 +195,23 @@ impl TypeData {
         node_data: &NodeData,
         language_index: LangIndex,
     ) {
+        let mut instances = std::mem::take(&mut self.filtered_instances);
+        self.sort_instance_list(&mut instances, predicate_to_sort, is_asc, node_data, language_index);
+        self.filtered_instances = instances;
+    }
+
+    pub fn sort_instance_list(
+        &self,
+        instances: &mut Vec<IriIndex>,
+        predicate_to_sort: IriIndex,
+        is_asc: bool,
+        node_data: &NodeData,
+        language_index: LangIndex,
+    ) {
         let prop_desc = self.properties.get(&predicate_to_sort);
         if let Some(prop_desc) = prop_desc {
             if prop_desc.value_types == ValueTypes::INTEGER {
-                let row_pred: Vec<(usize, i64)> = self
-                    .filtered_instances
+                let row_pred: Vec<(usize, i64)> = instances
                     .iter()
                     .enumerate()
                     .map(|(row_id, instance_idx)| {
@@ -220,11 +232,10 @@ impl TypeData {
                         }
                     })
                     .collect();
-                sort_from_pairs(&mut self.filtered_instances, row_pred, is_asc);
+                sort_from_pairs(instances, row_pred, is_asc);
                 return;
             } else if prop_desc.value_types == ValueTypes::DOUBLE {
-                let row_pred: Vec<(usize, OrderedFloat<f64>)> = self
-                    .filtered_instances
+                let row_pred: Vec<(usize, OrderedFloat<f64>)> = instances
                     .iter()
                     .enumerate()
                     .map(|(row_id, instance_idx)| {
@@ -247,7 +258,7 @@ impl TypeData {
                         }
                     })
                     .collect();
-                sort_from_pairs(&mut self.filtered_instances, row_pred, is_asc);
+                sort_from_pairs(instances, row_pred, is_asc);
                 return;
             }
         }
@@ -261,7 +272,7 @@ impl TypeData {
         } else {
             std::cmp::Ordering::Greater
         };
-        self.filtered_instances.par_sort_by(|a, b| {
+        instances.par_sort_by(|a, b| {
             let node_a = node_data.get_node_by_index(*a);
             let node_b = node_data.get_node_by_index(*b);
             if let Some((_, node_a)) = node_a {

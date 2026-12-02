@@ -44,6 +44,56 @@ struct ReferencesState {
     pub visible: u32,
 }
 
+fn recursive_property_nodes(
+    node_data: &NodeData,
+    root_index: IriIndex,
+    predicate_index: IriIndex,
+    direction: ExpandType,
+) -> Vec<(IriIndex, IriIndex)> {
+    let mut nodes_to_add = Vec::new();
+    let mut visited = HashSet::from([root_index]);
+    let mut pending = vec![root_index];
+    let mut next = 0;
+    while next < pending.len() {
+        let parent_index = pending[next];
+        next += 1;
+        if let Some((_, node)) = node_data.get_node_by_index(parent_index) {
+            let references = node
+                .references
+                .iter()
+                .filter(|_| matches!(direction, ExpandType::References | ExpandType::Both))
+                .chain(
+                    node.reverse_references
+                        .iter()
+                        .filter(|_| matches!(direction, ExpandType::ReverseReferences | ExpandType::Both)),
+                );
+            for (predicate, neighbor_index) in references {
+                if *predicate == predicate_index && visited.insert(*neighbor_index) {
+                    nodes_to_add.push((parent_index, *neighbor_index));
+                    pending.push(*neighbor_index);
+                }
+            }
+        }
+    }
+    nodes_to_add
+}
+
+fn add_property_nodes(
+    visible_nodes: &mut SortedNodeLayout,
+    nodes_to_add: &[(IriIndex, IriIndex)],
+    node_data: &NodeData,
+    config: &Config,
+    hidden_predicates: &SortedVec,
+) {
+    let mut npos = NeighborPos::new();
+    npos.add_many(visible_nodes, nodes_to_add, config);
+    if !npos.is_empty() {
+        update_layout_edges(&npos, visible_nodes, node_data, hidden_predicates);
+        npos.position(visible_nodes);
+        visible_nodes.start_layout(config, hidden_predicates);
+    }
+}
+
 impl NodeContextAction {
     fn show_menu(ui: &mut egui::Ui, opened_by_keyboard: bool, has_zoom: bool, has_cluster: bool) -> NodeContextAction {
         let hide_button = ui.button("Hide (H)");
@@ -515,31 +565,38 @@ Expand Relations - double click on node",
                                         &rdf_data.node_data.indexers,
                                     );
                                     if ui.button(reference_label.as_str()).clicked() {
-                                        let mut npos = NeighborPos::new();
                                         let mut nodes_to_add: Vec<(IriIndex, IriIndex)> = Vec::new();
                                         for (predicate_index, ref_iri) in &current_node.references {
                                             if predicate_index == reference_index {
                                                 nodes_to_add.push((*iri_index, *ref_iri));
                                             }
                                         }
-                                        npos.add_many(
+                                        add_property_nodes(
                                             &mut self.visible_nodes,
                                             &nodes_to_add,
+                                            &rdf_data.node_data,
                                             &self.persistent_data.config_data,
+                                            &self.ui_state.hidden_predicates,
                                         );
-                                        if !npos.is_empty() {
-                                            update_layout_edges(
-                                                &npos,
-                                                &mut self.visible_nodes,
-                                                &rdf_data.node_data,
-                                                &self.ui_state.hidden_predicates,
-                                            );
-                                            npos.position(&mut self.visible_nodes);
-                                            self.visible_nodes.start_layout(
-                                                &self.persistent_data.config_data,
-                                                &self.ui_state.hidden_predicates,
-                                            );
-                                        }
+                                    }
+                                    if ui
+                                        .button("*")
+                                        .on_hover_text("Recursively expand this relation")
+                                        .clicked()
+                                    {
+                                        let nodes_to_add = recursive_property_nodes(
+                                            &rdf_data.node_data,
+                                            *iri_index,
+                                            *reference_index,
+                                            ExpandType::References,
+                                        );
+                                        add_property_nodes(
+                                            &mut self.visible_nodes,
+                                            &nodes_to_add,
+                                            &rdf_data.node_data,
+                                            &self.persistent_data.config_data,
+                                            &self.ui_state.hidden_predicates,
+                                        );
                                     }
                                     let edge_style_button = egui::Button::new(ICON_WRENCH).fill(
                                         self.visualization_style
@@ -563,25 +620,13 @@ Expand Relations - double click on node",
                                                 }
                                             }
                                         }
-                                        let mut npos = NeighborPos::new();
-                                        npos.add_many(
+                                        add_property_nodes(
                                             &mut self.visible_nodes,
                                             &nodes_to_add,
+                                            &rdf_data.node_data,
                                             &self.persistent_data.config_data,
+                                            &self.ui_state.hidden_predicates,
                                         );
-                                        if !npos.is_empty() {
-                                            update_layout_edges(
-                                                &npos,
-                                                &mut self.visible_nodes,
-                                                &rdf_data.node_data,
-                                                &self.ui_state.hidden_predicates,
-                                            );
-                                            npos.position(&mut self.visible_nodes);
-                                            self.visible_nodes.start_layout(
-                                                &self.persistent_data.config_data,
-                                                &self.ui_state.hidden_predicates,
-                                            );
-                                        }
                                     }
                                     let reference_state = reference_state.get(reference_index).unwrap();
                                     let state = format!("{}/{}", reference_state.count, reference_state.visible);
@@ -653,31 +698,38 @@ Expand Relations - double click on node",
                                         &rdf_data.node_data.indexers,
                                     );
                                     if ui.button(reference_label.as_str()).clicked() {
-                                        let mut npos = NeighborPos::new();
                                         let mut nodes_to_add: Vec<(IriIndex, IriIndex)> = Vec::new();
                                         for (predicate_index, ref_iri) in &current_node.reverse_references {
                                             if predicate_index == reference_index {
                                                 nodes_to_add.push((*iri_index, *ref_iri));
                                             }
                                         }
-                                        npos.add_many(
+                                        add_property_nodes(
                                             &mut self.visible_nodes,
                                             &nodes_to_add,
+                                            &rdf_data.node_data,
                                             &self.persistent_data.config_data,
+                                            &self.ui_state.hidden_predicates,
                                         );
-                                        if !npos.is_empty() {
-                                            update_layout_edges(
-                                                &npos,
-                                                &mut self.visible_nodes,
-                                                &rdf_data.node_data,
-                                                &self.ui_state.hidden_predicates,
-                                            );
-                                            npos.position(&mut self.visible_nodes);
-                                            self.visible_nodes.start_layout(
-                                                &self.persistent_data.config_data,
-                                                &self.ui_state.hidden_predicates,
-                                            );
-                                        }
+                                    }
+                                    if ui
+                                        .button("*")
+                                        .on_hover_text("Recursively expand this relation")
+                                        .clicked()
+                                    {
+                                        let nodes_to_add = recursive_property_nodes(
+                                            &rdf_data.node_data,
+                                            *iri_index,
+                                            *reference_index,
+                                            ExpandType::ReverseReferences,
+                                        );
+                                        add_property_nodes(
+                                            &mut self.visible_nodes,
+                                            &nodes_to_add,
+                                            &rdf_data.node_data,
+                                            &self.persistent_data.config_data,
+                                            &self.ui_state.hidden_predicates,
+                                        );
                                     }
                                     let edge_style_button = egui::Button::new(ICON_WRENCH).fill(
                                         self.visualization_style
@@ -699,25 +751,13 @@ Expand Relations - double click on node",
                                                 }
                                             }
                                         }
-                                        let mut npos = NeighborPos::new();
-                                        npos.add_many(
+                                        add_property_nodes(
                                             &mut self.visible_nodes,
                                             &nodes_to_add,
+                                            &rdf_data.node_data,
                                             &self.persistent_data.config_data,
+                                            &self.ui_state.hidden_predicates,
                                         );
-                                        if !npos.is_empty() {
-                                            update_layout_edges(
-                                                &npos,
-                                                &mut self.visible_nodes,
-                                                &rdf_data.node_data,
-                                                &self.ui_state.hidden_predicates,
-                                            );
-                                            npos.position(&mut self.visible_nodes);
-                                            self.visible_nodes.start_layout(
-                                                &self.persistent_data.config_data,
-                                                &self.ui_state.hidden_predicates,
-                                            );
-                                        }
                                     }
                                     let reference_state = reference_state.get(reference_index).unwrap();
                                     let state = format!("{}/{}", reference_state.count, reference_state.visible);
@@ -2186,6 +2226,109 @@ impl NeighborPos {
         self.nodes
             .values() // -> Values<IriIndex, Vec<IriIndex>>
             .flat_map(|vec| vec.iter()) // -> Iterator over &IriIndex
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::uistate::layout::NodeLayout;
+
+    fn property_graph() -> NodeData {
+        let mut node_data = NodeData::new();
+        for index in 0..7 {
+            node_data.get_node_index_or_insert(&format!("ex:node{index}"), false);
+        }
+        for (parent, predicate, target) in [
+            (0, 0, 1),
+            (1, 0, 2),
+            (2, 0, 0),
+            (0, 0, 3),
+            (3, 0, 2),
+            (2, 0, 2),
+            (2, 0, 4),
+            (1, 1, 5),
+            (6, 0, 0),
+        ] {
+            node_data
+                .get_node_by_index_mut(parent)
+                .unwrap()
+                .1
+                .references
+                .push((predicate, target));
+            node_data
+                .get_node_by_index_mut(target)
+                .unwrap()
+                .1
+                .reverse_references
+                .push((predicate, parent));
+        }
+        node_data
+    }
+
+    #[test]
+    fn recursive_property_forward() {
+        let node_data = property_graph();
+        assert_eq!(
+            recursive_property_nodes(&node_data, 0, 0, ExpandType::References),
+            vec![(0, 1), (0, 3), (1, 2), (2, 4)]
+        );
+        assert_eq!(
+            recursive_property_nodes(&node_data, 1, 1, ExpandType::References),
+            vec![(1, 5)]
+        );
+        assert!(recursive_property_nodes(&node_data, 4, 0, ExpandType::References).is_empty());
+    }
+
+    #[test]
+    fn recursive_property_reverse() {
+        let node_data = property_graph();
+        assert_eq!(
+            recursive_property_nodes(&node_data, 0, 0, ExpandType::ReverseReferences),
+            vec![(0, 2), (0, 6), (2, 1), (2, 3)]
+        );
+        assert!(recursive_property_nodes(&node_data, 6, 0, ExpandType::ReverseReferences).is_empty());
+    }
+
+    #[test]
+    fn recursive_property_adds_through_visible_nodes() {
+        let node_data = property_graph();
+        let nodes_to_add = recursive_property_nodes(&node_data, 0, 0, ExpandType::References);
+        let hidden_predicates = SortedVec::new();
+        for max_visible_nodes in [3, 10] {
+            let config = Config {
+                max_visible_nodes,
+                ..Config::default()
+            };
+            let mut visible_nodes = SortedNodeLayout::new();
+            visible_nodes.add(NodeLayout::new(0));
+            visible_nodes.add(NodeLayout::new(1));
+            add_property_nodes(
+                &mut visible_nodes,
+                &nodes_to_add,
+                &node_data,
+                &config,
+                &hidden_predicates,
+            );
+            visible_nodes.stop_layout();
+            assert_eq!(visible_nodes.nodes.read().unwrap().len(), max_visible_nodes.min(5));
+            assert!(visible_nodes.contains(2));
+            assert!(!visible_nodes.contains(5));
+            assert!(!visible_nodes.contains(6));
+            assert_eq!(visible_nodes.undo_stack.len(), 1);
+            if max_visible_nodes == 10 {
+                assert!(visible_nodes.contains(4));
+                let edges = visible_nodes.edges.read().unwrap();
+                assert_eq!(edges.len(), 6);
+                let parent_pos = visible_nodes.get_pos(1).unwrap();
+                let target_pos = visible_nodes.get_pos(2).unwrap();
+                assert!(
+                    edges
+                        .iter()
+                        .any(|edge| edge.from == parent_pos && edge.to == target_pos)
+                );
+            }
+        }
     }
 }
 

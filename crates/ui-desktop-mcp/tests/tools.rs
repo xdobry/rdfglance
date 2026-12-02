@@ -42,12 +42,35 @@ async fn get_dataset_profile_returns_loaded_app_profile() {
     app.load_ttl(data_path, true);
     app.join_load(false);
 
-    let expected_profile = {
+    let (expected_profile, expected_label_property) = {
         let rdf_data = app.rdf_data.read().expect("RDF data lock should be available");
-        dataset_profile_from_index(&rdf_data, &app.type_index.type_instance_index)
+        let type_index = rdf_data
+            .node_data
+            .indexers
+            .type_indexer
+            .get_index_opt("dbo:ProgrammingLanguage")
+            .expect("programming language type should be indexed");
+        let label_property = app
+            .visualization_style
+            .node_styles
+            .get(&type_index)
+            .and_then(|style| rdf_data.node_data.get_predicate(style.label_index).map(str::to_string));
+        let profile = dataset_profile_from_index(
+            &rdf_data,
+            &app.type_index.type_instance_index,
+            &app.visualization_style,
+        );
+        (profile, label_property)
     };
     assert!(expected_profile.nodes > 0);
     assert!(!expected_profile.types.is_empty());
+    let programming_language = expected_profile
+        .types
+        .iter()
+        .find(|type_profile| type_profile.iri == "dbo:ProgrammingLanguage")
+        .expect("programming language profile should be present");
+    assert!(expected_label_property.as_ref().is_some_and(|iri| iri.contains(':')));
+    assert_eq!(programming_language.label_property, expected_label_property);
 
     let dataset_profile = Arc::new(RwLock::new(expected_profile.clone()));
     let (ui_tx, _ui_rx) = mpsc::channel::<UiCommand>(1);
@@ -106,6 +129,7 @@ fn working_graph_app() -> RdfGlanceApp {
     working_graph::expand(
         &mut app,
         ExpandParams {
+            recursive: false,
             nodes: Vec::new(),
             types: vec!["dbo:ProgrammingLanguage".into()],
             predicates: vec![DirectedPredicate {
@@ -116,6 +140,29 @@ fn working_graph_app() -> RdfGlanceApp {
     )
     .unwrap();
     app
+}
+
+#[test]
+fn working_graph_reverse_page_rank_is_available_separately() {
+    let mut app = working_graph_app();
+    for name in ["page_rank", "reverse_page_rank"] {
+        let parameters: AlgorithmParams = serde_json::from_value(serde_json::json!({"algorithm": name})).unwrap();
+        let statistic = parameters.algorithm;
+        let result = working_graph::run_algorithm(&mut app, parameters).unwrap();
+        assert!(result.statistics.contains(&statistic));
+        assert!(result.clustering.is_none());
+    }
+    let info = working_graph::statistics_info(&app).unwrap();
+    assert!(info.statistics.contains(&StatisticKind::PageRank));
+    assert!(info.statistics.contains(&StatisticKind::ReversePageRank));
+    for name in ["page_rank", "reverse_page_rank"] {
+        let result = working_graph::get_statistics_data(
+            &app,
+            serde_json::from_value(serde_json::json!({"statistic": name})).unwrap(),
+        )
+        .unwrap();
+        assert!(!result.values.is_empty());
+    }
 }
 
 #[test]
@@ -424,6 +471,7 @@ fn working_graph_adds_expands_runs_statistics_and_cleans() {
     let expanded = working_graph::expand(
         &mut app,
         ExpandParams {
+            recursive: false,
             nodes: vec!["dbr:Niklaus_Wirth".into()],
             types: vec!["dbo:ProgrammingLanguage".into()],
             predicates: vec![DirectedPredicate {
@@ -521,6 +569,144 @@ fn working_graph_adds_expands_runs_statistics_and_cleans() {
 }
 
 #[test]
+fn working_graph_recursive_expand_follows_indirect_dependencies() {
+    for (direction, recursive, expected) in [
+        ("standard", None, vec![0, 1]),
+        ("standard", Some(false), vec![0, 1]),
+        ("standard", Some(true), vec![0, 1, 2, 3, 6, 7]),
+        ("reverse", Some(true), vec![0, 1, 2, 4]),
+    ] {
+        let mut app = dependency_graph_app();
+        let mut request = serde_json::json!({
+            "nodes": ["urn:dependency:0"],
+            "predicates": [{"predicate": "urn:dependsOn", "direction": direction}]
+        });
+        if let Some(recursive) = recursive {
+            request["recursive"] = serde_json::json!(recursive);
+        }
+        let parameters: ExpandParams = serde_json::from_value(request).unwrap();
+        assert_eq!(parameters.recursive, recursive.unwrap_or(false));
+        let result = working_graph::expand(&mut app, parameters).unwrap();
+        assert_eq!(result.node_count, expected.len());
+        let actual: Vec<_> = app
+            .visible_nodes
+            .nodes
+            .read()
+            .unwrap()
+            .iter()
+            .map(|node| node.node_index)
+            .collect();
+        assert_eq!(actual, expected);
+        assert_eq!(
+            app.visible_nodes.undo_stack.len(),
+            if recursive == Some(true) { 2 } else { 1 }
+        );
+    }
+}
+
+fn dependency_graph_app() -> RdfGlanceApp {
+    let mut app = RdfGlanceApp::new(None, vec![]);
+    app.visible_nodes.lock_layout = true;
+    {
+        let mut data = app.rdf_data.write().unwrap();
+        let predicate = data.node_data.indexers.predicate_indexer.get_index("urn:dependsOn");
+        let other_predicate = data.node_data.indexers.predicate_indexer.get_index("urn:other");
+        let dependency_type = data.node_data.indexers.type_indexer.get_index("urn:Dependency");
+        let blocked_type = data.node_data.indexers.type_indexer.get_index("urn:Blocked");
+        for index in 0..8 {
+            let node_index = data
+                .node_data
+                .get_node_index_or_insert(&format!("urn:dependency:{index}"), false);
+            data.node_data
+                .get_node_by_index_mut(node_index)
+                .unwrap()
+                .1
+                .types
+                .push(if index == 6 { blocked_type } else { dependency_type });
+        }
+        for (source, target, predicate) in [
+            (0, 1, predicate),
+            (1, 2, predicate),
+            (2, 0, predicate),
+            (2, 3, predicate),
+            (4, 0, predicate),
+            (1, 5, other_predicate),
+            (2, 6, predicate),
+            (6, 7, predicate),
+        ] {
+            data.node_data
+                .get_node_by_index_mut(source)
+                .unwrap()
+                .1
+                .references
+                .push((predicate, target));
+            data.node_data
+                .get_node_by_index_mut(target)
+                .unwrap()
+                .1
+                .reverse_references
+                .push((predicate, source));
+        }
+    }
+    working_graph::add_nodes(
+        &mut app,
+        NodeListParams {
+            nodes: vec!["urn:dependency:0".into(), "urn:dependency:1".into()],
+        },
+    )
+    .unwrap();
+    app
+}
+
+#[test]
+fn working_graph_recursive_expand_respects_filters_and_limits() {
+    for (types, hidden, limit, expected) in [
+        (vec!["urn:Dependency"], false, 100, vec![0, 1, 2, 3]),
+        (vec![], true, 100, vec![0, 1]),
+        (vec![], false, 3, vec![0, 1, 2]),
+    ] {
+        let mut app = dependency_graph_app();
+        app.persistent_data.config_data.max_visible_nodes = limit;
+        if hidden {
+            working_graph::set_hidden_predicates(
+                &mut app,
+                SetHiddenPredicatesParams {
+                    hidden_predicates: vec!["urn:dependsOn".into()],
+                },
+            )
+            .unwrap();
+        }
+        let result = working_graph::expand(
+            &mut app,
+            serde_json::from_value(serde_json::json!({
+                "recursive": true,
+                "types": types,
+                "predicates": [{"predicate": "urn:dependsOn", "direction": "standard"}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(result.node_count, expected.len());
+        let actual: Vec<_> = app
+            .visible_nodes
+            .nodes
+            .read()
+            .unwrap()
+            .iter()
+            .map(|node| node.node_index)
+            .collect();
+        assert_eq!(actual, expected);
+    }
+    let mut app = dependency_graph_app();
+    let result = working_graph::expand(
+        &mut app,
+        serde_json::from_value(serde_json::json!({"recursive": true})).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(result.node_count, 8);
+}
+
+#[test]
 fn working_graph_multi_add_and_expand_validate_inputs() {
     let mut app = loaded_app();
     let graph = working_graph::add_nodes(
@@ -545,6 +731,7 @@ fn working_graph_multi_add_and_expand_validate_inputs() {
     let unchanged = working_graph::expand(
         &mut app,
         ExpandParams {
+            recursive: false,
             nodes: vec!["dbr:Niklaus_Wirth".into()],
             types: vec![],
             predicates: vec![DirectedPredicate {
@@ -758,6 +945,7 @@ fn desktop_stdio_load_reset_and_working_graph_tools() {
         "get_cluster_members",
         "switch_display",
         "type_instances_export",
+        "type_instances_value_statistics",
         "query_run",
         "query_info",
         "query_reset",

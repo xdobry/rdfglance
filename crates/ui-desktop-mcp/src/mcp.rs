@@ -20,10 +20,12 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 use tokio::sync::{mpsc, oneshot};
 
+pub use rdf_analytics::domain::visual_query::{DegreeDirection, DegreeOperator};
+
 use crate::tool_api::{
     DATASET_PROFILE_RESOURCE_URI, DatasetProfile, DatasetSummary, Filter, InstanceQueryRangeResult,
-    InstanceQueryResult, NodeInfo, SearchNodeResult, TypeProfile, VisualQueryInfo, VisualQueryRangeParams,
-    VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult,
+    InstanceQueryResult, NodeInfo, SearchNodeResult, TypeInstancesValueStatistics, TypeProfile, VisualQueryInfo,
+    VisualQueryRangeParams, VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult,
 };
 use crate::working_graph::{
     AddTypeInstancesParams, AlgorithmParams, ClusterMembersResult, ClusteringInfo, ExpandParams,
@@ -58,6 +60,55 @@ pub struct ShowTypeInstancesParams {
     pub type_name: String,
     #[serde(default)]
     pub filters: Vec<Filter>,
+    #[serde(default)]
+    #[schemars(
+        description = "AND-combined filters counting incoming, outgoing, or total object references in the entire dataset."
+    )]
+    pub degree_filters: Vec<DegreeFilter>,
+    #[serde(default)]
+    #[schemars(
+        description = "Optional single property or degree sort, applied after filtering; equal values are ordered by IRI."
+    )]
+    pub sort_by: Option<InstanceSort>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DegreeFilter {
+    #[schemars(description = "Reference direction: in, out, or total (in plus out).")]
+    pub direction: DegreeDirection,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = "Object predicate IRI; omit to count references of all object predicates.")]
+    pub predicate: Option<String>,
+    #[schemars(description = "Numeric comparison: eq, lt, lte, gt, or gte.")]
+    pub operator: DegreeOperator,
+    #[schemars(description = "Nonnegative integer degree to compare against.")]
+    pub value: usize,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SortOrder {
+    Asc,
+    Desc,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum InstanceSort {
+    Property {
+        #[schemars(description = "Data-property IRI used for the existing table property sort.")]
+        predicate: String,
+        order: SortOrder,
+    },
+    Degree {
+        #[schemars(description = "Reference direction: in, out, or total (in plus out).")]
+        direction: DegreeDirection,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(description = "Object predicate IRI; omit to count references of all object predicates.")]
+        predicate: Option<String>,
+        order: SortOrder,
+    },
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -71,6 +122,12 @@ pub struct GetTypeInstanceRangeParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct TypeInstancesExportParams {
     pub file_name: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct TypeInstancesValueStatisticsParams {
+    #[schemars(description = "Data-property IRI for the currently selected type-instance table.")]
+    pub data_property: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -160,14 +217,39 @@ mod tests {
         .expect("filters should be optional");
 
         assert!(parameters.filters.is_empty());
+        assert!(parameters.degree_filters.is_empty());
+        assert!(parameters.sort_by.is_none());
 
         let schema = serde_json::to_value(rmcp::schemars::schema_for!(ShowTypeInstancesParams))
             .expect("request schema should serialize");
-        assert!(
-            schema["required"]
-                .as_array()
-                .is_some_and(|required| required.iter().all(|field| field != "filters"))
-        );
+        assert!(schema["required"].as_array().is_some_and(|required| {
+            required
+                .iter()
+                .all(|field| field != "filters" && field != "degree_filters" && field != "sort_by")
+        }));
+    }
+
+    #[test]
+    fn show_type_instances_validates_degree_and_sort_schema() {
+        let valid = serde_json::json!({
+            "type_name": "dbo:ProgrammingLanguage",
+            "degree_filters": [{"direction": "in", "operator": "gte", "value": 2}],
+            "sort_by": {"kind": "degree", "direction": "total", "order": "desc"}
+        });
+        assert!(serde_json::from_value::<ShowTypeInstancesParams>(valid.clone()).is_ok());
+        for invalid in [
+            serde_json::json!({"direction": "in", "operator": "gte", "value": -1}),
+            serde_json::json!({"direction": "in", "operator": "contains", "value": 1}),
+            serde_json::json!({"direction": "none", "operator": "eq", "value": 1}),
+        ] {
+            let mut request = valid.clone();
+            request["degree_filters"][0] = invalid;
+            assert!(serde_json::from_value::<ShowTypeInstancesParams>(request).is_err());
+        }
+        let mut invalid_sort = valid;
+        invalid_sort["sort_by"] =
+            serde_json::json!({"kind": "property", "predicate": "rdfs:label", "direction": "in", "order": "asc"});
+        assert!(serde_json::from_value::<ShowTypeInstancesParams>(invalid_sort).is_err());
     }
 
     #[test]
@@ -429,6 +511,10 @@ pub enum UiCommand {
         file_name: String,
         reply: oneshot::Sender<Result<String, String>>,
     },
+    TypeInstancesValueStatistics {
+        data_property: String,
+        reply: oneshot::Sender<Result<TypeInstancesValueStatistics, String>>,
+    },
     QueryRun {
         parameters: VisualQueryRunParams,
         reply: oneshot::Sender<Result<VisualQueryRunResult, String>>,
@@ -554,7 +640,9 @@ impl MyMcpServer {
         ))
     }
 
-    #[tool(description = "Expand working graph nodes by target types and directed predicates; empty lists mean all")]
+    #[tool(
+        description = "Expand working graph nodes by target types and directed predicates; empty lists mean all. recursive defaults to false (one level). Set recursive to true to follow matching relations transitively, including through already visible nodes. Hidden predicates and target type filters apply at every step; nonmatching nodes are not traversed. Cycles are handled and the configured visible node limit still applies."
+    )]
     async fn wg_expand(&self, Parameters(parameters): Parameters<ExpandParams>) -> Result<Json<GraphInfo>, McpError> {
         let (reply, receiver) = oneshot::channel();
         self.ui_tx
@@ -603,7 +691,7 @@ impl MyMcpServer {
     }
 
     #[tool(
-        description = "Run a graph algorithm on the current working graph. Return available statistics and suggestions; clustering also returns cluster counts and sizes (first 100 clusters, largest first). Clustering colors graph nodes by membership."
+        description = "Run a graph algorithm on the current working graph. page_rank follows edge direction; reverse_page_rank reverses edges for ranking. Return available statistics and suggestions; clustering also returns cluster counts and sizes (first 100 clusters, largest first). Clustering colors graph nodes by membership."
     )]
     async fn wg_run_algorithm(
         &self,
@@ -860,7 +948,9 @@ impl MyMcpServer {
         Ok(Json(path))
     }
 
-    #[tool(description = "Show filtered instances of type in table. Only data properties filter are allowed")]
+    #[tool(
+        description = "Show type instances in the table; optionally filter data properties and dataset-wide reference degrees, then sort by a property or degree."
+    )]
     async fn show_type_instances(
         &self,
         Parameters(args): Parameters<ShowTypeInstancesParams>,
@@ -941,7 +1031,31 @@ impl MyMcpServer {
     }
 
     #[tool(
-        description = "Run a Visual Query using prefixed type and predicate IRIs. Set visible_predicates on each query node to choose its visible predicate columns; omit it or pass an empty list to show all predicates. Set sorting to ordered [predicate, is_asc] pairs to sort matching instance or aggregation columns."
+        description = "Calculate value statistics for a data property in the currently selected type-instance table, using its filtered rows."
+    )]
+    async fn type_instances_value_statistics(
+        &self,
+        Parameters(parameters): Parameters<TypeInstancesValueStatisticsParams>,
+    ) -> Result<Json<TypeInstancesValueStatistics>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::TypeInstancesValueStatistics {
+                data_property: parameters.data_property,
+                reply,
+            })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(
+        description = "Run a Visual Query using prefixed IRIs. Each query node accepts data-property and dataset-wide degree filters. Set sorting to ordered [predicate, is_asc] pairs or kind-tagged property/degree keys. Set visible_predicates to select columns; omit it or use an empty list for all."
     )]
     async fn query_run(
         &self,
