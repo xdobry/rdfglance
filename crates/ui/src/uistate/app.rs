@@ -142,8 +142,14 @@ impl RdfGlanceApp {
                 min_size: 5.0,
                 max_size: 50.0,
             },
-            graph_state: GraphState { scene_rect: Rect::ZERO },
-            meta_graph_state: GraphState { scene_rect: Rect::ZERO },
+            graph_state: GraphState {
+                scene_rect: Rect::ZERO,
+                pending_fit_selection: None,
+            },
+            meta_graph_state: GraphState {
+                scene_rect: Rect::ZERO,
+                pending_fit_selection: None,
+            },
             statistics_data: None,
             visual_query: VisualQueryView::default(),
             ui_state: UIState::default(),

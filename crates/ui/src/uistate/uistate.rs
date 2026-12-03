@@ -97,6 +97,7 @@ pub enum LastVisitedSelection {
 
 pub struct GraphState {
     pub scene_rect: Rect,
+    pub pending_fit_selection: Option<bool>,
 }
 
 pub enum StyleEdit {

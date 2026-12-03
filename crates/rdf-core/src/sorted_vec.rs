@@ -5,7 +5,6 @@ pub struct SortedVec {
     pub data: Vec<IriIndex>,
 }
 
-
 impl SortedVec {
     pub fn new() -> Self {
         SortedVec { data: Vec::new() }

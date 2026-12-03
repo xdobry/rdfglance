@@ -127,7 +127,7 @@ Only one of the list can be filled otherwise return error
 
 ## tool: wg_info
 
-state: need extension
+state: implemented
 
 give info about existing nodes in visual graph
 result:
@@ -140,23 +140,24 @@ result:
   - hidden_predicates: currently hidden predicate IRIs
   - (open) selected nodes, direct selected node
   - (open) semantic zoom factor (also information if semantic zoom is avaiable)
-  - (open) boolean - are selected nodes highlighted
+  - (open) highligh_selected boolean - are selected nodes highlighted
 
 ## tool: wg_set_view
 
-state: no implemented
+state: implemented
 
 It can set the view of working grap (in ui visual graph)
 
 Parameter
 
-- selected nodes: list of iris (only with prefixes)
-- highligh_selected: bool
+- selected_nodes: list of iris (only with prefixes) or null 
+- highligh_selected: bool (default false)
 - semantic_zoom: optional(int) - set semantic zoom
 - viewport: keep|fit_all|fit_selection|reset
 
 If auto_zoom  is true. The view need to be moved and zommed so that all nodes are visible
-If reset_view is true the view shold be resetet (middle) and no zoom
+If reset_view is true the view shold be resetet (middle) and no zoom.
+Always set the view to visual graph (if not set)
 
 Result
 - return count of nodes and edges
@@ -460,11 +461,9 @@ columns; an empty list returns all query columns.
 
 # tool: show_type_instances
 
-state: need extension
+state: implemented
 
 scope: dataset|working_graph
-
-
 
 Keep the existing optional `filters` for data properties. Add optional
 `degree_filters`, AND-combined with each other and the data-property filters.

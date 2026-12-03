@@ -27,19 +27,15 @@ impl VisualQueryView {
         for (table_idx, table) in root_table.iter_tables().enumerate() {
             if !table.aggregations.is_empty() {
                 has_aggregation = true;
-                columns.extend(
-                    table
-                        .aggregations
-                        .iter()
-                        .enumerate()
-                        .map(|(offset, aggregation)| VisualQueryExportColumn {
-                            table_idx,
-                            type_iri: table.type_iri,
-                            predicate_index: aggregation.predicate_iri,
-                            aggregation_type: Some(aggregation.aggregation_type),
-                            source_index: table.aggregation_index + offset,
-                        }),
-                );
+                columns.extend(table.aggregations.iter().enumerate().map(|(offset, aggregation)| {
+                    VisualQueryExportColumn {
+                        table_idx,
+                        type_iri: table.type_iri,
+                        predicate_index: aggregation.predicate_iri,
+                        aggregation_type: Some(aggregation.aggregation_type),
+                        source_index: table.aggregation_index + offset,
+                    }
+                }));
             } else if !has_aggregation {
                 columns.extend(
                     self.table_views[&table.id]

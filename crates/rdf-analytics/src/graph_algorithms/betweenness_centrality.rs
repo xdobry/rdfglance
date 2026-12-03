@@ -1,5 +1,5 @@
-use std::collections::VecDeque;
 use rayon::prelude::*;
+use std::collections::VecDeque;
 
 use crate::Edge;
 use rdf_core::SortedVec;
@@ -11,13 +11,15 @@ pub struct BetweennessCentralityResult {
 
 impl Default for BetweennessCentralityResult {
     fn default() -> Self {
-        Self {
-            node_betweenness: 0.0,
-        }
+        Self { node_betweenness: 0.0 }
     }
 }
 
-pub fn compute_betweenness_centrality(nodes_len: usize, edges: &[Edge], hidden_predicates: &SortedVec) -> Vec<BetweennessCentralityResult> {
+pub fn compute_betweenness_centrality(
+    nodes_len: usize,
+    edges: &[Edge],
+    hidden_predicates: &SortedVec,
+) -> Vec<BetweennessCentralityResult> {
     // Precompute adjacency list
     let mut adj: Vec<Vec<u32>> = vec![Vec::new(); nodes_len];
     for e in edges {
@@ -60,15 +62,16 @@ pub fn compute_betweenness_centrality(nodes_len: usize, edges: &[Edge], hidden_p
             let mut local = vec![0.0f32; nodes_len];
             while let Some(w) = stack.pop() {
                 for &v in &predecessors[w as usize] {
-                    delta[v as usize] += (sigma[v as usize] as f32 / sigma[w as usize] as f32)
-                        * (1.0 + delta[w as usize]);
+                    delta[v as usize] +=
+                        (sigma[v as usize] as f32 / sigma[w as usize] as f32) * (1.0 + delta[w as usize]);
                 }
                 if w != i as u32 {
                     local[w as usize] += delta[w as usize];
                 }
             }
             local
-        }).reduce(
+        })
+        .reduce(
             || vec![0.0; nodes_len],
             |mut a, b| {
                 for (x, y) in a.iter_mut().zip(b) {
@@ -84,7 +87,6 @@ pub fn compute_betweenness_centrality(nodes_len: usize, edges: &[Edge], hidden_p
         .collect()
 }
 
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -95,22 +97,45 @@ mod tests {
         // Graph structure:
         // 0 -- 1 -- 3 --  4
         //  \-- 2 --/
-    
+
         let edges = vec![
-            Edge {from:0,to:1, predicate: 0 },
-            Edge { from: 1, to: 3, predicate: 0 },
-            Edge { from: 0, to: 2, predicate: 0 },
-            Edge { from: 3, to: 4, predicate: 0 },
-            Edge { from: 2, to: 3, predicate: 0 },
+            Edge {
+                from: 0,
+                to: 1,
+                predicate: 0,
+            },
+            Edge {
+                from: 1,
+                to: 3,
+                predicate: 0,
+            },
+            Edge {
+                from: 0,
+                to: 2,
+                predicate: 0,
+            },
+            Edge {
+                from: 3,
+                to: 4,
+                predicate: 0,
+            },
+            Edge {
+                from: 2,
+                to: 3,
+                predicate: 0,
+            },
         ];
         let hidden_predicates = SortedVec::new();
         let centrality = compute_betweenness_centrality(nodes_len, &edges, &hidden_predicates);
         assert_eq!(centrality.len(), nodes_len);
-        let should_centrality = [1.0,2.0,2.0,7.0,0.0];
+        let should_centrality = [1.0, 2.0, 2.0, 7.0, 0.0];
         for i in 0..nodes_len {
-            println!("Node {}: Betweenness Centrality = {}", i, centrality[i].node_betweenness);
+            println!(
+                "Node {}: Betweenness Centrality = {}",
+                i, centrality[i].node_betweenness
+            );
             assert!(centrality[i].node_betweenness >= 0.0);
-            assert_eq!(should_centrality[i],centrality[i].node_betweenness);
-        }       
+            assert_eq!(should_centrality[i], centrality[i].node_betweenness);
+        }
     }
 }

@@ -1,7 +1,4 @@
-
-use crate::{
-    Edge
-};
+use crate::Edge;
 use rdf_core::SortedVec;
 
 pub fn compute_k_core(n: usize, edges: &[Edge], hidden_predicates: &SortedVec) -> Vec<f32> {
@@ -20,7 +17,9 @@ pub fn compute_k_core(n: usize, edges: &[Edge], hidden_predicates: &SortedVec) -
 
     // bin[d] = count of nodes with degree d
     let mut bin = vec![0usize; max_deg + 1];
-    for &d in &deg { bin[d] += 1; }
+    for &d in &deg {
+        bin[d] += 1;
+    }
 
     // start[d] = starting index in 'vert' for nodes of degree d
     let mut start = vec![0usize; max_deg + 1];
@@ -34,7 +33,7 @@ pub fn compute_k_core(n: usize, edges: &[Edge], hidden_predicates: &SortedVec) -
 
     // vert: nodes ordered by (current) degree; pos[v] = index of v in vert
     let mut vert = vec![0usize; n];
-    let mut pos  = vec![0usize; n];
+    let mut pos = vec![0usize; n];
     {
         let mut next = start.clone();
         for v in 0..n {
@@ -60,22 +59,23 @@ pub fn compute_k_core(n: usize, edges: &[Edge], hidden_predicates: &SortedVec) -
                 let du = deg[u];
                 let pu = pos[u];
                 let pw = start[du];
-                let w  = vert[pw];
+                let w = vert[pw];
 
                 if u != w {
                     // swap u with the first node of bin du
-                    vert[pu] = w;  pos[w] = pu;
-                    vert[pw] = u;  pos[u] = pw;
+                    vert[pu] = w;
+                    pos[w] = pu;
+                    vert[pw] = u;
+                    pos[u] = pw;
                 }
-                start[du] += 1;   // shrink bin du
-                deg[u] -= 1;      // u drops to degree du-1
+                start[du] += 1; // shrink bin du
+                deg[u] -= 1; // u drops to degree du-1
             }
         }
     }
 
     core.iter().map(|&c| c as f32).collect()
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -93,20 +93,40 @@ mod tests {
         //          |
         //        4(1)
         let edges = vec![
-            Edge {from:0,to:1, predicate: 0 },
-            Edge { from: 0, to: 2, predicate: 0 },
-            Edge { from: 1, to: 2, predicate: 0 },
-            Edge { from: 2, to: 3, predicate: 0 },
-            Edge { from: 3, to: 4, predicate: 0 },
+            Edge {
+                from: 0,
+                to: 1,
+                predicate: 0,
+            },
+            Edge {
+                from: 0,
+                to: 2,
+                predicate: 0,
+            },
+            Edge {
+                from: 1,
+                to: 2,
+                predicate: 0,
+            },
+            Edge {
+                from: 2,
+                to: 3,
+                predicate: 0,
+            },
+            Edge {
+                from: 3,
+                to: 4,
+                predicate: 0,
+            },
         ];
         let hidden_predicates = SortedVec::new();
         let centrality = compute_k_core(nodes_len, &edges, &hidden_predicates);
         assert_eq!(centrality.len(), nodes_len);
-        let should_centrality = [2.0,2.0,2.0,1.0,1.0];
+        let should_centrality = [2.0, 2.0, 2.0, 1.0, 1.0];
         for i in 0..nodes_len {
             println!("Node {}: K-Core = {}", i, centrality[i]);
             assert!(centrality[i] >= 0.0);
-            assert_eq!(should_centrality[i],centrality[i]);
-        }       
+            assert_eq!(should_centrality[i], centrality[i]);
+        }
     }
 }

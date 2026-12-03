@@ -303,7 +303,9 @@ pub struct SearchNodeResult {
 pub struct Filter {
     #[serde(alias = "atrribute")]
     pub attribute: String,
-    #[schemars(description = "Filter value; ValueCountGraterThen matches strictly more property literal values than this nonnegative integer threshold encoded as a string. Invalid thresholds match nothing.")]
+    #[schemars(
+        description = "Filter value; ValueCountGraterThen matches strictly more property literal values than this nonnegative integer threshold encoded as a string. Invalid thresholds match nothing."
+    )]
     pub value: String,
     pub operator: FilterType,
 }
@@ -342,7 +344,9 @@ pub enum VisualQuerySort {
 pub struct VisualQueryFilter {
     pub predicate_iri: String,
     pub filter_type: FilterType,
-    #[schemars(description = "Filter value; ValueCountGraterThen matches strictly more property literal values than this nonnegative integer threshold encoded as a string. Invalid thresholds match nothing.")]
+    #[schemars(
+        description = "Filter value; ValueCountGraterThen matches strictly more property literal values than this nonnegative integer threshold encoded as a string. Invalid thresholds match nothing."
+    )]
     pub filter_value: String,
 }
 
@@ -460,7 +464,10 @@ mod tests {
         .unwrap();
         assert_eq!(filter.operator, FilterType::ValueCountGraterThen);
         assert_eq!(query_filter.filter_type, FilterType::ValueCountGraterThen);
-        assert_eq!(serde_json::to_value(query_filter).unwrap()["filter_type"], "ValueCountGraterThen");
+        assert_eq!(
+            serde_json::to_value(query_filter).unwrap()["filter_type"],
+            "ValueCountGraterThen"
+        );
     }
 
     #[test]
@@ -536,8 +543,7 @@ mod tests {
                 "table_idx": 1
             })
         );
-        let deserialized: VisualQueryColumn =
-            serde_json::from_value(json).expect("column metadata should deserialize");
+        let deserialized: VisualQueryColumn = serde_json::from_value(json).expect("column metadata should deserialize");
         assert_eq!(deserialized, column);
     }
 }

@@ -2,11 +2,7 @@ use std::collections::HashMap;
 
 use egui::Color32;
 
-use crate::{
-    IriIndex,
-    domain::{StringIndexer},
-    support::distinct_colors::next_distinct_color,
-};
+use crate::{IriIndex, domain::StringIndexer, support::distinct_colors::next_distinct_color};
 
 use rdf_analytics::domain::type_index::TypeInstanceIndex;
 

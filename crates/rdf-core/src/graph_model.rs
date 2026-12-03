@@ -40,31 +40,17 @@ impl Literal {
                 let str = indexers.literal_cache.get_str(*str);
                 str
             }
-            Literal::NoValue() => {
-                ""
-            }
+            Literal::NoValue() => "",
         }
     }
     pub fn value_type(&self, indexers: &Indexers) -> ValueTypes {
         match self {
-            Literal::StringShort(_index) => {
-                ValueTypes::SHORT_STRING
-            }
-            Literal::String(_str) => {
-                ValueTypes::STRING
-            }
-            Literal::LangString(_index, _str) => {
-                ValueTypes::LANG_STRING
-            }
-            Literal::LangShortString(_index, _str) => {
-                ValueTypes::SHORT_STRING
-            }
-            Literal::TypedString(type_idx, _str) => {
-                indexers.get_value_type(*type_idx)
-            }
-            Literal::NoValue() => {
-                ValueTypes::UNKNOWN
-            }
+            Literal::StringShort(_index) => ValueTypes::SHORT_STRING,
+            Literal::String(_str) => ValueTypes::STRING,
+            Literal::LangString(_index, _str) => ValueTypes::LANG_STRING,
+            Literal::LangShortString(_index, _str) => ValueTypes::SHORT_STRING,
+            Literal::TypedString(type_idx, _str) => indexers.get_value_type(*type_idx),
+            Literal::NoValue() => ValueTypes::UNKNOWN,
         }
     }
 }
@@ -204,9 +190,7 @@ impl NObject {
                     ObjectType::String(_) | ObjectType::TypedString(_, _) | ObjectType::StringShort(_) => {
                         no_lang = Some(value);
                     }
-                    ObjectType::NoValue() => {
-
-                    }
+                    ObjectType::NoValue() => {}
                 }
             }
         }
@@ -253,9 +237,7 @@ impl NObject {
                             no_lang = Some(value);
                         }
                     }
-                    ObjectType::NoValue() => {
-
-                    }
+                    ObjectType::NoValue() => {}
                 }
             }
         }
@@ -376,13 +358,14 @@ impl Indexers {
 }
 
 fn rdf_type_to_value_type(data_type: &str) -> ValueTypes {
-    if data_type.ends_with(":integer") 
-        || data_type.ends_with(":int") 
+    if data_type.ends_with(":integer")
+        || data_type.ends_with(":int")
         || data_type.ends_with(":long")
         || data_type.ends_with(":short")
         || data_type.ends_with(":byte")
         || data_type.ends_with(":nonNegativeInteger")
-        || data_type.ends_with(":positiveInteger") {
+        || data_type.ends_with(":positiveInteger")
+    {
         ValueTypes::INTEGER
     } else if data_type.ends_with(":boolean") {
         ValueTypes::BOOLEAN

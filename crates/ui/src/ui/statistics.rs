@@ -20,7 +20,7 @@ use crate::{
     },
     uistate::{UIState, actions::NodeAction},
 };
-use rdf_analytics::domain::type_index::{ValueStatistics};
+use rdf_analytics::domain::type_index::ValueStatistics;
 
 const ROW_HIGHT: f32 = 17.0;
 const COLUMN_GAP: f32 = 2.0;

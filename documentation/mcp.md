@@ -58,6 +58,10 @@ assistant to selected RDFGlance features.
 
 ### Type instance filtering and sorting
 
+`show_type_instances` uses `scope: "dataset"` by default. Set `scope` to
+`"working_graph"` to select only nodes of the requested type in the current
+working graph. Filters and sorting apply to either scope.
+
 Existing `filters` apply to data properties. Optional `degree_filters` are
 combined with them using AND. Each degree filter has `direction` (`in`, `out`,
 or `total`), an optional object `predicate` IRI, an `operator` (`eq`, `lt`,
@@ -103,6 +107,27 @@ and existing rules for missing values. If omitted, no explicit sort is applied.
 Read the ordered rows using `get_type_instance_range`, or export the displayed
 table using `type_instances_export`. `wg_add_type_instances` continues to use
 only the existing data-property filters.
+
+### Working graph information
+
+`wg_info` returns counts and predicate visibility as well as `selected_nodes`
+(sorted IRIs of selected or focused nodes in the working graph) and
+`highlight_selected` (the graph's highlight toggle). `semantic_zoom_available`
+mirrors whether the graph UI offers semantic zoom, typically after a graph
+algorithm runs. `semantic_zoom_level` is the stored UI level from 1 to 10; it is
+applied only when semantic zoom is available. Level 1 shows the most nodes.
+These fields are also included in other tools returning working graph information.
+
+`wg_set_view` switches to the graph view and returns the same graph information.
+`selected_nodes` replaces the selection with stored prefixed node IRIs already in
+the working graph; omit it or use null to keep the selection, or `[]` to clear it.
+`highlight_selected` defaults to false. `semantic_zoom` is optional and must be
+between 1 and 10; setting it requires semantic zoom to be available. `viewport`
+defaults to `keep` and also accepts `fit_all`, `fit_selection`, and `reset`.
+Fit uses the graph's visible area and semantic zoom, and fitting an empty
+selection uses all visible nodes. Reset centers the graph and resets viewport zoom.
+Invalid node IRIs, nodes outside the working graph, and invalid zoom settings fail
+without changing the view.
 
 ### Working graph expansion
 

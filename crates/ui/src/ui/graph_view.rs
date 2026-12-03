@@ -880,7 +880,7 @@ Expand Relations - double click on node",
     }
 
     fn display_graph_with_fit(&mut self, ui: &mut egui::Ui, node_browse: &mut NodeAction, fit_selection: Option<bool>) {
-        if let Some(selection) = fit_selection {
+        if let Some(selection) = fit_selection.or(self.graph_state.pending_fit_selection.take()) {
             if selection {
                 self.fit_selection(ui.available_size_before_wrap());
             } else {
@@ -2382,6 +2382,35 @@ mod tests {
         let small = fit_graph_rect(&graph, &state, Vec2::splat(300.0), true).unwrap();
         let normal = fit_graph_rect(&graph, &state, Vec2::splat(600.0), true).unwrap();
         assert_eq!(small.size() * 2.0, normal.size());
+    }
+
+    #[test]
+    fn pending_fit_is_applied_when_graph_is_drawn() {
+        let mut app = RdfGlanceApp::new(None, vec![]);
+        for index in 0..3 {
+            app.visible_nodes.add(NodeLayout::new(index));
+        }
+        for (index, position) in app.visible_nodes.positions.write().unwrap().iter_mut().enumerate() {
+            position.pos = Pos2::new(index as f32 * 500.0 - 500.0, 0.0);
+        }
+        app.ui_state.selected_nodes.insert(0);
+        app.graph_state.pending_fit_selection = Some(true);
+        let context = egui::Context::default();
+        let mut output = context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0))),
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    app.display_graph(ui, &mut NodeAction::None);
+                });
+            },
+        );
+        output.textures_delta.clear();
+        assert!(app.graph_state.pending_fit_selection.is_none());
+        assert!(app.graph_state.scene_rect.is_finite());
+        assert!(app.graph_state.scene_rect.center().x < 500.0);
     }
 
     #[test]

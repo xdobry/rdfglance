@@ -3,12 +3,19 @@ use std::sync::{Arc, RwLock};
 use egui::{Color32, Key, Popup, Pos2, Rect, Sense, Slider, Vec2};
 
 use crate::{
-    IriIndex, RdfGlanceApp, domain::{
+    IriIndex, RdfGlanceApp,
+    domain::{
         LabelContext,
         graph_styles::{EdgeFont, EdgeStyle, NodeStyle},
-    }, support::{SortedVec, uitools::popup_at}, ui::{
-        draw_edge, draw_node_label, draw_self_edge, graph_view::is_overlapping, style::{ICON_REDO, ICON_UNDO}, table_view::{display_data_props, display_references, display_reverse_references},
-    }, uistate::{
+    },
+    support::{SortedVec, uitools::popup_at},
+    ui::{
+        draw_edge, draw_node_label, draw_self_edge,
+        graph_view::is_overlapping,
+        style::{ICON_REDO, ICON_UNDO},
+        table_view::{display_data_props, display_references, display_reverse_references},
+    },
+    uistate::{
         actions::NodeAction,
         layout::{Edge, LayoutConfUpdate, NodeLayout, NodeShapeData, SortedNodeLayout, update_edges_groups},
     },
@@ -85,16 +92,14 @@ impl RdfGlanceApp {
             }
         });
 
-        egui::Panel::right("right_panel")
-            .exact_size(500.0)
-            .show(ui, |ui| {
-                egui::ScrollArea::both().show(ui, |ui| {
-                    let detail_node_action = self.display_type_node_details(ui);
-                    if matches!(node_action, NodeAction::None) {
-                        node_action = detail_node_action;
-                    }
-                });
+        egui::Panel::right("right_panel").exact_size(500.0).show(ui, |ui| {
+            egui::ScrollArea::both().show(ui, |ui| {
+                let detail_node_action = self.display_type_node_details(ui);
+                if matches!(node_action, NodeAction::None) {
+                    node_action = detail_node_action;
+                }
             });
+        });
         egui::CentralPanel::default().show(ui, |ui| {
             let mut node_count = 0;
             let mut edge_count = 0;
@@ -231,9 +236,11 @@ impl RdfGlanceApp {
                                 let type_style = self.visualization_style.get_type_style_one(node_layout.node_index);
                                 node_style.color = type_style.color;
                                 if self.ui_state.meta_count_to_size
-                                    && self.type_index.type_instance_index.min_instance_type_count < self.type_index.type_instance_index.max_instance_type_count
+                                    && self.type_index.type_instance_index.min_instance_type_count
+                                        < self.type_index.type_instance_index.max_instance_type_count
                                 {
-                                    let type_data = self.type_index.type_instance_index.types.get(&node_layout.node_index);
+                                    let type_data =
+                                        self.type_index.type_instance_index.types.get(&node_layout.node_index);
                                     if let Some(type_data) = type_data {
                                         node_style.width = value_to_radius(
                                             type_data.instances.len(),
@@ -336,10 +343,14 @@ impl RdfGlanceApp {
                                     close_menu = true;
                                 }
                                 TypeNodeContextAction::HideSameInstCount => {
-                                    if let Some(current_node) = self.type_index.type_instance_index.types.get(&current_index) {
+                                    if let Some(current_node) =
+                                        self.type_index.type_instance_index.types.get(&current_index)
+                                    {
                                         let hidden_predicates = SortedVec::new();
                                         self.meta_nodes.retain(&hidden_predicates, false, |node| {
-                                            if let Some(type_data) = self.type_index.type_instance_index.types.get(&node.node_index) {
+                                            if let Some(type_data) =
+                                                self.type_index.type_instance_index.types.get(&node.node_index)
+                                            {
                                                 type_data.instances.len() > current_node.instances.len()
                                             } else {
                                                 true
@@ -349,7 +360,9 @@ impl RdfGlanceApp {
                                     close_menu = true;
                                 }
                                 TypeNodeContextAction::Expand => {
-                                    if let Some(_current_type_node) = self.type_index.type_instance_index.types.get(&current_index) {
+                                    if let Some(_current_type_node) =
+                                        self.type_index.type_instance_index.types.get(&current_index)
+                                    {
                                         node_to_click = Some(current_index);
                                     }
                                     close_menu = true;

@@ -1,20 +1,18 @@
-use crate::{
-    graph_algorithms::ClusterResult, ClusteringConfig, Edge
-};
+use crate::{ClusteringConfig, Edge, graph_algorithms::ClusterResult};
 use rdf_core::SortedVec;
 
 use rand::RngExt;
-use std::{collections::{hash_map::Entry, HashMap}};
+use std::collections::{HashMap, hash_map::Entry};
 
 /**
  * Rewritten von scratch Louvain algorithm for community detection.
- * 
+ *
  * The are some rust implementation of the algorithm. But this that I tried
  * ware slower even than java gephi implementation because the modularity was calculated
  * for whole graph and not only considering the q_delta (change of modularity when moving node).
  * Some ideas are taken from gephi implementation but q_delta calculation is adapted to really match
  * the modularity changes.
- * 
+ *
  * See python/louvain.py for reference implementation with detailed tests.
  */
 type CommunityId = u32;
@@ -26,11 +24,16 @@ pub struct Modularity {
     origin_nodes_community: Vec<CommunityId>,
     nodes: Vec<CNode>,
     communities: Vec<Community>,
-    edges: Vec<Vec<WEdge>>
+    edges: Vec<Vec<WEdge>>,
 }
 
 impl Modularity {
-    pub fn louvain(nodes_len: u32, edges: &[Edge], config: &ClusteringConfig, hidden_predicates: &SortedVec) -> ClusterResult {
+    pub fn louvain(
+        nodes_len: u32,
+        edges: &[Edge],
+        config: &ClusteringConfig,
+        hidden_predicates: &SortedVec,
+    ) -> ClusterResult {
         let mut modularity = Self::construct(nodes_len, edges, hidden_predicates);
         modularity.resolution = config.resolution;
         modularity.randomize = config.randomize;
@@ -47,10 +50,14 @@ impl Modularity {
             while local_change {
                 local_change = false;
                 let mut step = 0;
-                let mut node_index = if self.randomize {rng.random_range(0..self.communities.len()) as u32} else {0_u32};
+                let mut node_index = if self.randomize {
+                    rng.random_range(0..self.communities.len()) as u32
+                } else {
+                    0_u32
+                };
                 while step < self.communities.len() {
                     let best_community = self.find_best_community(node_index);
-                    let node : &CNode = &self.nodes[node_index as usize];
+                    let node: &CNode = &self.nodes[node_index as usize];
                     if let Some(best_community) = best_community {
                         if best_community != node.community_id {
                             self.move_node_to(node_index, best_community);
@@ -86,7 +93,11 @@ impl Modularity {
                 let to = edge.to as u32;
                 let weight = 1.0;
                 wedges[from as usize].push(WEdge { from, to, weight });
-                wedges[to as usize].push(WEdge { from: to, to: from, weight });
+                wedges[to as usize].push(WEdge {
+                    from: to,
+                    to: from,
+                    weight,
+                });
                 m += 2.0;
             }
         }
@@ -126,7 +137,7 @@ impl Modularity {
         let mut best_community = None;
         let node = &self.nodes[node_id as usize];
         for (community_index, shared_degree) in node.communities.iter() {
-            if *shared_degree>0.0 {
+            if *shared_degree > 0.0 {
                 let q_value = self.q(node_id, *community_index, *shared_degree);
                 if q_value > best {
                     best = q_value;
@@ -138,7 +149,7 @@ impl Modularity {
     }
 
     fn q(&self, node_id: NodeId, community_id: CommunityId, shared_degree: f32) -> f32 {
-        // the formula is 
+        // the formula is
         // deleta_q = resolution * d_ij/m - (d_i*d_j)/(2*m*m)
         // deleta_q = (resolution*d_ij - (d_i*d_j)/(2*m))/m
         // d_ij = number of edges from node to community
@@ -156,13 +167,13 @@ impl Modularity {
                 // so the community total degree is reduced by d_i
                 let d_j = community.total_degree - d_i;
                 let d_ij = shared_degree * 2.0;
-                (self.resolution*d_ij-(d_i*d_j)/(self.m * 0.5))/(self.m)
+                (self.resolution * d_ij - (d_i * d_j) / (self.m * 0.5)) / (self.m)
             }
         } else {
             let d_i = node.degree;
             let d_j = community.total_degree;
             let d_ij = shared_degree * 2.0;
-            (self.resolution*d_ij-(d_i*d_j)/(self.m * 0.5))/(self.m)
+            (self.resolution * d_ij - (d_i * d_j) / (self.m * 0.5)) / (self.m)
         }
     }
 
@@ -193,7 +204,10 @@ impl Modularity {
 
     #[cfg(test)]
     fn current_partition(&self) -> Vec<CommunityId> {
-        self.origin_nodes_community.iter().map(|n| self.nodes[*n as usize].community_id).collect()
+        self.origin_nodes_community
+            .iter()
+            .map(|n| self.nodes[*n as usize].community_id)
+            .collect()
     }
 
     fn merge_nodes(&mut self) {
@@ -233,13 +247,16 @@ impl Modularity {
                 if *neighbor_community == new_community_id {
                     self_reference += weight;
                 } else {
-                    new_edges[new_community_id as usize].push(WEdge{ from: new_community_id, to: *neighbor_community, weight: *weight});
+                    new_edges[new_community_id as usize].push(WEdge {
+                        from: new_community_id,
+                        to: *neighbor_community,
+                        weight: *weight,
+                    });
                 }
             }
             new_node.self_reference_weight = self_reference;
             new_nodes.push(new_node);
         }
-
 
         for i in 0..self.origin_nodes_community.len() {
             let new_community_old_id = self.nodes[self.origin_nodes_community[i] as usize].community_id;
@@ -271,7 +288,7 @@ pub fn compute_modularity(nodes_len: usize, edges: &[Edge], node_community: Vec<
     }
 
     let mut k = vec![0.0f32; nodes_len];
-    for (node,edges) in adj.iter().enumerate() {
+    for (node, edges) in adj.iter().enumerate() {
         let node_degree = edges.len() as f32;
         k[node] = node_degree;
     }
@@ -293,9 +310,9 @@ pub fn compute_modularity(nodes_len: usize, edges: &[Edge], node_community: Vec<
             }
         }
         in_weight /= 2.0;
-        q += in_weight / m - (tot_degree / (2.0*m)).powi(2);
+        q += in_weight / m - (tot_degree / (2.0 * m)).powi(2);
     }
-    q   
+    q
 }
 
 struct Community {
@@ -306,7 +323,11 @@ struct Community {
 
 impl Community {
     fn init(node_id: NodeId) -> Self {
-        Self { nodes: vec![node_id], next_id: 0, total_degree: 0.0}
+        Self {
+            nodes: vec![node_id],
+            next_id: 0,
+            total_degree: 0.0,
+        }
     }
 
     fn add_node(&mut self, node_id: NodeId, degree: f32) {
@@ -333,9 +354,9 @@ struct CNode {
 
 impl CNode {
     fn init(node_id: NodeId) -> Self {
-        Self { 
-            community_id: node_id, 
-            degree: 0.0, 
+        Self {
+            community_id: node_id,
+            degree: 0.0,
             self_reference_weight: 0.0,
             communities: HashMap::new(),
         }
@@ -366,7 +387,7 @@ mod tests {
 
     use crate::{
         ClusteringConfig, Edge,
-        graph_algorithms::louvain::{compute_modularity, Modularity},
+        graph_algorithms::louvain::{Modularity, compute_modularity},
     };
     use rdf_core::SortedVec;
 
@@ -388,18 +409,13 @@ mod tests {
                 }
             })
             .collect();
-        (nodes_len+1, edges)
+        (nodes_len + 1, edges)
     }
 
     #[test]
     fn test_modularity_basics() {
         // cargo test test_modularity_basics -- --nocapture
-        let edges: Vec<(u32, u32)> = vec![
-            (0,1),(0,2),
-            (2,3),
-            (3,4),(3,5),
-            (4,5)
-        ];
+        let edges: Vec<(u32, u32)> = vec![(0, 1), (0, 2), (2, 3), (3, 4), (3, 5), (4, 5)];
         let (nodes_len, edges) = convert_edges(&edges);
         let hidden_predicates = SortedVec::new();
         let mut modularity = Modularity::construct(nodes_len, &edges, &hidden_predicates);
@@ -418,7 +434,7 @@ mod tests {
         assert_eq!(my_node_communities[&1], 1.0);
         assert_eq!(my_node_communities.len(), 2);
 
-        assert!(modularity.q(0,1,my_node_communities[&2])>= 0.0);
+        assert!(modularity.q(0, 1, my_node_communities[&2]) >= 0.0);
         let expected: HashSet<_> = [0, 3].into_iter().collect();
         let keys = modularity.nodes[2].communities.keys().cloned().collect::<HashSet<_>>();
         assert_eq!(keys, expected);
@@ -429,19 +445,19 @@ mod tests {
         let keys = modularity.nodes[1].communities.keys().cloned().collect::<HashSet<_>>();
         assert_eq!(keys, expected);
 
-        modularity.move_node_to(1,0);
+        modularity.move_node_to(1, 0);
         assert_eq!(modularity.nodes[1].community_id, 0);
-        assert_eq!(modularity.communities[0].nodes.len(),2);
-        assert_eq!(modularity.communities[1].nodes.len(),0);
+        assert_eq!(modularity.communities[0].nodes.len(), 2);
+        assert_eq!(modularity.communities[1].nodes.len(), 0);
         assert_eq!(modularity.nodes[1].degree, 1.0);
         assert_eq!(modularity.communities[0].total_degree, 3.0);
         assert_eq!(modularity.communities[1].total_degree, 0.0);
 
-        let expected: HashSet<_> = [0,3].into_iter().collect();
+        let expected: HashSet<_> = [0, 3].into_iter().collect();
         let keys = modularity.nodes[2].communities.keys().cloned().collect::<HashSet<_>>();
         assert_eq!(keys, expected);
 
-        let expected: HashSet<_> = [0,2].into_iter().collect();
+        let expected: HashSet<_> = [0, 2].into_iter().collect();
         let keys = modularity.nodes[0].communities.keys().cloned().collect::<HashSet<_>>();
         assert_eq!(keys, expected);
 
@@ -460,7 +476,7 @@ mod tests {
         assert_eq!(modularity.nodes.len(), 5);
         assert_eq!(modularity.communities.len(), 5);
 
-        assert_eq!(modularity.origin_nodes_community, vec![0,0,1,2,3,4]);
+        assert_eq!(modularity.origin_nodes_community, vec![0, 0, 1, 2, 3, 4]);
         assert_eq!(modularity.edges[0].len(), 1);
         assert_eq!(modularity.edges[1].len(), 2);
         assert_eq!(modularity.nodes[0].self_reference_weight, 2.0);
@@ -473,18 +489,18 @@ mod tests {
         println!("Modularity: {}", modularity_value);
 
         // The value was computer in python version see louvain.py
-        assert!((-0.04166666666666667-modularity_value).abs()<0.00001);
+        assert!((-0.04166666666666667 - modularity_value).abs() < 0.00001);
 
         let my_node_communities = &modularity.nodes[1].communities;
-        let q_delta = modularity.q(1,0,my_node_communities[&0]);
-        assert!((0.08333333333333333-q_delta).abs()<0.00001);
+        let q_delta = modularity.q(1, 0, my_node_communities[&0]);
+        assert!((0.08333333333333333 - q_delta).abs() < 0.00001);
 
-        modularity.move_node_to(1,0);
+        modularity.move_node_to(1, 0);
 
         let current_partition = modularity.current_partition();
         let new_modularity_value = compute_modularity(nodes_len as usize, &edges, current_partition);
         println!("Modularity after move: {}", new_modularity_value);
-        assert!((new_modularity_value-modularity_value-q_delta).abs()<0.00001);
+        assert!((new_modularity_value - modularity_value - q_delta).abs() < 0.00001);
 
         /*
 
@@ -494,11 +510,11 @@ mod tests {
         assert structure.node_selfreference[0] == 2.0
         assert structure.communities[0].nodes == [0]
         assert structure.communities[1].nodes == [1]
-       
+
         #print(f"node degree {structure.node_degree(0)}")
         #assert structure.node_degree(0) == 3.0
         modularity = structure.compute_modularity()
-        my_node_communities = structure.node_communities(1)      
+        my_node_communities = structure.node_communities(1)
         q_delta = structure.q(1,0,my_node_communities[0],1.0)
         structure.moveNodeTo(1,0)
         modularity_new = structure.compute_modularity()

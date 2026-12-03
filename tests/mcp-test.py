@@ -282,6 +282,17 @@ def test_working_graph_tools(client):
 	graph = client.call_tool("switch_display", { "display_type": "graph"})
 	graph = client.call_tool("wg_clean")
 	check(graph["node_count"] == 0 and graph["edge_count"] == 0, "Working graph was not cleared")
+	check(graph["selected_nodes"] == [], "Empty working graph must have no selected nodes")
+	check(graph["semantic_zoom_available"] is False and graph["semantic_zoom_level"] == 1, "Unexpected initial semantic zoom state")
+	check(graph["highlight_selected"] is False, "Unexpected initial highlight setting")
+	empty = client.call_tool("show_type_instances", {"type_name": PERSON_TYPE, "scope": "working_graph"})
+	check(empty["count"] == 0, "Empty working graph must return no instances")
+	check(client.call_tool("get_type_instance_range", {"from": 0, "to": 10})["rows"] == [], "Empty working graph table contains rows")
+	default_dataset = client.call_tool("show_type_instances", {"type_name": PERSON_TYPE})
+	explicit_dataset = client.call_tool("show_type_instances", {"type_name": PERSON_TYPE, "scope": "dataset"})
+	check(default_dataset == explicit_dataset and default_dataset["count"] > 1, "Dataset scope or its default is incorrect")
+	dataset_rows = client.call_tool("get_type_instance_range", {"from": 0, "to": 100, "columns": ["label"]})["rows"]
+	outside_label = next(row[1] for row in dataset_rows if row[0] != PERSON_IRI and row[1] and row[1] != PERSON_LABEL)
 	graph = client.call_tool("wg_add_nodes", {"nodes": [PERSON_IRI]})
 	check(graph["node_count"] == 1 and graph["edge_count"] == 0, "Expected one person in the working graph")
 	check(any(item["iri"] == PERSON_TYPE and item["count"] == 1 for item in graph["types"]), "Person type not found in working graph")
@@ -292,6 +303,33 @@ def test_working_graph_tools(client):
 	})
 	check(graph["node_count"] == 8, "Expected Wirth and seven programming languages")
 	check(any(item["iri"] == "dbo:designer" and item["count"] == 7 for item in graph["predicates"]), "Expected seven designer edges")
+	persons = client.call_tool("show_type_instances", {"type_name": PERSON_TYPE, "scope": "working_graph"})
+	check(persons["count"] == 1, "Working graph person selection included other nodes")
+	rows = client.call_tool("get_type_instance_range", {"from": 0, "to": 10, "columns": ["label"]})
+	check(rows["rows"] == [[PERSON_IRI, PERSON_LABEL]], "Working graph person table is incorrect")
+	for label, expected in [(PERSON_LABEL, 1), (outside_label, 0), ("not a matching label", 0)]:
+		filtered = client.call_tool("show_type_instances", {
+			"type_name": PERSON_TYPE, "scope": "working_graph",
+			"filters": [{"attribute": "rdfs:label", "operator": "Equals", "value": label}],
+		})
+		check(filtered["count"] == expected, "Working graph property filter returned an unexpected count")
+		rows = client.call_tool("get_type_instance_range", {"from": 0, "to": 10, "columns": []})["rows"]
+		check(rows == ([[PERSON_IRI]] if expected else []), "Working graph property filter returned incorrect rows")
+	person_info = client.call_tool("get_node_info", {"node_iris": [PERSON_IRI]})[0]
+	designer_degree = sum(ref["predicate"] == "dbo:designer" for ref in person_info["reverse_references"])
+	for minimum, expected in [(designer_degree, 1), (designer_degree + 1, 0)]:
+		filtered = client.call_tool("show_type_instances", {
+			"type_name": PERSON_TYPE, "scope": "working_graph",
+			"degree_filters": [{"direction": "in", "predicate": "dbo:designer", "operator": "gte", "value": minimum}],
+		})
+		check(filtered["count"] == expected, "Working graph degree filter returned an unexpected count")
+	languages = client.call_tool("show_type_instances", {
+		"type_name": "dbo:ProgrammingLanguage", "scope": "working_graph",
+		"sort_by": {"kind": "property", "predicate": "rdfs:label", "order": "asc"},
+	})
+	rows = client.call_tool("get_type_instance_range", {"from": 0, "to": 10, "columns": ["label"]})["rows"]
+	check(languages["count"] == 7 and len(rows) == 7, "Working graph language selection is incorrect")
+	check([row[1] for row in rows] == sorted(row[1] for row in rows), "Working graph rows are not sorted by label")
 	hidden = client.call_tool("wg_set_hidden_predicates", {"hidden_predicates": ["dbo:designer"]})
 	check(hidden["hidden_edge_count"] == 7, "Expected seven hidden designer edges")
 	check(hidden["visible_edge_count"] + hidden["hidden_edge_count"] == hidden["edge_count"], "Visible and hidden edge counts do not add up")
@@ -304,9 +342,29 @@ def test_working_graph_tools(client):
 	check(graph["hidden_edge_count"] == 0 and graph["visible_edge_count"] == graph["edge_count"], "Empty hidden list should show all edges")
 	info = client.call_tool("wg_info")
 	check(info == graph, "Working graph information does not match the expanded graph")
+	view = client.call_tool("wg_set_view", {
+		"selected_nodes": [PERSON_IRI], "highlight_selected": True, "viewport": "fit_selection",
+	})
+	check(view["selected_nodes"] == [PERSON_IRI] and view["highlight_selected"], "View selection or highlighting was not set")
+	check(view["node_count"] == graph["node_count"] and view["edge_count"] == graph["edge_count"], "View changed graph contents")
+	view = client.call_tool("wg_set_view", {"selected_nodes": None, "viewport": "fit_all"})
+	check(view["selected_nodes"] == [PERSON_IRI] and not view["highlight_selected"], "Null selection or highlight default is incorrect")
+	for parameters in [{"selected_nodes": ["dbr:MissingNode"]}, {"semantic_zoom": 0}, {"semantic_zoom": 2}]:
+		try:
+			client.call_tool("wg_set_view", parameters)
+		except RuntimeError:
+			pass
+		else:
+			raise RuntimeError(f"Expected invalid view parameters to fail: {parameters}")
+	check(client.call_tool("wg_info")["selected_nodes"] == [PERSON_IRI], "Invalid view request changed selection")
 	result = client.call_tool("wg_run_algorithm", {"algorithm": "degree_centrality"})
 	check(result["row_count"] == graph["node_count"], "Unexpected algorithm row count")
 	check("degree_centrality" in result["statistics"], "Degree centrality was not reported")
+	zoom = client.call_tool("wg_info")
+	check(zoom["semantic_zoom_available"] is True and zoom["semantic_zoom_level"] == 1, "Semantic zoom should be available after the algorithm")
+	view = client.call_tool("wg_set_view", {"selected_nodes": [], "semantic_zoom": 4, "viewport": "reset"})
+	check(view["selected_nodes"] == [] and view["semantic_zoom_level"] == 4, "Could not clear selection or set semantic zoom")
+	client.call_tool("wg_set_view", {"semantic_zoom": 1})
 	info = client.call_tool("statistics_info")
 	check(all(info[key] == result[key] for key in ("row_count", "statistics")), "statistics_info does not match algorithm metadata")
 	check(any("get_statistics_data" in suggestion for suggestion in result["suggestions"]), "Missing statistics suggestion")

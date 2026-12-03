@@ -3,8 +3,8 @@ mod tests {
     use rdf_glance::{domain::RdfData, integration::rdfwrap::RDFWrap};
     use string_interner::Symbol;
 
-    use rdf_core::{IriIndex, NodeData, PrefixManager};
     use rdf_analytics::domain::{reference_resolver, type_index::TypeInstanceIndex};
+    use rdf_core::{IriIndex, NodeData, PrefixManager};
 
     #[test]
     fn test_resolve_references_xml() -> std::io::Result<()> {

@@ -100,7 +100,8 @@ impl<'a> TypeDataView<'a> {
                         instance_index = 0;
                         if selected_view_index >= 0 && selected_view_index < capacity as i64 {
                             let new_idx = selected_view_index as usize + instance_index;
-                            self.instance_view.selected_idx = Some((self.type_data.filtered_instances[new_idx], new_idx));
+                            self.instance_view.selected_idx =
+                                Some((self.type_data.filtered_instances[new_idx], new_idx));
                         }
                     } else if i.key_pressed(Key::End) {
                         let selected_view_index: i64 = idx as i64 - instance_index as i64;
@@ -109,7 +110,8 @@ impl<'a> TypeDataView<'a> {
                         instance_index = (self.instance_view.pos / ROW_HIGHT) as usize;
                         if selected_view_index >= 0 && selected_view_index < capacity as i64 {
                             let new_idx = selected_view_index as usize + instance_index;
-                            self.instance_view.selected_idx = Some((self.type_data.filtered_instances[new_idx], new_idx));
+                            self.instance_view.selected_idx =
+                                Some((self.type_data.filtered_instances[new_idx], new_idx));
                         }
                     } else if i.key_pressed(Key::PageUp) {
                         let selected_view_index: i64 = idx as i64 - instance_index as i64;
@@ -120,7 +122,8 @@ impl<'a> TypeDataView<'a> {
                         instance_index = (self.instance_view.pos / ROW_HIGHT) as usize;
                         if selected_view_index >= 0 && selected_view_index < capacity as i64 {
                             let new_idx = selected_view_index as usize + instance_index;
-                            self.instance_view.selected_idx = Some((self.type_data.filtered_instances[new_idx], new_idx));
+                            self.instance_view.selected_idx =
+                                Some((self.type_data.filtered_instances[new_idx], new_idx));
                         }
                     } else if i.key_pressed(Key::PageDown) {
                         let selected_view_index: i64 = idx as i64 - instance_index as i64;
@@ -132,7 +135,8 @@ impl<'a> TypeDataView<'a> {
                         instance_index = (self.instance_view.pos / ROW_HIGHT) as usize;
                         if selected_view_index >= 0 && selected_view_index < capacity as i64 {
                             let new_idx = selected_view_index as usize + instance_index;
-                            self.instance_view.selected_idx = Some((self.type_data.filtered_instances[new_idx], new_idx));
+                            self.instance_view.selected_idx =
+                                Some((self.type_data.filtered_instances[new_idx], new_idx));
                         }
                     } else if i.key_pressed(Key::ArrowLeft) {
                         if self.instance_view.column_pos > 0 {
@@ -359,8 +363,8 @@ impl<'a> TypeDataView<'a> {
         let mut ypos = ROW_HIGHT;
         let mut start_pos = instance_index;
 
-        for instance_index in
-            &self.type_data.filtered_instances[instance_index..min(instance_index + capacity, self.type_data.filtered_instances.len())]
+        for instance_index in &self.type_data.filtered_instances
+            [instance_index..min(instance_index + capacity, self.type_data.filtered_instances.len())]
         {
             let node = node_data.get_node_by_index(*instance_index);
             if let Some((node_iri, node)) = node {
@@ -818,7 +822,6 @@ impl<'a> TypeDataView<'a> {
             }
         }
     }
-
 }
 
 pub fn export_csv_writer<W: io::Write>(
@@ -912,9 +915,7 @@ pub fn display_references(
                 let type_response = if reference_characteristics.types.len() == 1 {
                     ui.label(type_label.as_str())
                 } else {
-                    ui.label(
-                        format!("{} +{}", type_label.as_str(), reference_characteristics.types.len() - 1).as_str(),
-                    )
+                    ui.label(format!("{} +{}", type_label.as_str(), reference_characteristics.types.len() - 1).as_str())
                 };
                 if type_response.clicked() {
                     let mouse_pos = type_response.hover_pos().unwrap_or(Pos2::new(0.0, 0.0));
@@ -929,7 +930,12 @@ pub fn display_references(
     type_cell_action
 }
 
-pub fn display_reverse_references(type_data: &TypeData, ui: &mut egui::Ui, label_context: &LabelContext, node_data: &NodeData) {
+pub fn display_reverse_references(
+    type_data: &TypeData,
+    ui: &mut egui::Ui,
+    label_context: &LabelContext,
+    node_data: &NodeData,
+) {
     egui::Grid::new("referenced by").show(ui, |ui| {
         ui.strong("In Ref");
         ui.strong("Count");
@@ -942,7 +948,6 @@ pub fn display_reverse_references(type_data: &TypeData, ui: &mut egui::Ui, label
         }
     });
 }
-
 
 pub fn text_wrapped(
     text: &str,
@@ -1031,11 +1036,17 @@ impl TypeInstanceIndexView {
                 ui.vertical(|ui| {
                     ui.heading("Statistics:");
                     ui.label(format!("Nodes: {}", self.type_instance_index.nodes));
-                    ui.label(format!("Unresolved References: {}", self.type_instance_index.unresolved_references));
+                    ui.label(format!(
+                        "Unresolved References: {}",
+                        self.type_instance_index.unresolved_references
+                    ));
                     ui.label(format!("Blank Nodes: {}", self.type_instance_index.blank_nodes));
                     ui.label(format!("Properties: {}", self.type_instance_index.properties));
                     ui.label(format!("References: {}", self.type_instance_index.references));
-                    ui.label(format!("Unique Predicates: {}", self.type_instance_index.unique_predicates));
+                    ui.label(format!(
+                        "Unique Predicates: {}",
+                        self.type_instance_index.unique_predicates
+                    ));
                     ui.label(format!("Unique Types: {}", self.type_instance_index.unique_types));
                     ui.label(format!("Unique Languages: {}", rdf_data.node_data.unique_languages()));
                     ui.label(format!("Unique Data Types: {}", rdf_data.node_data.unique_data_types()));
@@ -1058,7 +1069,8 @@ impl TypeInstanceIndexView {
                         let label_context =
                             LabelContext::new(layout_data.display_language, iri_display, &rdf_data.prefix_manager);
                         if type_filter_response.changed() {
-                            self.type_instance_index.apply_filter(&rdf_data.node_data, &label_context);
+                            self.type_instance_index
+                                .apply_filter(&rdf_data.node_data, &label_context);
                         }
                         let (selected_type, type_table_action) = self.show_types(
                             ui,
@@ -1337,11 +1349,21 @@ impl TypeInstanceIndexView {
                             }
                         }
                         TableAction::SortColumnAsc(predicate_to_sort) => {
-                            type_data_view.type_data.sort_instances(predicate_to_sort, true, &rdf_data.node_data, layout_data.display_language);
+                            type_data_view.type_data.sort_instances(
+                                predicate_to_sort,
+                                true,
+                                &rdf_data.node_data,
+                                layout_data.display_language,
+                            );
                             type_data_view.update_selected_index();
                         }
                         TableAction::SortColumnDesc(predicate_to_sort) => {
-                            type_data_view.type_data.sort_instances(predicate_to_sort, false, &rdf_data.node_data, layout_data.display_language);
+                            type_data_view.type_data.sort_instances(
+                                predicate_to_sort,
+                                false,
+                                &rdf_data.node_data,
+                                layout_data.display_language,
+                            );
                             type_data_view.update_selected_index();
                         }
                         TableAction::SortRefDesc() => {
@@ -1413,7 +1435,8 @@ impl TypeInstanceIndexView {
                             type_data_view.update_selected_index();
                         }
                         TableAction::Filter => {
-                            type_data_view.type_data.filtered_instances = type_data_view.type_data
+                            type_data_view.type_data.filtered_instances = type_data_view
+                                .type_data
                                 .instances
                                 .iter()
                                 .cloned()
@@ -1431,7 +1454,9 @@ impl TypeInstanceIndexView {
                                     false
                                 })
                                 .collect();
-                            if (type_data_view.instance_view.pos / ROW_HIGHT) as usize >= type_data_view.type_data.filtered_instances.len() {
+                            if (type_data_view.instance_view.pos / ROW_HIGHT) as usize
+                                >= type_data_view.type_data.filtered_instances.len()
+                            {
                                 type_data_view.instance_view.pos = 0.0;
                             }
                             type_data_view.update_selected_index();
@@ -1444,7 +1469,9 @@ impl TypeInstanceIndexView {
                                 }
                                 false
                             });
-                            if (type_data_view.instance_view.pos / ROW_HIGHT) as usize >= type_data_view.type_data.filtered_instances.len() {
+                            if (type_data_view.instance_view.pos / ROW_HIGHT) as usize
+                                >= type_data_view.type_data.filtered_instances.len()
+                            {
                                 type_data_view.instance_view.pos = 0.0;
                             }
                             type_data_view.update_selected_index();
@@ -1465,7 +1492,9 @@ impl TypeInstanceIndexView {
                                 }
                                 false
                             });
-                            if (type_data_view.instance_view.pos / ROW_HIGHT) as usize >= type_data_view.type_data.filtered_instances.len() {
+                            if (type_data_view.instance_view.pos / ROW_HIGHT) as usize
+                                >= type_data_view.type_data.filtered_instances.len()
+                            {
                                 type_data_view.instance_view.pos = 0.0;
                             }
                             type_data_view.update_selected_index();
@@ -1478,14 +1507,19 @@ impl TypeInstanceIndexView {
                                 }
                                 false
                             });
-                            if (type_data_view.instance_view.pos / ROW_HIGHT) as usize >= type_data_view.type_data.filtered_instances.len() {
+                            if (type_data_view.instance_view.pos / ROW_HIGHT) as usize
+                                >= type_data_view.type_data.filtered_instances.len()
+                            {
                                 type_data_view.instance_view.pos = 0.0;
                             }
                             type_data_view.update_selected_index();
                         }
                         TableAction::ValueStatistics(predicate, mouse_pos) => {
-                            self.type_instance_index.value_statistics =
-                                Some(type_data_view.type_data.calculate_value_statistics(predicate, &rdf_data.node_data));
+                            self.type_instance_index.value_statistics = Some(
+                                type_data_view
+                                    .type_data
+                                    .calculate_value_statistics(predicate, &rdf_data.node_data),
+                            );
                             self.type_cell_action = TypeCellAction::ShowValueStatistics(mouse_pos);
                             Popup::open_id(ui.ctx(), popup_id);
                         }

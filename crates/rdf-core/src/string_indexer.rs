@@ -1,4 +1,4 @@
-use string_interner::{backend::StringBackend, symbol::SymbolU32, StringInterner, Symbol};
+use string_interner::{StringInterner, Symbol, backend::StringBackend, symbol::SymbolU32};
 
 use crate::IriIndex;
 
@@ -14,7 +14,9 @@ impl Default for StringIndexer {
 
 impl StringIndexer {
     pub fn new() -> Self {
-        Self { map: StringInterner::default() }
+        Self {
+            map: StringInterner::default(),
+        }
     }
 
     /// Converts a string to an index, assigning a new index if it's unknown
@@ -32,14 +34,12 @@ impl StringIndexer {
     pub fn index_to_str(&self, index: IriIndex) -> Option<&str> {
         self.map.resolve(SymbolU32::try_from_usize(index as usize).unwrap())
     }
-    
 }
 
 #[derive(Default)]
 pub struct StringCache {
     pub cache: String,
 }
-
 
 /// A 'StrignCache' is a simple string cache that allows for storing and retrieving strings by their index.
 /// It is used to store strings in a single contiguous memory block, allowing for efficient access and storage.
@@ -48,7 +48,10 @@ impl StringCache {
         let end_pos = self.cache.len() as u32;
         let length = s.len() as u32;
         self.cache.push_str(s);
-        IndexSpan { start: end_pos, len: length }
+        IndexSpan {
+            start: end_pos,
+            len: length,
+        }
     }
 
     pub fn get_str(&self, span: IndexSpan) -> &str {
@@ -77,11 +80,11 @@ mod tests {
         assert_eq!(index1, index2);
         let index3 = string_indexer.get_index("test2");
         assert_ne!(index1, index3);
-        assert_eq!(index1+1, index3);
+        assert_eq!(index1 + 1, index3);
         let s = string_indexer.index_to_str(index2);
         assert!(s.is_some());
-        assert_eq!("test",s.unwrap());
-        assert!(string_indexer.index_to_str(100).is_none());  
+        assert_eq!("test", s.unwrap());
+        assert!(string_indexer.index_to_str(100).is_none());
     }
 
     #[test]

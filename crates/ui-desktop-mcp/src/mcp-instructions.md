@@ -17,6 +17,8 @@ Rules:
 - get_type_info returns one type's schema using its stored prefixed type_iri; include_data_properties defaults to true and can be set to false.
 - Type profiles include label_property, the prefixed data-property IRI selected by the graph style for node labels; it may be absent when no style or matching predicate is available.
 - The data-property filter ValueCountGraterThen matches strictly more literal values for the selected property than a nonnegative integer threshold supplied as a string. Missing properties have zero values; invalid thresholds match nothing. It does not count object references.
+- show_type_instances selects from the dataset by default; set scope to working_graph
+	to select only matching nodes in the current working graph.
 - show_type_instances combines its existing data-property filters with optional
 	degree_filters using AND, then applies an optional sort_by. A degree filter has
 	direction in, out, or total, operator eq, lt, lte, gt, or gte, a nonnegative
@@ -39,7 +41,13 @@ Rules:
 	 wg_info, and wg_clean operate on the working graph.
 - wg_add_type_instances accepts the same data-property filters as show_type_instances.
 - wg_set_hidden_predicates replaces the hidden predicate list; an empty list shows all predicates.
-- wg_info reports total, visible, and hidden edge counts per predicate.
+- wg_info reports graph counts, selected node IRIs, highlight_selected, and semantic
+	zoom state. semantic_zoom_available mirrors whether the UI offers zoom;
+	semantic_zoom_level is the stored level from 1 to 10 and applies only when available.
+- wg_set_view switches to the graph and sets selection, highlighting, semantic zoom,
+	and viewport. Omitted or null selected_nodes keeps the selection; [] clears it.
+	semantic_zoom requires availability and a level from 1 to 10. viewport is keep,
+	fit_all, fit_selection, or reset; highlight_selected defaults to false.
 - For wg_expand, empty nodes, types, or predicates lists mean all. Predicate
 	directions are standard (outgoing) or reverse (incoming).
 	Set recursive to true for transitive expansion (default false). Filters and

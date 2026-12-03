@@ -26,7 +26,8 @@ use std::{
 use tokio::sync::{mpsc::Receiver, oneshot};
 
 use crate::mcp::{
-    DegreeDirection, DegreeFilter, DegreeOperator, GetTypeInstanceRangeParams, InstanceSort, SortOrder, UiCommand,
+    DegreeDirection, DegreeFilter, DegreeOperator, GetTypeInstanceRangeParams, InstanceScope, InstanceSort, SortOrder,
+    UiCommand,
 };
 use crate::tool_api::{
     DatasetProfile, Filter, InstanceQueryRangeResult, InstanceQueryResult, NodeInfo, NodePropertyInfo,
@@ -83,6 +84,9 @@ impl RdfGlanceMcpApp {
                         &mut self.my_app,
                         parameters,
                     ));
+                }
+                UiCommand::WgSetView { parameters, reply } => {
+                    let _ = reply.send(crate::working_graph::set_view(&mut self.my_app, parameters));
                 }
                 UiCommand::WgExpand { parameters, reply } => {
                     let _ = reply.send(crate::working_graph::expand(&mut self.my_app, parameters));
@@ -172,8 +176,30 @@ impl RdfGlanceMcpApp {
                         let _ = reply.send(Err(format!("no instances found for type {}", parameters.type_name)));
                         continue;
                     };
+                    let working_instances = match parameters.scope {
+                        InstanceScope::Dataset => None,
+                        InstanceScope::WorkingGraph => {
+                            let nodes = match self.my_app.visible_nodes.nodes.read() {
+                                Ok(nodes) => nodes,
+                                Err(_) => {
+                                    let _ = reply.send(Err("graph nodes lock is poisoned".to_string()));
+                                    continue;
+                                }
+                            };
+                            Some(
+                                nodes
+                                    .iter()
+                                    .filter_map(|node| {
+                                        let (_, object) = rdf_data.node_data.get_node_by_index(node.node_index)?;
+                                        object.types.contains(&type_index).then_some(node.node_index)
+                                    })
+                                    .collect::<Vec<_>>(),
+                            )
+                        }
+                    };
                     let instances = match select_type_instances(
                         type_data,
+                        working_instances.as_deref().unwrap_or(&type_data.instances),
                         &rdf_data,
                         &parameters.filters,
                         &parameters.degree_filters,
@@ -1501,6 +1527,15 @@ pub(crate) fn filter_type_instances(
     rdf_data: &RdfData,
     filters: &[Filter],
 ) -> Result<Vec<IriIndex>, String> {
+    filter_type_instance_list(type_data, &type_data.instances, rdf_data, filters)
+}
+
+fn filter_type_instance_list(
+    type_data: &TypeData,
+    instances: &[IriIndex],
+    rdf_data: &RdfData,
+    filters: &[Filter],
+) -> Result<Vec<IriIndex>, String> {
     let predicate_filters: Result<Vec<PredicateFilter>, String> = filters
         .iter()
         .map(|filter| {
@@ -1525,8 +1560,7 @@ pub(crate) fn filter_type_instances(
     let predicate_filters = predicate_filters?;
     let evaluator = FilterEvaluator::from_predicate_filters(&predicate_filters);
 
-    Ok(type_data
-        .instances
+    Ok(instances
         .iter()
         .copied()
         .filter(|instance| evaluator.match_object(*instance, &rdf_data.node_data))
@@ -1566,13 +1600,14 @@ fn instance_degree(
 
 fn select_type_instances(
     type_data: &TypeData,
+    candidates: &[IriIndex],
     rdf_data: &RdfData,
     filters: &[Filter],
     degree_filters: &[DegreeFilter],
     sort_by: Option<&InstanceSort>,
     language: u16,
 ) -> Result<Vec<IriIndex>, String> {
-    let mut instances = filter_type_instances(type_data, rdf_data, filters)?;
+    let mut instances = filter_type_instance_list(type_data, candidates, rdf_data, filters)?;
     for filter in degree_filters {
         let predicate = resolve_degree_predicate(rdf_data, filter.predicate.as_deref())?;
         instances.retain(|instance| {
@@ -1650,7 +1685,12 @@ mod tests {
 
         for threshold in ["0", "1", "invalid"] {
             let rdf_data = mcp_app.my_app.rdf_data.read().unwrap();
-            let type_index = rdf_data.node_data.indexers.type_indexer.get_index_opt("dbo:ProgrammingLanguage").unwrap();
+            let type_index = rdf_data
+                .node_data
+                .indexers
+                .type_indexer
+                .get_index_opt("dbo:ProgrammingLanguage")
+                .unwrap();
             let type_data = &mcp_app.my_app.type_index.type_instance_index.types[&type_index];
             let selected = filter_type_instances(
                 type_data,
@@ -1683,7 +1723,12 @@ mod tests {
                 aggregations: vec![],
             };
             let (reply, result_rx) = oneshot::channel();
-            ui_tx.blocking_send(UiCommand::QueryRun { parameters: VisualQueryRunParams { query }, reply }).unwrap();
+            ui_tx
+                .blocking_send(UiCommand::QueryRun {
+                    parameters: VisualQueryRunParams { query },
+                    reply,
+                })
+                .unwrap();
             mcp_app.process_mcp_commands(&egui::Context::default());
             let result = result_rx.blocking_recv().unwrap().unwrap();
             assert_eq!(result.row_count, selected.len(), "threshold {threshold}");
@@ -2542,8 +2587,16 @@ mod tests {
                 value: label_filter.value.clone(),
                 operator: label_filter.operator,
             }];
-            let selected =
-                select_type_instances(type_data, &rdf_data, &filters, &[degree_filter], None, language).unwrap();
+            let selected = select_type_instances(
+                type_data,
+                &type_data.instances,
+                &rdf_data,
+                &filters,
+                &[degree_filter],
+                None,
+                language,
+            )
+            .unwrap();
             assert_eq!(selected.len(), expected, "operator {operator}");
         }
         let ql = resolve_node_index(&rdf_data, "dbr:.QL").unwrap();
@@ -2560,7 +2613,16 @@ mod tests {
                     "kind": "degree", "direction": direction, "predicate": "dbo:influencedBy", "order": order
                 }))
                 .unwrap();
-                let selected = select_type_instances(type_data, &rdf_data, &[], &[], Some(&sort), language).unwrap();
+                let selected = select_type_instances(
+                    type_data,
+                    &type_data.instances,
+                    &rdf_data,
+                    &[],
+                    &[],
+                    Some(&sort),
+                    language,
+                )
+                .unwrap();
                 let predicate = resolve_degree_predicate(&rdf_data, Some("dbo:influencedBy")).unwrap();
                 let direction = match direction {
                     "in" => DegreeDirection::In,
@@ -2583,7 +2645,16 @@ mod tests {
         let property_sort: InstanceSort =
             serde_json::from_value(serde_json::json!({"kind": "property", "predicate": "rdfs:label", "order": "asc"}))
                 .unwrap();
-        let selected = select_type_instances(type_data, &rdf_data, &[], &[], Some(&property_sort), language).unwrap();
+        let selected = select_type_instances(
+            type_data,
+            &type_data.instances,
+            &rdf_data,
+            &[],
+            &[],
+            Some(&property_sort),
+            language,
+        )
+        .unwrap();
         let label = rdf_data
             .node_data
             .indexers
@@ -2609,7 +2680,18 @@ mod tests {
                 serde_json::json!({"direction": "in", "predicate": predicate, "operator": "eq", "value": 0}),
             )
             .unwrap();
-            assert!(select_type_instances(type_data, &rdf_data, &[], &[filter], None, language).is_err());
+            assert!(
+                select_type_instances(
+                    type_data,
+                    &type_data.instances,
+                    &rdf_data,
+                    &[],
+                    &[filter],
+                    None,
+                    language
+                )
+                .is_err()
+            );
         }
     }
 
@@ -2662,6 +2744,7 @@ mod tests {
         .unwrap();
         let result = select_type_instances(
             type_data,
+            &type_data.instances,
             &rdf_data,
             &[property_filter],
             &degree_filters,

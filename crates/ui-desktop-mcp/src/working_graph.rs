@@ -6,6 +6,7 @@ use rdf_glance::{
     domain::statistics::StatisticsData,
     graph_algorithms::GraphAlgorithm,
     ui::graph_view::{NeighborPos, update_layout_edges},
+    uistate::{DisplayType, StyleEdit},
 };
 use rmcp::schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,35 @@ pub struct AddTypeInstancesParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SetHiddenPredicatesParams {
     pub hidden_predicates: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SetViewParams {
+    #[serde(default)]
+    #[schemars(
+        description = "Replace the selection with these stored node IRIs; null or omission keeps it, and an empty list clears it."
+    )]
+    pub selected_nodes: Option<Vec<String>>,
+    #[serde(default, alias = "highligh_selected")]
+    pub highlight_selected: bool,
+    #[serde(default)]
+    #[schemars(
+        range(min = 1, max = 10),
+        description = "Semantic zoom level from 1 to 10; requires semantic zoom to be available."
+    )]
+    pub semantic_zoom: Option<u8>,
+    #[serde(default)]
+    pub viewport: Viewport,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Viewport {
+    #[default]
+    Keep,
+    FitAll,
+    FitSelection,
+    Reset,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -200,6 +230,14 @@ pub struct GraphInfo {
     pub edge_count: usize,
     pub visible_edge_count: usize,
     pub hidden_edge_count: usize,
+    #[schemars(description = "IRIs of selected nodes present in the working graph, including the focused node.")]
+    pub selected_nodes: Vec<String>,
+    #[schemars(description = "Whether the graph currently offers semantic zoom.")]
+    pub semantic_zoom_available: bool,
+    #[schemars(description = "Stored semantic zoom level (1 to 10); only applied when semantic zoom is available.")]
+    pub semantic_zoom_level: u8,
+    #[schemars(description = "Whether the graph highlights selected nodes and their neighbors.")]
+    pub highlight_selected: bool,
     pub types: Vec<IriCount>,
     pub predicates: Vec<PredicateCount>,
     pub hidden_predicates: Vec<String>,
@@ -295,11 +333,16 @@ pub fn info(app: &RdfGlanceApp) -> Result<GraphInfo, String> {
         .map_err(|_| "graph edges lock is poisoned")?;
     let mut types = BTreeMap::<String, usize>::new();
     let mut predicates = BTreeMap::<String, (usize, usize, usize)>::new();
+    let mut selected_nodes = Vec::new();
     for node in nodes.iter() {
-        let (_, object) = data
+        let (iri, object) = data
             .node_data
             .get_node_by_index(node.node_index)
             .ok_or("graph node is unavailable")?;
+        if app.ui_state.selected_node == Some(node.node_index) || app.ui_state.selected_nodes.contains(&node.node_index)
+        {
+            selected_nodes.push(iri.to_string());
+        }
         for type_index in &object.types {
             let iri = data
                 .node_data
@@ -323,11 +366,16 @@ pub fn info(app: &RdfGlanceApp) -> Result<GraphInfo, String> {
     }
     let visible_edge_count = predicates.values().map(|counts| counts.1).sum();
     let hidden_edge_count = predicates.values().map(|counts| counts.2).sum();
+    selected_nodes.sort();
     Ok(GraphInfo {
         node_count: nodes.len(),
         edge_count: edges.len(),
         visible_edge_count,
         hidden_edge_count,
+        selected_nodes,
+        semantic_zoom_available: app.visible_nodes.has_semantic_zoom,
+        semantic_zoom_level: app.ui_state.semantic_zoom_magnitude,
+        highlight_selected: app.ui_state.fade_unselected,
         types: types.into_iter().map(|(iri, count)| IriCount { iri, count }).collect(),
         predicates: predicates
             .into_iter()
@@ -543,6 +591,69 @@ pub fn expand(app: &mut RdfGlanceApp, parameters: ExpandParams) -> Result<GraphI
         targets
     };
     add_targets(app, &targets)?;
+    info(app)
+}
+
+pub fn set_view(app: &mut RdfGlanceApp, parameters: SetViewParams) -> Result<GraphInfo, String> {
+    if let Some(level) = parameters.semantic_zoom {
+        if !(1..=10).contains(&level) {
+            return Err("semantic zoom level must be between 1 and 10".to_string());
+        }
+        if !app.visible_nodes.has_semantic_zoom {
+            return Err("semantic zoom is not available; run a graph algorithm first".to_string());
+        }
+    }
+    let selected_nodes = if let Some(iris) = &parameters.selected_nodes {
+        let data = app.rdf_data.read().map_err(|_| "dataset lock is poisoned")?;
+        let nodes = app
+            .visible_nodes
+            .nodes
+            .read()
+            .map_err(|_| "graph nodes lock is poisoned")?;
+        Some(
+            iris.iter()
+                .map(|iri| {
+                    let index = data
+                        .node_data
+                        .get_node_index(iri)
+                        .ok_or_else(|| format!("node not found: {iri}"))?;
+                    if nodes.binary_search_by_key(&index, |node| node.node_index).is_err() {
+                        return Err(format!("node is not in the working graph: {iri}"));
+                    }
+                    Ok(index)
+                })
+                .collect::<Result<BTreeSet<_>, String>>()?,
+        )
+    } else {
+        None
+    };
+    if let Some(selected_nodes) = selected_nodes {
+        app.ui_state.selected_node = selected_nodes.iter().next().copied();
+        app.ui_state.selected_nodes = selected_nodes;
+    }
+    app.ui_state.fade_unselected = parameters.highlight_selected;
+    if let Some(level) = parameters.semantic_zoom {
+        app.ui_state.semantic_zoom_magnitude = level;
+    }
+    match parameters.viewport {
+        Viewport::Keep => {}
+        Viewport::FitAll | Viewport::FitSelection => {
+            let nodes = app
+                .visible_nodes
+                .nodes
+                .read()
+                .map_err(|_| "graph nodes lock is poisoned")?;
+            app.graph_state.pending_fit_selection =
+                (!nodes.is_empty()).then_some(parameters.viewport == Viewport::FitSelection);
+        }
+        Viewport::Reset => {
+            app.graph_state.pending_fit_selection = None;
+            app.graph_state.scene_rect = egui::Rect::ZERO;
+            app.visible_nodes.to_center();
+        }
+    }
+    app.display_type = DisplayType::Graph;
+    app.ui_state.style_edit = StyleEdit::None;
     info(app)
 }
 

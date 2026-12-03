@@ -1,5 +1,5 @@
-pub mod graph_algorithms;
 pub mod domain;
+pub mod graph_algorithms;
 pub mod integration;
 
 use rdf_core::IriIndex;

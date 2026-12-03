@@ -55,11 +55,8 @@ async fn get_dataset_profile_returns_loaded_app_profile() {
             .node_styles
             .get(&type_index)
             .and_then(|style| rdf_data.node_data.get_predicate(style.label_index).map(str::to_string));
-        let profile = dataset_profile_from_index(
-            &rdf_data,
-            &app.type_index.type_instance_index,
-            &app.visualization_style,
-        );
+        let profile =
+            dataset_profile_from_index(&rdf_data, &app.type_index.type_instance_index, &app.visualization_style);
         (profile, label_property)
     };
     assert!(expected_profile.nodes > 0);
@@ -140,6 +137,130 @@ fn working_graph_app() -> RdfGlanceApp {
     )
     .unwrap();
     app
+}
+
+#[test]
+fn working_graph_set_view_validates_and_updates_state() {
+    let mut app = working_graph_app();
+    let params = |value| serde_json::from_value(value).unwrap();
+    let result = working_graph::set_view(
+        &mut app,
+        params(serde_json::json!({
+            "selected_nodes": ["dbr:Niklaus_Wirth"], "highlight_selected": true, "viewport": "fit_selection"
+        })),
+    )
+    .unwrap();
+    assert_eq!(result.selected_nodes, vec!["dbr:Niklaus_Wirth"]);
+    assert!(result.highlight_selected);
+    assert_eq!(app.graph_state.pending_fit_selection, Some(true));
+    assert!(matches!(app.display_type, rdf_glance::uistate::DisplayType::Graph));
+    assert!(
+        working_graph::set_view(
+            &mut app,
+            params(serde_json::json!({
+                "selected_nodes": ["dbr:Missing"], "highlight_selected": false
+            }))
+        )
+        .is_err()
+    );
+    assert!(working_graph::info(&app).unwrap().highlight_selected);
+    let outside_iri = {
+        let data = app.rdf_data.read().unwrap();
+        let nodes = app.visible_nodes.nodes.read().unwrap();
+        (0..data.node_data.len())
+            .map(|index| index as rdf_glance::IriIndex)
+            .find(|index| !nodes.iter().any(|node| node.node_index == *index))
+            .and_then(|index| data.node_data.get_node_by_index(index))
+            .unwrap()
+            .0
+            .to_string()
+    };
+    assert!(working_graph::set_view(&mut app, params(serde_json::json!({"selected_nodes": [outside_iri]}))).is_err());
+    assert_eq!(
+        working_graph::info(&app).unwrap().selected_nodes,
+        vec!["dbr:Niklaus_Wirth"]
+    );
+    working_graph::set_view(
+        &mut app,
+        params(serde_json::json!({"selected_nodes": null, "highlight_selected": true})),
+    )
+    .unwrap();
+    assert_eq!(app.graph_state.pending_fit_selection, Some(true));
+    assert!(working_graph::set_view(&mut app, params(serde_json::json!({"semantic_zoom": 2}))).is_err());
+    working_graph::run_algorithm(
+        &mut app,
+        AlgorithmParams {
+            algorithm: StatisticKind::DegreeCentrality,
+        },
+    )
+    .unwrap();
+    let result = working_graph::set_view(
+        &mut app,
+        params(serde_json::json!({
+            "selected_nodes": [], "semantic_zoom": 5, "viewport": "fit_all"
+        })),
+    )
+    .unwrap();
+    assert!(result.selected_nodes.is_empty());
+    assert!(!result.highlight_selected);
+    assert_eq!(result.semantic_zoom_level, 5);
+    assert_eq!(app.graph_state.pending_fit_selection, Some(false));
+    assert!(working_graph::set_view(&mut app, params(serde_json::json!({"semantic_zoom": 11}))).is_err());
+    working_graph::set_view(&mut app, params(serde_json::json!({"viewport": "reset"}))).unwrap();
+    assert_eq!(app.graph_state.scene_rect, egui::Rect::ZERO);
+    assert_eq!(app.graph_state.pending_fit_selection, None);
+    working_graph::clean(&mut app).unwrap();
+    working_graph::set_view(&mut app, params(serde_json::json!({"viewport": "fit_all"}))).unwrap();
+    assert_eq!(app.graph_state.pending_fit_selection, None);
+}
+
+#[test]
+fn working_graph_info_reports_selection_and_visual_settings() {
+    let mut app = working_graph_app();
+    let initial = working_graph::info(&app).unwrap();
+    assert!(initial.selected_nodes.is_empty());
+    assert!(!initial.semantic_zoom_available);
+    assert_eq!(initial.semantic_zoom_level, 1);
+    assert!(!initial.highlight_selected);
+
+    let (first, second, outside, mut expected) = {
+        let nodes = app.visible_nodes.nodes.read().unwrap();
+        let data = app.rdf_data.read().unwrap();
+        let first = nodes[0].node_index;
+        let second = nodes[1].node_index;
+        let outside = (0..data.node_data.len())
+            .map(|index| index as rdf_glance::IriIndex)
+            .find(|index| !nodes.iter().any(|node| node.node_index == *index))
+            .unwrap();
+        let expected = [first, second]
+            .iter()
+            .map(|index| data.node_data.get_node_by_index(*index).unwrap().0.to_string())
+            .collect::<Vec<_>>();
+        (first, second, outside, expected)
+    };
+    expected.sort();
+    app.ui_state.selected_node = Some(first);
+    app.ui_state.selected_nodes.extend([first, second, outside]);
+    app.ui_state.fade_unselected = true;
+    app.ui_state.semantic_zoom_magnitude = 6;
+    let before_algorithm = working_graph::info(&app).unwrap();
+    assert_eq!(before_algorithm.selected_nodes, expected);
+    assert!(!before_algorithm.semantic_zoom_available);
+    assert_eq!(before_algorithm.semantic_zoom_level, 6);
+    assert!(before_algorithm.highlight_selected);
+
+    working_graph::run_algorithm(
+        &mut app,
+        AlgorithmParams {
+            algorithm: StatisticKind::DegreeCentrality,
+        },
+    )
+    .unwrap();
+    let after_algorithm = working_graph::info(&app).unwrap();
+    assert!(after_algorithm.semantic_zoom_available);
+    assert_eq!(after_algorithm.semantic_zoom_level, 6);
+    assert_eq!(after_algorithm.selected_nodes, expected);
+    assert!(after_algorithm.highlight_selected);
 }
 
 #[test]

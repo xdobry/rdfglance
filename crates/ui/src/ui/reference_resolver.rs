@@ -3,13 +3,14 @@ use std::collections::HashSet;
 
 use crate::{
     IriIndex, RdfGlanceApp,
-    domain::{
-        LabelContext, LabelDisplayValue, Literal, RdfData,
-    },
+    domain::{LabelContext, LabelDisplayValue, Literal, RdfData},
     ui::style::ICON_DELETE,
     uistate::actions::NodeAction,
 };
-use rdf_analytics::domain::{reference_resolver::resolve_references, type_index::{TypeInstanceIndex, ValueTypes}};
+use rdf_analytics::domain::{
+    reference_resolver::resolve_references,
+    type_index::{TypeInstanceIndex, ValueTypes},
+};
 
 pub struct ReferenceResolver {
     items: Vec<ReferenceResolverItem>,
@@ -231,11 +232,17 @@ impl RdfGlanceApp {
                     &rdf_data.prefix_manager,
                 );
                 if ui.button("Compute possible references from data").clicked() {
-                    self.reference_resolver.compute_references(&rdf_data, &self.type_index.type_instance_index);
+                    self.reference_resolver
+                        .compute_references(&rdf_data, &self.type_index.type_instance_index);
                 }
                 for (idx, reference_resolver_item) in self.reference_resolver.items.iter_mut().enumerate() {
                     ui.push_id(idx, |ui| {
-                        reference_resolver_item.show_ui(ui, &rdf_data, &self.type_index.type_instance_index, &label_context);
+                        reference_resolver_item.show_ui(
+                            ui,
+                            &rdf_data,
+                            &self.type_index.type_instance_index,
+                            &label_context,
+                        );
                     });
                 }
                 if self.reference_resolver.items.len() > 1 {

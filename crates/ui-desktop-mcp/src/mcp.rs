@@ -30,7 +30,7 @@ use crate::tool_api::{
 use crate::working_graph::{
     AddTypeInstancesParams, AlgorithmParams, ClusterMembersResult, ClusteringInfo, ExpandParams,
     GetClusterMembersParams, GetClusteringInfoParams, GetStatisticsDataParams, GraphInfo, NodeListParams,
-    RunAlgorithmResult, SetHiddenPredicatesParams, StatisticsDataResult, StatisticsInfo,
+    RunAlgorithmResult, SetHiddenPredicatesParams, SetViewParams, StatisticsDataResult, StatisticsInfo,
 };
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -59,6 +59,9 @@ pub struct TypeInfoParams {
 pub struct ShowTypeInstancesParams {
     pub type_name: String,
     #[serde(default)]
+    #[schemars(description = "Select instances from the entire dataset (default) or the working graph.")]
+    pub scope: InstanceScope,
+    #[serde(default)]
     pub filters: Vec<Filter>,
     #[serde(default)]
     #[schemars(
@@ -70,6 +73,14 @@ pub struct ShowTypeInstancesParams {
         description = "Optional single property or degree sort, applied after filtering; equal values are ordered by IRI."
     )]
     pub sort_by: Option<InstanceSort>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InstanceScope {
+    #[default]
+    Dataset,
+    WorkingGraph,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, JsonSchema)]
@@ -219,13 +230,25 @@ mod tests {
         assert!(parameters.filters.is_empty());
         assert!(parameters.degree_filters.is_empty());
         assert!(parameters.sort_by.is_none());
+        assert_eq!(parameters.scope, InstanceScope::Dataset);
+        let working_graph: ShowTypeInstancesParams = serde_json::from_value(serde_json::json!({
+            "type_name": "dbo:ProgrammingLanguage", "scope": "working_graph"
+        }))
+        .unwrap();
+        assert_eq!(working_graph.scope, InstanceScope::WorkingGraph);
+        assert!(
+            serde_json::from_value::<ShowTypeInstancesParams>(serde_json::json!({
+                "type_name": "dbo:ProgrammingLanguage", "scope": "invalid"
+            }))
+            .is_err()
+        );
 
         let schema = serde_json::to_value(rmcp::schemars::schema_for!(ShowTypeInstancesParams))
             .expect("request schema should serialize");
         assert!(schema["required"].as_array().is_some_and(|required| {
             required
                 .iter()
-                .all(|field| field != "filters" && field != "degree_filters" && field != "sort_by")
+                .all(|field| field != "filters" && field != "degree_filters" && field != "sort_by" && field != "scope")
         }));
     }
 
@@ -456,6 +479,10 @@ pub enum UiCommand {
         parameters: SetHiddenPredicatesParams,
         reply: oneshot::Sender<Result<GraphInfo, String>>,
     },
+    WgSetView {
+        parameters: SetViewParams,
+        reply: oneshot::Sender<Result<GraphInfo, String>>,
+    },
     WgExpand {
         parameters: ExpandParams,
         reply: oneshot::Sender<Result<GraphInfo, String>>,
@@ -658,7 +685,28 @@ impl MyMcpServer {
         ))
     }
 
-    #[tool(description = "Get working graph node and edge counts grouped by type and predicate")]
+    #[tool(
+        description = "Set working graph selection, highlighting, semantic zoom and viewport, and switch to the graph view"
+    )]
+    async fn wg_set_view(
+        &self,
+        Parameters(parameters): Parameters<SetViewParams>,
+    ) -> Result<Json<GraphInfo>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::WgSetView { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(description = "Get working graph counts, selected nodes, semantic zoom state, and highlight setting")]
     async fn wg_info(&self) -> Result<Json<GraphInfo>, McpError> {
         let (reply, receiver) = oneshot::channel();
         self.ui_tx
@@ -949,7 +997,7 @@ impl MyMcpServer {
     }
 
     #[tool(
-        description = "Show type instances in the table; optionally filter data properties and dataset-wide reference degrees, then sort by a property or degree."
+        description = "Show type instances from the dataset or working graph in the table; optionally filter data properties and dataset-wide reference degrees, then sort by a property or degree."
     )]
     async fn show_type_instances(
         &self,

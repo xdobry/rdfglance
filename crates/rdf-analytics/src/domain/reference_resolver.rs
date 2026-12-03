@@ -1,10 +1,8 @@
-use crate::{
-    IriIndex,
-};
+use crate::IriIndex;
+use crate::domain::type_index::TypeInstanceIndex;
 use rayon::prelude::*;
 use rdf_core::{Literal, NodeData};
 use std::collections::HashMap;
-use crate::domain::type_index::TypeInstanceIndex;
 
 pub fn resolve_references(
     node_data: &mut NodeData,
@@ -83,4 +81,3 @@ pub fn resolve_references(
     }
     reference_count
 }
-

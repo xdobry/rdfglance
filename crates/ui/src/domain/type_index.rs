@@ -1,9 +1,7 @@
 use egui::Pos2;
 use std::collections::HashMap;
 
-use crate::{
-    IriIndex, domain::NodeData, ui::table_view::CHAR_WIDTH, uistate::ref_selection::RefSelection,
-};
+use crate::{IriIndex, domain::NodeData, ui::table_view::CHAR_WIDTH, uistate::ref_selection::RefSelection};
 
 pub const IRI_WIDTH: f32 = 300.0;
 pub const REF_COUNT_WIDTH: f32 = 80.0;
@@ -136,7 +134,6 @@ impl Default for InstanceView {
     }
 }
 
-
 impl InstanceView {
     pub fn get_column(&self, predicate_index: IriIndex) -> Option<&ColumnDesc> {
         self.display_properties
@@ -160,4 +157,3 @@ pub struct ColumnDesc {
     pub width: f32,
     pub visible: bool,
 }
-

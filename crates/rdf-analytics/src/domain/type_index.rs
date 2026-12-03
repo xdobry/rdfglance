@@ -3,8 +3,7 @@ use ordered_float::OrderedFloat;
 use std::{collections::HashMap, time::Instant};
 use string_interner::Symbol;
 
-use rdf_core::{LabelContext, LangIndex, Literal, NObject, NodeData, IriIndex};
-
+use rdf_core::{IriIndex, LabelContext, LangIndex, Literal, NObject, NodeData};
 
 use rayon::prelude::*;
 
@@ -219,10 +218,7 @@ impl TypeData {
                             if let Some(literal) = nobject.get_property(predicate_to_sort, language_index) {
                                 (
                                     row_id,
-                                    literal
-                                        .as_str_ref(&node_data.indexers)
-                                        .parse::<i64>()
-                                        .unwrap_or(0),
+                                    literal.as_str_ref(&node_data.indexers).parse::<i64>().unwrap_or(0),
                                 )
                             } else {
                                 (row_id, 0)
@@ -243,12 +239,7 @@ impl TypeData {
                             if let Some(literal) = nobject.get_property(predicate_to_sort, language_index) {
                                 (
                                     row_id,
-                                    OrderedFloat(
-                                        literal
-                                            .as_str_ref(&node_data.indexers)
-                                            .parse::<f64>()
-                                            .unwrap_or(0.0),
-                                    ),
+                                    OrderedFloat(literal.as_str_ref(&node_data.indexers).parse::<f64>().unwrap_or(0.0)),
                                 )
                             } else {
                                 (row_id, OrderedFloat(0.0))

@@ -22,10 +22,7 @@ pub fn compute_eigenvector_centrality(nodes_len: usize, edges: &[Edge], hidden_p
     for _ in 0..max_iter {
         // Multiply adjacency * centrality
         for i in 0..nodes_len {
-            new_centrality[i] = adj[i]
-                .iter()
-                .map(|&nbr| centrality[nbr])
-                .sum();
+            new_centrality[i] = adj[i].iter().map(|&nbr| centrality[nbr]).sum();
         }
 
         // Normalize (so vector doesn’t blow up)

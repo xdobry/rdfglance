@@ -1,19 +1,16 @@
 pub mod betweenness_centrality;
-pub mod degree;
 pub mod closeness_centrality;
-pub mod k_core;
-pub mod utils;
+pub mod degree;
 pub mod eigenvector;
-pub mod page_rank;
+pub mod k_core;
 pub mod louvain;
+pub mod page_rank;
 pub mod spectral_clustering;
+pub mod utils;
 
-use crate::{
-    ClusteringConfig, Edge,
-    graph_algorithms::utils::normalize,
-};
+use crate::{ClusteringConfig, Edge, graph_algorithms::utils::normalize};
 use rdf_core::SortedVec;
-use strum_macros::{EnumIter, Display};
+use strum_macros::{Display, EnumIter};
 
 #[derive(Debug, Clone, Copy, EnumIter, Display, PartialEq)]
 pub enum GraphAlgorithm {
@@ -63,7 +60,7 @@ pub enum StatisticValue {
 
 impl GraphAlgorithm {
     pub fn is_clustering(&self) -> bool {
-        matches!(self,GraphAlgorithm::ClusteringLouvain) || matches!(self,GraphAlgorithm::ClusteringSpectral)
+        matches!(self, GraphAlgorithm::ClusteringLouvain) || matches!(self, GraphAlgorithm::ClusteringSpectral)
     }
     pub fn get_statistics_values(&self) -> Vec<StatisticValue> {
         match self {
@@ -75,9 +72,11 @@ impl GraphAlgorithm {
             GraphAlgorithm::PageRank => vec![StatisticValue::PageRank],
             GraphAlgorithm::ReversePageRank => vec![StatisticValue::ReversePageRank],
             GraphAlgorithm::ClusteringLouvain => vec![StatisticValue::ClusteringLouvain],
-            GraphAlgorithm::ClusteringSpectral => vec![StatisticValue::ClusteringSpectral, StatisticValue::FiedlerVector],
+            GraphAlgorithm::ClusteringSpectral => {
+                vec![StatisticValue::ClusteringSpectral, StatisticValue::FiedlerVector]
+            }
         }
-    }   
+    }
 }
 
 pub struct ClusterResult {
@@ -86,10 +85,18 @@ pub struct ClusterResult {
     pub parameters: Option<Vec<f32>>,
 }
 
-pub fn run_algorithm(algorithm: GraphAlgorithm, nodes_len: usize, edges: &[Edge], hidden_predicates: &SortedVec) -> Vec<f32> {
+pub fn run_algorithm(
+    algorithm: GraphAlgorithm,
+    nodes_len: usize,
+    edges: &[Edge],
+    hidden_predicates: &SortedVec,
+) -> Vec<f32> {
     match algorithm {
         GraphAlgorithm::BetweennessCentrality => {
-            let values = betweenness_centrality::compute_betweenness_centrality(nodes_len, edges, hidden_predicates).into_iter().map(|result| result.node_betweenness).collect::<Vec<f32>>();
+            let values = betweenness_centrality::compute_betweenness_centrality(nodes_len, edges, hidden_predicates)
+                .into_iter()
+                .map(|result| result.node_betweenness)
+                .collect::<Vec<f32>>();
             normalize(values)
         }
         GraphAlgorithm::DegreeCentrality => {
@@ -103,11 +110,11 @@ pub fn run_algorithm(algorithm: GraphAlgorithm, nodes_len: usize, edges: &[Edge]
         GraphAlgorithm::KCoreCentrality => {
             let values = k_core::compute_k_core(nodes_len, edges, hidden_predicates);
             normalize(values)
-        },
+        }
         GraphAlgorithm::EigenvectorCentrality => {
             let values = eigenvector::compute_eigenvector_centrality(nodes_len, edges, hidden_predicates);
             normalize(values)
-        },
+        }
         GraphAlgorithm::PageRank | GraphAlgorithm::ReversePageRank => {
             let values = page_rank::compute_page_rank(
                 nodes_len,
@@ -116,24 +123,30 @@ pub fn run_algorithm(algorithm: GraphAlgorithm, nodes_len: usize, edges: &[Edge]
                 algorithm == GraphAlgorithm::ReversePageRank,
             );
             normalize(values)
-        },
+        }
         GraphAlgorithm::ClusteringLouvain => {
             vec![0.0; nodes_len]
-        },
+        }
         GraphAlgorithm::ClusteringSpectral => {
             vec![0.0; nodes_len]
         }
     }
 }
 
-pub fn run_clustering_algorithm(algorithm: GraphAlgorithm, nodes_len: usize, edges: &[Edge], config: &ClusteringConfig, hidden_predicates: &SortedVec) -> ClusterResult {
+pub fn run_clustering_algorithm(
+    algorithm: GraphAlgorithm,
+    nodes_len: usize,
+    edges: &[Edge],
+    config: &ClusteringConfig,
+    hidden_predicates: &SortedVec,
+) -> ClusterResult {
     match algorithm {
         GraphAlgorithm::ClusteringLouvain => {
             louvain::Modularity::louvain(nodes_len as u32, edges, config, hidden_predicates)
-        },
+        }
         GraphAlgorithm::ClusteringSpectral => {
             spectral_clustering::cluster_spectral(nodes_len as u32, edges, config, hidden_predicates)
-        },
+        }
         _ => {
             panic!("Not a clustering algorithm");
         }
