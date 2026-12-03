@@ -38,6 +38,67 @@ use egui::{Key, Painter, Popup, Rect, Shape, Slider, Stroke, StrokeKind};
 use rand::RngExt;
 
 const INITIAL_DISTANCE: f32 = 100.0;
+const GRAPH_SCENE_SIZE: Vec2 = Vec2::new(1000.0, 1000.0);
+
+fn fit_graph_rect(graph: &SortedNodeLayout, state: &UIState, available: Vec2, selection: bool) -> Option<Rect> {
+    let nodes = graph.nodes.read().ok()?;
+    let positions = graph.positions.read().ok()?;
+    let styles = graph.individual_node_styles.read().ok()?;
+    let shapes = graph.node_shapes.read().ok()?;
+    let edges = graph.edges.read().ok()?;
+
+    let mut selected = state.selected_nodes.clone();
+    if let Some(node) = state.selected_node {
+        selected.insert(node);
+    }
+    let fit_selection = selection && !selected.is_empty();
+    let mut included = HashSet::new();
+    if fit_selection {
+        for (index, node) in nodes.iter().enumerate() {
+            if selected.contains(&node.node_index) {
+                included.insert(index);
+            }
+        }
+        if selected.len() == 1 && included.len() == 1 {
+            let selected_index = *included.iter().next()?;
+            for edge in edges.iter() {
+                if edge.from == selected_index {
+                    included.insert(edge.to);
+                } else if edge.to == selected_index {
+                    included.insert(edge.from);
+                }
+            }
+        }
+    }
+
+    let mut bounds = Rect::NOTHING;
+    for (index, position) in positions.iter().enumerate().take(nodes.len()) {
+        if fit_selection && !included.contains(&index) {
+            continue;
+        }
+        if graph.has_semantic_zoom
+            && !styles
+                .get(index)?
+                .semantic_zoom_interval
+                .is_visible(state.semantic_zoom_magnitude)
+        {
+            continue;
+        }
+        let size = shapes.get(index).copied().unwrap_or_default().size;
+        let center = Pos2::ZERO + GRAPH_SCENE_SIZE / 2.0 + position.pos.to_vec2();
+        bounds = bounds.union(Rect::from_center_size(center, size));
+    }
+    if !bounds.is_finite() || bounds.is_negative() {
+        return None;
+    }
+    let bounds = bounds.expand(20.0);
+    let effective_size = available.max(Vec2::splat(600.0));
+    let scale = (effective_size / bounds.size()).min_elem().clamp(f32::EPSILON, 4.0);
+    Some(Rect::from_center_size(
+        bounds.center(),
+        available.max(Vec2::splat(1.0)) / scale,
+    ))
+}
 
 struct ReferencesState {
     pub count: u32,
@@ -189,6 +250,7 @@ impl RdfGlanceApp {
 
     pub fn show_graph(&mut self, ui: &mut egui::Ui) -> NodeAction {
         let mut node_to_click: NodeAction = NodeAction::None;
+        let mut fit_selection = None;
         if self.visible_nodes.nodes.read().unwrap().is_empty() {
             ui.heading(concatcp!(
                 "No nodes to display. Go to tables or browser and add a node to graph using button with ",
@@ -282,6 +344,12 @@ impl RdfGlanceApp {
             {
                 self.graph_state.scene_rect = Rect::ZERO;
                 self.visible_nodes.to_center();
+            }
+            if ui.button("\u{26f6}").on_hover_text("Fit all visible nodes").clicked() {
+                fit_selection = Some(false);
+            }
+            if ui.button("\u{25a3}").on_hover_text("Fit selection").clicked() {
+                fit_selection = Some(true);
             }
             if self.visible_nodes.has_semantic_zoom {
                 ui.label("Semantic zoom");
@@ -406,10 +474,10 @@ Expand Relations - double click on node",
                         });
                     });
                     egui::CentralPanel::default().show(ui, |ui| {
-                        self.display_graph(ui, &mut node_to_click);
+                        self.display_graph_with_fit(ui, &mut node_to_click, fit_selection);
                     });
                 } else {
-                    self.display_graph(ui, &mut node_to_click);
+                    self.display_graph_with_fit(ui, &mut node_to_click, fit_selection);
                 }
             }
         }
@@ -796,6 +864,29 @@ Expand Relations - double click on node",
     }
 
     pub fn display_graph(&mut self, ui: &mut egui::Ui, node_browse: &mut NodeAction) {
+        self.display_graph_with_fit(ui, node_browse, None);
+    }
+
+    pub fn fit_all(&mut self, available: Vec2) {
+        if let Some(rect) = fit_graph_rect(&self.visible_nodes, &self.ui_state, available, false) {
+            self.graph_state.scene_rect = rect;
+        }
+    }
+
+    pub fn fit_selection(&mut self, available: Vec2) {
+        if let Some(rect) = fit_graph_rect(&self.visible_nodes, &self.ui_state, available, true) {
+            self.graph_state.scene_rect = rect;
+        }
+    }
+
+    fn display_graph_with_fit(&mut self, ui: &mut egui::Ui, node_browse: &mut NodeAction, fit_selection: Option<bool>) {
+        if let Some(selection) = fit_selection {
+            if selection {
+                self.fit_selection(ui.available_size_before_wrap());
+            } else {
+                self.fit_all(ui.available_size_before_wrap());
+            }
+        }
         let mut node_count = 0;
         let mut edge_count = 0;
         let mut secondary_clicked = false;
@@ -814,7 +905,9 @@ Expand Relations - double click on node",
         let global_mouse_pos = ctx.pointer_hover_pos().unwrap_or(Pos2::new(0.0, 0.0));
         let global_rect = ui.min_rect();
 
-        let scene = egui::Scene::new().zoom_range(0.1..=4.0);
+        let scene = egui::Scene::new()
+            .max_inner_size(GRAPH_SCENE_SIZE)
+            .zoom_range(f32::EPSILON..=4.0);
         let popup_id = ui.make_persistent_id("node_context_menu");
         let is_context_menu_open = Popup::is_id_open(ctx, popup_id);
         let mut translation_vec: Option<Vec2> = None;
@@ -1160,32 +1253,13 @@ Expand Relations - double click on node",
                     if let Ok(nodes) = self.visible_nodes.nodes.read() {
                         if let Ok(individual_node_style) = self.visible_nodes.individual_node_styles.read() {
                             let mut next_node_selection = if !matches!(node_selection_move, NodeSelectionMove::None) {
-                                if let Some(selected_index) = self.ui_state.selected_node {
-                                    if let Ok(pos) = nodes.binary_search_by(|e| e.node_index.cmp(&selected_index)) {
-                                        NextNodeSelection::new(selected_index, positions[pos].pos, node_selection_move)
-                                    } else {
-                                        // The selected node is not visible anymore just pick the first
-                                        if let Some(first_node) = nodes.first() {
-                                            NextNodeSelection::new(
-                                                first_node.node_index,
-                                                positions[0].pos,
-                                                node_selection_move,
-                                            )
-                                        } else {
-                                            NextNodeSelection::empty()
-                                        }
-                                    }
-                                } else {
-                                    if let Some(first_node) = nodes.first() {
-                                        NextNodeSelection::new(
-                                            first_node.node_index,
-                                            positions[0].pos,
-                                            node_selection_move,
-                                        )
-                                    } else {
-                                        NextNodeSelection::empty()
-                                    }
-                                }
+                                let current = self.ui_state.selected_node.and_then(|selected_index| {
+                                    nodes
+                                        .binary_search_by(|e| e.node_index.cmp(&selected_index))
+                                        .ok()
+                                        .map(|pos| (selected_index, positions[pos].pos))
+                                });
+                                NextNodeSelection::new(current, node_selection_move)
                             } else {
                                 NextNodeSelection::empty()
                             };
@@ -1198,7 +1272,13 @@ Expand Relations - double click on node",
                             for ((node_pos, node_layout), node_position) in
                                 nodes.iter().enumerate().zip(positions.iter())
                             {
-                                next_node_selection.consider_node(node_layout.node_index, node_position.pos);
+                                next_node_selection.consider_node(
+                                    node_layout.node_index,
+                                    node_position.pos,
+                                    &individual_node_style[node_pos],
+                                    self.visible_nodes.has_semantic_zoom,
+                                    self.ui_state.semantic_zoom_magnitude,
+                                );
                                 if let Some((object_iri, object)) =
                                     rdf_data.node_data.get_node_by_index(node_layout.node_index)
                                 {
@@ -2232,7 +2312,130 @@ impl NeighborPos {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::uistate::layout::NodeLayout;
+    use crate::uistate::layout::{LayerInterval, NodeLayout, NodePosition};
+
+    #[test]
+    fn keyboard_selection_respects_semantic_zoom_visibility() {
+        let hidden = IndividualNodeStyleData {
+            semantic_zoom_interval: LayerInterval::new(0, 1),
+            ..Default::default()
+        };
+        let visible = IndividualNodeStyleData::default();
+        for (direction, offset) in [
+            (NodeSelectionMove::Right, Vec2::new(1.0, 0.0)),
+            (NodeSelectionMove::Left, Vec2::new(-1.0, 0.0)),
+            (NodeSelectionMove::Up, Vec2::new(0.0, -1.0)),
+            (NodeSelectionMove::Down, Vec2::new(0.0, 1.0)),
+        ] {
+            let mut selection = NextNodeSelection::new(Some((0, Pos2::ZERO)), direction);
+            selection.consider_node(1, Pos2::ZERO + offset, &hidden, true, 2);
+            selection.consider_node(2, Pos2::ZERO + offset * 2.0, &visible, true, 2);
+            assert_eq!(selection.next_selected.map(|node| node.0), Some(2));
+        }
+
+        let mut selection = NextNodeSelection::new(Some((0, Pos2::ZERO)), NodeSelectionMove::Right);
+        selection.consider_node(1, Pos2::new(1.0, 0.0), &hidden, false, 2);
+        assert_eq!(selection.next_selected.map(|node| node.0), Some(1));
+
+        let mut selection = NextNodeSelection::new(None, NodeSelectionMove::Right);
+        selection.consider_node(1, Pos2::new(1.0, 0.0), &hidden, true, 2);
+        selection.consider_node(2, Pos2::new(2.0, 0.0), &visible, true, 2);
+        assert_eq!(selection.next_selected.map(|node| node.0), Some(2));
+
+        let mut selection = NextNodeSelection::new(None, NodeSelectionMove::Right);
+        selection.consider_node(1, Pos2::new(1.0, 0.0), &hidden, true, 2);
+        assert!(selection.next_selected.is_none());
+    }
+
+    #[test]
+    fn fit_graph_rect_respects_selection_and_visibility() {
+        let mut graph = SortedNodeLayout::new();
+        for index in 0..4 {
+            graph.add(NodeLayout::new(index));
+        }
+        for (index, position) in graph.positions.write().unwrap().iter_mut().enumerate() {
+            *position = NodePosition {
+                pos: Pos2::new(index as f32 * 100.0, 0.0),
+                ..NodePosition::default()
+            };
+        }
+        graph.edges.write().unwrap().push(Edge {
+            from: 0,
+            to: 1,
+            predicate: 0,
+            bezier_distance: 0.0,
+        });
+        graph.has_semantic_zoom = true;
+        graph.individual_node_styles.write().unwrap()[3].semantic_zoom_interval = LayerInterval::new(0, 1);
+        let mut state = UIState::default();
+        state.semantic_zoom_magnitude = 2;
+        let available = Vec2::splat(800.0);
+        let all = fit_graph_rect(&graph, &state, available, false).unwrap();
+        assert_eq!(all.center(), Pos2::new(600.0, 500.0));
+        assert_eq!(fit_graph_rect(&graph, &state, available, true), Some(all));
+        state.selected_nodes.insert(0);
+        let one = fit_graph_rect(&graph, &state, available, true).unwrap();
+        assert_eq!(one.center(), Pos2::new(550.0, 500.0));
+        state.selected_nodes.insert(2);
+        let multiple = fit_graph_rect(&graph, &state, available, true).unwrap();
+        assert_eq!(multiple.center(), Pos2::new(600.0, 500.0));
+        let small = fit_graph_rect(&graph, &state, Vec2::splat(300.0), true).unwrap();
+        let normal = fit_graph_rect(&graph, &state, Vec2::splat(600.0), true).unwrap();
+        assert_eq!(small.size() * 2.0, normal.size());
+    }
+
+    #[test]
+    fn fit_graph_rect_matches_scene_transform() {
+        let mut graph = SortedNodeLayout::new();
+        for index in 0..2 {
+            graph.add(NodeLayout::new(index));
+        }
+        graph.positions.write().unwrap()[0].pos = Pos2::new(-2000.0, -100.0);
+        graph.positions.write().unwrap()[1].pos = Pos2::new(2000.0, 100.0);
+        graph.node_shapes.write().unwrap()[0].size = Vec2::new(100.0, 50.0);
+        graph.node_shapes.write().unwrap()[1].size = Vec2::new(200.0, 80.0);
+        let context = egui::Context::default();
+        let mut result = None;
+        let mut output = context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0))),
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let mut scene_rect =
+                        fit_graph_rect(&graph, &UIState::default(), ui.available_size_before_wrap(), false).unwrap();
+                    egui::Scene::new()
+                        .max_inner_size(GRAPH_SCENE_SIZE)
+                        .zoom_range(f32::EPSILON..=4.0)
+                        .show(ui, &mut scene_rect, |ui| {
+                            let (_, rect) = ui.allocate_space(ui.available_size());
+                            let transform = context.layer_transform_to_global(ui.layer_id()).unwrap();
+                            let positions = graph.positions.read().unwrap();
+                            let shapes = graph.node_shapes.read().unwrap();
+                            let bounds: Vec<_> = positions
+                                .iter()
+                                .zip(shapes.iter())
+                                .map(|(position, shape)| {
+                                    transform
+                                        * Rect::from_center_size(rect.center() + position.pos.to_vec2(), shape.size)
+                                })
+                                .collect();
+                            result = Some((ui.clip_rect(), transform, bounds));
+                        });
+                });
+            },
+        );
+        output.textures_delta.clear();
+        let (clip, transform, bounds) = result.unwrap();
+        let global_clip = transform * clip;
+        for bounds in bounds {
+            assert!(
+                global_clip.contains_rect(bounds),
+                "{global_clip:?} does not contain {bounds:?}"
+            );
+        }
+    }
 
     fn property_graph() -> NodeData {
         let mut node_data = NodeData::new();
@@ -2347,9 +2550,9 @@ struct NextNodeSelection {
 }
 
 impl NextNodeSelection {
-    fn new(current_index: IriIndex, current_pos: Pos2, node_selection_move: NodeSelectionMove) -> Self {
+    fn new(current_selected: Option<(IriIndex, Pos2)>, node_selection_move: NodeSelectionMove) -> Self {
         Self {
-            current_selected: Some((current_index, current_pos)),
+            current_selected,
             node_selection_move,
             next_selected: None,
         }
@@ -2361,7 +2564,25 @@ impl NextNodeSelection {
             next_selected: None,
         }
     }
-    fn consider_node(&mut self, node_index: IriIndex, node_pos: Pos2) {
+    fn consider_node(
+        &mut self,
+        node_index: IriIndex,
+        node_pos: Pos2,
+        style: &IndividualNodeStyleData,
+        has_semantic_zoom: bool,
+        semantic_zoom_magnitude: u8,
+    ) {
+        if matches!(self.node_selection_move, NodeSelectionMove::None)
+            || (has_semantic_zoom && !style.semantic_zoom_interval.is_visible(semantic_zoom_magnitude))
+        {
+            return;
+        }
+        if self.current_selected.is_none() {
+            if self.next_selected.is_none() {
+                self.next_selected = Some((node_index, node_pos));
+            }
+            return;
+        }
         if let Some((current_index, current_pos)) = self.current_selected {
             if current_index != node_index {
                 match self.node_selection_move {

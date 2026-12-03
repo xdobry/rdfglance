@@ -723,6 +723,14 @@ impl SortedNodeLayout {
         self.redo_stack.clear();
     }
 
+    pub fn reset_edge_curves(&mut self, hidden_predicates: &SortedVec) {
+        let mut edges = self.edges.write().unwrap();
+        for edge in edges.iter_mut() {
+            edge.bezier_distance = 0.0;
+        }
+        update_edges_groups(&mut edges, hidden_predicates);
+    }
+
     pub fn show_handle_layout_ui(&mut self, ui: &mut egui::Ui, config: &Config, hidden_predicates: &SortedVec) {
         #[cfg(not(target_arch = "wasm32"))]
         if self.layout_handle.is_some() {
@@ -817,7 +825,8 @@ impl SortedNodeLayout {
     }
 
     #[cfg(target_arch = "wasm32")]
-    pub fn start_layout_force(&mut self, _config: &Config, _hidden_predicates: &SortedVec) {
+    pub fn start_layout_force(&mut self, _config: &Config, hidden_predicates: &SortedVec) {
+        self.reset_edge_curves(hidden_predicates);
         self.compute_layout = true;
         self.layout_temperature = 100.0;
     }
@@ -841,6 +850,7 @@ impl SortedNodeLayout {
         if self.layout_handle.is_some() {
             return;
         }
+        self.reset_edge_curves(hidden_predicates);
         self.show_orthogonal = false;
         self.orth_edges = None;
         // println!("Starting background layout thread");
@@ -1487,6 +1497,47 @@ impl NodeCommand {
 mod tests {
     use super::*;
     use crate::{IriIndex, domain::config::Config};
+
+    #[test]
+    fn test_reset_edge_curves_preserves_parallel_edge_spacing() {
+        let mut layout = SortedNodeLayout::new();
+        *layout.edges.write().unwrap() = vec![
+            Edge {
+                from: 0,
+                to: 1,
+                predicate: 1,
+                bezier_distance: 100.0,
+            },
+            Edge {
+                from: 1,
+                to: 2,
+                predicate: 1,
+                bezier_distance: 100.0,
+            },
+            Edge {
+                from: 1,
+                to: 2,
+                predicate: 2,
+                bezier_distance: 100.0,
+            },
+            Edge {
+                from: 2,
+                to: 3,
+                predicate: 3,
+                bezier_distance: 100.0,
+            },
+        ];
+        let mut hidden_predicates = SortedVec::new();
+        hidden_predicates.add(3);
+
+        layout.reset_edge_curves(&hidden_predicates);
+
+        let edges = layout.edges.read().unwrap();
+        assert_eq!(edges[0].bezier_distance, 0.0);
+        assert_eq!(edges[1].bezier_distance, 15.0);
+        assert_eq!(edges[2].bezier_distance, -15.0);
+        assert_eq!(edges[3].bezier_distance, 0.0);
+    }
 
     #[test]
     fn test_hide_by_cluster() {

@@ -153,8 +153,7 @@ Parameter
 - selected nodes: list of iris (only with prefixes)
 - highligh_selected: bool
 - semantic_zoom: optional(int) - set semantic zoom
-- auto_zoom: bool
-- reset_view: bool
+- viewport: keep|fit_all|fit_selection|reset
 
 If auto_zoom  is true. The view need to be moved and zommed so that all nodes are visible
 If reset_view is true the view shold be resetet (middle) and no zoom
@@ -164,7 +163,7 @@ Result
 
 ## tool: wg_analyze
 
-state: not_implemented
+state: not implemented
 
 Make some statistical information about visual graph
 
@@ -198,7 +197,7 @@ arguments:
 nodes_list: string[] short prefixed iri
 
 result
-success: boolean
+all_found: boolean
 found_list: string[]
 no_found_list: string[]
 
@@ -209,7 +208,11 @@ test if the list of nodes are currently in working graph
 state: not_implemented
 
 argument: list of 2 nodes
-ignore_direction: boolean (default true)
+max_path: 
+max_depth:
+direction: both,reference,reverse
+add_to_wg: boolean (if true found path are added to visual graph)
+
 
 it is related to existing ui funciton see menu "Find Shortest Connection".
 It should use the same functionality/algorithm as the ui and additionaly return the shortest path
@@ -256,18 +259,6 @@ result: number of hidden nodes
 Remove all nodes from working graph that are not connected to list of nodes.
 See existing ui function "Hide Unconnected"
 
-## tool: wg_list_instances_of_type
-
-state: not_implemented
-
-argument: type_iri
-
-It picks all instances of the type and shows in type_instances
-It is usable to see all types as result of expand operation in table.
-There is existing ui function "List all instance of this type"
-
-result: the same as show_type_instances
-
 ## tool: get_clustering_info
 
 state: implemented
@@ -291,6 +282,45 @@ from the same algorithm result to check whether they share a cluster.
 ## tool: wg_reset_statistics
 
 state: implemented
+
+# tool: wg_get_nodes
+
+state: not implemented
+
+Listet Arbeitsgraphknoten paginiert mit IRI, Label und Typen; optional nach Typ und Auswahl gefiltert. Ermöglicht die vollständige Inspektion eines expandierten Graphen.
+
+# tool: wg_get_edges
+
+Listet Arbeitsgraphkanten paginiert als Quell-IRI, Prädikat und Ziel-IRI. Unterstützt Knoten-/Prädikatfilter und optional versteckte Kanten mit Sichtbarkeitskennzeichen.
+
+# tool: wg_undo
+
+state: not implemented
+
+Macht die letzte unterstützte Arbeitsgraphänderung rückgängig beziehungsweise stellt sie wieder her. Liefert Graphgröße und Verfügbarkeit weiterer Undo-/Redo-Schritte; kein allgemeines Dataset-Undo versprechen.
+
+# tool: wg_redo
+
+state: not implemented
+
+Macht die letzte unterstützte Arbeitsgraphänderung rückgängig beziehungsweise stellt sie wieder her. Liefert Graphgröße und Verfügbarkeit weiterer Undo-/Redo-Schritte; kein allgemeines Dataset-Undo versprechen.
+
+# tool: wg_export_svg
+
+state: not implemented
+
+# tool: wg_export_svg
+
+state: not implemented
+
+# tool: wg_export_nodes
+
+state: not implemented
+
+# tool: wg_export_edges
+
+state: not implemented
+
 
 ## tool: statistics_info
 
@@ -325,17 +355,43 @@ state: not implemented
 
 Export statistics data to csv. Same as existing csv statistic export.
 
+# Referenzen Auflösen
+
+Wird später gemacht
+
+suggest_reference_rules, resolve_references
+
+Schlägt Verknüpfungsregeln anhand von Eigenschaftswerten vor beziehungsweise erzeugt nach expliziten Regeln RDF-Referenzen. Vorschau und Mutation klar trennen; erzeugte Referenzen und nicht zuordenbare Werte melden.
+
 # App Zustand abfragen
+
+## tool: save_project
+
+state: not implemented
+
+Speichert beziehungsweise lädt das native Projektformat samt den vom Format unterstützten Graph- und Darstellungszuständen. Überschreiben und Ersetzen des aktuellen Zustands ausdrücklich steuern.
+
+# tool: load_project
+
+state: not implemented
+
+# tool: load_data_from_url
+
+state: not implemented
+
+# tool: load_data_directory
+
+state: not implemented
 
 ## tool: get_app_status
 
 state: not defined
 
-- was wird angezeigt
-- was wurde selektiert
-- vielleicht einstellungen (geladenen Datensätze usw)
+result
 
-## tool: export_screenshot
+- anzeige sprache
+- was wird angezeigt (Also Browse, VisualGraph, MetaGraph)
+- was wurde selektiert - selektier
 
 # Visual Query
 
@@ -404,7 +460,11 @@ columns; an empty list returns all query columns.
 
 # tool: show_type_instances
 
-state: implemented
+state: need extension
+
+scope: dataset|working_graph
+
+
 
 Keep the existing optional `filters` for data properties. Add optional
 `degree_filters`, AND-combined with each other and the data-property filters.
@@ -442,9 +502,9 @@ data-property filters.
 
 ## tool: type_instances_info
 
-Show the state of type instances (what type is selected, what columns, how many rows)
+state: not implemented
 
-state: to be defined
+Show the state of type instances (what type is selected, what columns, how many rows)
 
   - what are current data
   - in tables (columns, rows, type-iri)
