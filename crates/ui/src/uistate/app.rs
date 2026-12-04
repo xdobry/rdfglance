@@ -756,6 +756,7 @@ impl RdfGlanceApp {
 
 impl eframe::App for RdfGlanceApp {
     fn ui(&mut self, ui: &mut Ui, frame: &mut Frame) {
+        self.ui_state.screenshot_content_rect = None;
         if let Some(cpu_usage) = frame.info().cpu_usage {
             self.ui_state.cpu_usage = self.ui_state.cpu_usage * 0.95 + cpu_usage * 0.05;
         }
@@ -972,6 +973,16 @@ impl eframe::App for RdfGlanceApp {
                 .size(egui_extras::Size::exact(16.0)) // Two resizable panels with equal initial width
                 .vertical(|mut strip| {
                     strip.cell(|ui| {
+                        if matches!(
+                            self.display_type,
+                            DisplayType::Prefixes
+                                | DisplayType::Configuration
+                                | DisplayType::ReferenceResolver
+                                | DisplayType::Statistics
+                        ) {
+                            self.ui_state.screenshot_content_rect =
+                                Some(ui.available_rect_before_wrap().intersect(ui.clip_rect()));
+                        }
                         node_action = match self.display_type {
                             DisplayType::Browse => self.show_table(ui),
                             DisplayType::Graph => self.show_graph(ui),

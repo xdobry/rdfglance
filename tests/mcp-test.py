@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -26,6 +27,11 @@ TOOLS_WITHOUT_SCREENSHOTS = [
 	"get_type_instance_range",
 	"type_instances_export",
 	"wg_info",
+	"wg_get_nodes",
+	"wg_get_edges",
+	"wg_export_svg",
+	"wg_export_nodes",
+	"wg_export_edges",
 	"wg_clean",
 	"wg_set_hidden_predicates",
 	"wg_add_type_instances",
@@ -303,6 +309,23 @@ def test_working_graph_tools(client):
 	})
 	check(graph["node_count"] == 8, "Expected Wirth and seven programming languages")
 	check(any(item["iri"] == "dbo:designer" and item["count"] == 7 for item in graph["predicates"]), "Expected seven designer edges")
+	nodes = client.call_tool("wg_get_nodes", {"type_iri": PERSON_TYPE, "limit": 1})
+	check(nodes["total_rows"] == 1 and len(nodes["nodes"]) == 1, "Person node filtering failed")
+	check(nodes["nodes"][0]["iri"] == PERSON_IRI and PERSON_TYPE in nodes["nodes"][0]["types"], "Incorrect graph node")
+	first = client.call_tool("wg_get_nodes", {"limit": 3})
+	second = client.call_tool("wg_get_nodes", {"offset": 3, "limit": 5})
+	check(first["total_rows"] == 8 and first["returned_rows"] == 3 and len(first["nodes"]) == 3 and len(second["nodes"]) == 5, "Node pagination failed")
+	check(len({node["iri"] for node in first["nodes"] + second["nodes"]}) == 8, "Node pages overlap")
+	check(client.call_tool("wg_get_nodes", {"offset": 100})["nodes"] == [], "Out-of-range node page should be empty")
+	edges = client.call_tool("wg_get_edges", {"nodes": [PERSON_IRI], "predicates": ["dbo:designer"], "limit": 3})
+	check(edges["total_rows"] == 7 and edges["returned_rows"] == 3 and len(edges["edges"]) == 3, "Edge filters or pagination failed")
+	check(all(edge["target"] == PERSON_IRI and edge["predicate"] == "dbo:designer" and not edge["hidden"] for edge in edges["edges"]), "Incorrect graph edges")
+	layout = client.call_tool("wg_layout", {"algorithm": "linear_horizontal"})
+	check(layout["node_count"] == graph["node_count"] and layout["edge_count"] == graph["edge_count"], "Layout changed graph contents")
+	undo = client.call_tool("wg_undo")
+	check(undo["applied"] and undo["can_redo"] and undo["node_count"] < graph["node_count"], "Graph undo failed")
+	redo = client.call_tool("wg_redo")
+	check(redo["applied"] and redo["can_undo"] and redo["node_count"] == graph["node_count"] and redo["edge_count"] == graph["edge_count"], "Graph redo failed")
 	persons = client.call_tool("show_type_instances", {"type_name": PERSON_TYPE, "scope": "working_graph"})
 	check(persons["count"] == 1, "Working graph person selection included other nodes")
 	rows = client.call_tool("get_type_instance_range", {"from": 0, "to": 10, "columns": ["label"]})
@@ -338,6 +361,34 @@ def test_working_graph_tools(client):
 		any(item["iri"] == "dbo:designer" and item["hidden_count"] == 7 and item["visible_count"] == 0 for item in hidden["predicates"]),
 		"Per-predicate hidden edge counts are incorrect",
 	)
+	hidden_edges = client.call_tool("wg_get_edges", {"predicates": ["dbo:designer"], "include_hidden": True})
+	check(hidden_edges["total_rows"] == 7 and all(edge["hidden"] for edge in hidden_edges["edges"]), "Hidden edge listing failed")
+	check(client.call_tool("wg_get_edges", {"predicates": ["dbo:designer"]})["total_rows"] == 0, "Hidden edges should be excluded by default")
+	with tempfile.TemporaryDirectory() as temp_dir:
+		export_rows = {}
+		for tool, filename in [("wg_export_svg", "graph.svg"), ("wg_export_nodes", "nodes.csv"), ("wg_export_edges", "edges.csv")]:
+			path = Path(temp_dir) / filename
+			check(client.call_tool(tool, {"file_name": str(path)}) == str(path), f"{tool} did not return its path")
+			check(path.is_file(), f"{tool} did not create its file")
+			if tool == "wg_export_svg":
+				check(ET.parse(path).getroot().tag == "{http://www.w3.org/2000/svg}svg", "SVG export is invalid")
+			else:
+				with path.open(encoding="utf-8", newline="") as export_file:
+					csv_rows = list(csv.reader(export_file))
+				export_rows[tool] = csv_rows
+				if tool == "wg_export_nodes":
+					check(csv_rows[0] == ["id", "iri", "type", "label"] and len(csv_rows) == graph["node_count"] + 1, "Node CSV export is incorrect")
+					check(any(row[1] == PERSON_IRI for row in csv_rows[1:]), "Node CSV omitted Wirth")
+				else:
+					check(csv_rows[0] == ["source", "target", "predicate"] and len(csv_rows) == hidden["visible_edge_count"] + 1, "Edge CSV export included hidden edges")
+		ids = {row[0] for row in export_rows["wg_export_nodes"][1:]}
+		check(all(row[0] in ids and row[1] in ids for row in export_rows["wg_export_edges"][1:]), "CSV edge endpoints do not match exported nodes")
+		try:
+			client.call_tool("wg_export_nodes", {"file_name": str(Path(temp_dir) / "missing" / "nodes.csv")})
+		except RuntimeError:
+			pass
+		else:
+			raise RuntimeError("Expected an export error for a missing directory")
 	graph = client.call_tool("wg_set_hidden_predicates", {"hidden_predicates": []})
 	check(graph["hidden_edge_count"] == 0 and graph["visible_edge_count"] == graph["edge_count"], "Empty hidden list should show all edges")
 	info = client.call_tool("wg_info")
@@ -346,6 +397,8 @@ def test_working_graph_tools(client):
 		"selected_nodes": [PERSON_IRI], "highlight_selected": True, "viewport": "fit_selection",
 	})
 	check(view["selected_nodes"] == [PERSON_IRI] and view["highlight_selected"], "View selection or highlighting was not set")
+	selected = client.call_tool("wg_get_nodes", {"selected_only": True})
+	check(selected["total_rows"] == 1 and selected["nodes"][0]["iri"] == PERSON_IRI, "Selected node filter failed")
 	check(view["node_count"] == graph["node_count"] and view["edge_count"] == graph["edge_count"], "View changed graph contents")
 	view = client.call_tool("wg_set_view", {"selected_nodes": None, "viewport": "fit_all"})
 	check(view["selected_nodes"] == [PERSON_IRI] and not view["highlight_selected"], "Null selection or highlight default is incorrect")

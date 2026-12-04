@@ -27,7 +27,7 @@ use tokio::sync::{mpsc::Receiver, oneshot};
 
 use crate::mcp::{
     DegreeDirection, DegreeFilter, DegreeOperator, GetTypeInstanceRangeParams, InstanceScope, InstanceSort, SortOrder,
-    UiCommand,
+    TakeScreenShotParams, UiCommand,
 };
 use crate::tool_api::{
     DatasetProfile, Filter, InstanceQueryRangeResult, InstanceQueryResult, NodeInfo, NodePropertyInfo,
@@ -43,6 +43,7 @@ pub struct RdfGlanceMcpApp {
     dataset_profile: Arc<RwLock<DatasetProfile>>,
     pending_load: Option<(oneshot::Sender<Result<DatasetProfile, String>>, Arc<DataLoading>)>,
     visual_query_spec: Option<VisualQuerySpec>,
+    pending_screenshots: Vec<(TakeScreenShotParams, oneshot::Sender<Result<String, String>>)>,
 }
 
 struct PropertyColumn {
@@ -66,6 +67,7 @@ impl RdfGlanceMcpApp {
             dataset_profile,
             pending_load: None,
             visual_query_spec: None,
+            pending_screenshots: Vec::new(),
         }
     }
 
@@ -73,8 +75,33 @@ impl RdfGlanceMcpApp {
         while self.my_app.load_handle.is_none() && self.my_app.data_loading.is_none() {
             let Ok(command) = self.ui_rx.try_recv() else { break };
             match command {
+                UiCommand::WgGetNodes { parameters, reply } => {
+                    let _ = reply.send(crate::working_graph::get_nodes(&self.my_app, &parameters));
+                }
+                UiCommand::WgGetEdges { parameters, reply } => {
+                    let _ = reply.send(crate::working_graph::get_edges(&self.my_app, &parameters));
+                }
+                UiCommand::WgLayout { parameters, reply } => {
+                    let _ = reply.send(crate::working_graph::layout(&mut self.my_app, parameters));
+                }
+                UiCommand::WgHistory { undo, reply } => {
+                    let _ = reply.send(crate::working_graph::history(&mut self.my_app, undo));
+                }
+                UiCommand::WgExport {
+                    parameters,
+                    format,
+                    reply,
+                } => {
+                    let _ = reply.send(crate::working_graph::export(&self.my_app, parameters, format));
+                }
                 UiCommand::WgAddNodes { parameters, reply } => {
                     let _ = reply.send(crate::working_graph::add_nodes(&mut self.my_app, parameters));
+                }
+                UiCommand::WgRemoveNodes { parameters, reply } => {
+                    let _ = reply.send(crate::working_graph::remove_nodes(&mut self.my_app, parameters));
+                }
+                UiCommand::FindShortestTypePaths { parameters, reply } => {
+                    let _ = reply.send(crate::working_graph::find_shortest_type_paths(&self.my_app, parameters));
                 }
                 UiCommand::WgAddTypeInstances { parameters, reply } => {
                     let _ = reply.send(crate::working_graph::add_type_instances(&mut self.my_app, parameters));
@@ -336,27 +363,42 @@ impl RdfGlanceMcpApp {
                     let _ = reply.send(prefixes);
                 }
                 UiCommand::TakeScreenShot { parameters, reply } => {
-                    ctx.request_screenshot(move |screenshot| {
-                        let rgba: Vec<u8> = screenshot
-                            .pixels
-                            .iter()
-                            .flat_map(|pixel| pixel.to_srgba_unmultiplied())
-                            .collect();
-                        let result = image::save_buffer(
-                            &parameters.target_file_location,
-                            &rgba,
-                            screenshot.size[0] as u32,
-                            screenshot.size[1] as u32,
-                            image::ColorType::Rgba8,
-                        )
-                        .map(|()| parameters.target_file_location)
-                        .map_err(|error| format!("failed to save screenshot: {error}"));
-                        let _ = reply.send(result);
-                    });
+                    self.pending_screenshots.push((parameters, reply));
                 }
             }
         }
     }
+}
+
+fn screenshot_pixels(
+    screenshot: &egui::ColorImage,
+    rect: Option<egui::Rect>,
+    pixels_per_point: f32,
+) -> Result<(Vec<u8>, u32, u32), String> {
+    let [width, height] = screenshot.size;
+    let (left, top, right, bottom) = if let Some(rect) = rect {
+        if !rect.is_finite() || !pixels_per_point.is_finite() || pixels_per_point <= 0.0 {
+            return Err("invalid screenshot content bounds".to_string());
+        }
+        (
+            (rect.min.x * pixels_per_point).floor().clamp(0.0, width as f32) as usize,
+            (rect.min.y * pixels_per_point).floor().clamp(0.0, height as f32) as usize,
+            (rect.max.x * pixels_per_point).ceil().clamp(0.0, width as f32) as usize,
+            (rect.max.y * pixels_per_point).ceil().clamp(0.0, height as f32) as usize,
+        )
+    } else {
+        (0, 0, width, height)
+    };
+    if right <= left || bottom <= top {
+        return Err("screenshot content is not visible".to_string());
+    }
+    let mut rgba = Vec::with_capacity((right - left) * (bottom - top) * 4);
+    for row in top..bottom {
+        for pixel in &screenshot.pixels[row * width + left..row * width + right] {
+            rgba.extend_from_slice(&pixel.to_srgba_unmultiplied());
+        }
+    }
+    Ok((rgba, (right - left) as u32, (bottom - top) as u32))
 }
 
 #[derive(Clone)]
@@ -640,6 +682,21 @@ fn build_visual_query(
         .get(&type_index_value)
         .ok_or_else(|| format!("no instances found for type {}", spec.type_iri))?;
 
+    let instance_iris = spec
+        .instance_iris
+        .as_ref()
+        .map(|iris| -> Result<std::collections::HashSet<IriIndex>, String> {
+            let mut indices = std::collections::HashSet::new();
+            for iri in iris {
+                require_prefixed_iri(iri, rdf_data)?;
+                if let Some(index) = resolve_node_index(rdf_data, iri) {
+                    indices.insert(index);
+                }
+            }
+            Ok(indices)
+        })
+        .transpose()?;
+
     let predicate_filters = spec
         .predicate_filters
         .iter()
@@ -726,6 +783,9 @@ fn build_visual_query(
 
     let mut references = Vec::with_capacity(spec.references.len());
     for reference in &spec.references {
+        if reference.not_exists {
+            validate_existence_query(&reference.table_query)?;
+        }
         let predicate_index = resolve_query_predicate(&reference.predicate, rdf_data)?;
         let target_type = resolve_query_type(&reference.table_query.type_iri, rdf_data)?;
         let reference_types = if reference.is_outgoing {
@@ -750,6 +810,7 @@ fn build_visual_query(
             predicate: predicate_index,
             table_query: build_visual_query(&reference.table_query, type_index, visual_query, rdf_data)?,
             is_outgoing: reference.is_outgoing,
+            not_exists: reference.not_exists,
         });
     }
 
@@ -787,12 +848,23 @@ fn build_visual_query(
     Ok(TableQuery {
         id: table_id,
         type_iri: type_index_value,
+        instance_iris,
         predicate_filters,
         degree_filters,
         references,
         aggregations,
         ..Default::default()
     })
+}
+
+fn validate_existence_query(spec: &VisualQuerySpec) -> Result<(), String> {
+    if !spec.sorting.is_empty() || !spec.aggregations.is_empty() {
+        return Err("sorting and aggregations are not supported inside a not_exists query".to_string());
+    }
+    for reference in &spec.references {
+        validate_existence_query(&reference.table_query)?;
+    }
+    Ok(())
 }
 
 fn collect_query_sorting(
@@ -866,6 +938,9 @@ fn collect_query_sorting(
         }
     }
     for (reference_spec, reference_table) in spec.references.iter().zip(&table.references) {
+        if reference_spec.not_exists {
+            continue;
+        }
         collect_query_sorting(
             &reference_spec.table_query,
             &reference_table.table_query,
@@ -1675,6 +1750,124 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
+    fn screenshot_pixels_crops_and_scales_visible_bounds() {
+        let pixels = (0..24).map(|index| egui::Color32::from_rgb(index, 0, 0)).collect();
+        let screenshot = egui::ColorImage::new([6, 4], pixels);
+        let rect = egui::Rect::from_min_max(egui::pos2(0.6, 0.5), egui::pos2(2.1, 1.5));
+        let (rgba, width, height) = screenshot_pixels(&screenshot, Some(rect), 2.0).unwrap();
+        assert_eq!((width, height), (4, 2));
+        assert_eq!(
+            rgba.chunks_exact(4).map(|pixel| pixel[0]).collect::<Vec<_>>(),
+            [7, 8, 9, 10, 13, 14, 15, 16]
+        );
+
+        let outside = egui::Rect::from_min_max(egui::pos2(-3.0, -3.0), egui::pos2(1.0, 1.0));
+        assert_eq!(screenshot_pixels(&screenshot, Some(outside), 2.0).unwrap().1, 2);
+        let invisible = egui::Rect::from_min_max(egui::pos2(10.0, 10.0), egui::pos2(11.0, 11.0));
+        assert!(screenshot_pixels(&screenshot, Some(invisible), 1.0).is_err());
+        assert!(screenshot_pixels(&screenshot, Some(rect), 0.0).is_err());
+        assert_eq!(screenshot_pixels(&screenshot, None, 1.0).unwrap().1, 6);
+    }
+
+    #[test]
+    fn screenshot_content_bounds_follow_current_view() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        let type_index = mcp_app
+            .my_app
+            .rdf_data
+            .read()
+            .unwrap()
+            .node_data
+            .indexers
+            .type_indexer
+            .get_index_opt("dbo:ProgrammingLanguage")
+            .unwrap();
+        let node_index = mcp_app.my_app.type_index.type_instance_index.types[&type_index].instances[0];
+        mcp_app.my_app.type_index.selected_type = Some(type_index);
+        mcp_app
+            .my_app
+            .visible_nodes
+            .add(rdf_glance::uistate::layout::NodeLayout::new(node_index));
+        mcp_app
+            .run_visual_query(
+                VisualQueryRunParams {
+                    query: VisualQuerySpec {
+                        type_iri: "dbo:ProgrammingLanguage".into(),
+                        instance_iris: None,
+                        visible_predicates: vec!["rdfs:label".into()],
+                        sorting: Vec::new(),
+                        degree_filters: Vec::new(),
+                        predicate_filters: Vec::new(),
+                        references: Vec::new(),
+                        aggregations: Vec::new(),
+                    },
+                },
+                1200.0,
+            )
+            .unwrap();
+
+        let context = egui::Context::default();
+        let mut frame = eframe::Frame::_new_kittest();
+        for display_type in [
+            DisplayType::Browse,
+            DisplayType::Graph,
+            DisplayType::Table,
+            DisplayType::Prefixes,
+            DisplayType::Configuration,
+            DisplayType::MetaGraph,
+            DisplayType::VisualQuery,
+            DisplayType::ReferenceResolver,
+            DisplayType::Statistics,
+        ] {
+            mcp_app.my_app.display_type = display_type;
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0))),
+                    ..Default::default()
+                },
+                |ui| eframe::App::ui(&mut mcp_app, ui, &mut frame),
+            );
+            output.textures_delta.clear();
+            let rect = mcp_app
+                .my_app
+                .ui_state
+                .screenshot_content_rect
+                .unwrap_or_else(|| panic!("missing bounds for {:?}", mcp_app.my_app.display_type));
+            assert!(
+                rect.is_positive() && rect.is_finite(),
+                "{:?}: {rect:?}",
+                mcp_app.my_app.display_type
+            );
+            assert!(
+                rect.top() > 0.0 && rect.bottom() < 900.0,
+                "{:?}: {rect:?}",
+                mcp_app.my_app.display_type
+            );
+            if matches!(mcp_app.my_app.display_type, DisplayType::Graph | DisplayType::MetaGraph) {
+                assert!(rect.right() < 900.0, "graph details panel included: {rect:?}");
+            }
+            if matches!(
+                mcp_app.my_app.display_type,
+                DisplayType::Table | DisplayType::VisualQuery
+            ) {
+                assert!(rect.top() > 250.0, "table controls included: {rect:?}");
+            }
+        }
+        mcp_app.my_app.type_index.selected_type = None;
+        mcp_app.my_app.display_type = DisplayType::Table;
+        let mut output = context.run_ui(egui::RawInput::default(), |ui| {
+            eframe::App::ui(&mut mcp_app, ui, &mut frame)
+        });
+        output.textures_delta.clear();
+        assert!(mcp_app.my_app.ui_state.screenshot_content_rect.is_none());
+    }
+
+    #[test]
     fn value_count_filter_matches_in_type_instances_and_visual_query() {
         let data_path =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
@@ -1711,6 +1904,7 @@ mod tests {
 
             let query = VisualQuerySpec {
                 type_iri: "dbo:ProgrammingLanguage".into(),
+                instance_iris: None,
                 visible_predicates: vec![],
                 sorting: vec![],
                 predicate_filters: vec![VisualQueryFilter {
@@ -1931,6 +2125,7 @@ mod tests {
         );
         let query = VisualQuerySpec {
             type_iri: "dbo:ProgrammingLanguage".to_string(),
+            instance_iris: None,
             visible_predicates: vec!["rdfs:label".to_string()],
             sorting: Vec::new(),
             degree_filters: Vec::new(),
@@ -2040,6 +2235,7 @@ mod tests {
                 VisualQueryRunParams {
                     query: VisualQuerySpec {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
+                        instance_iris: None,
                         visible_predicates: Vec::new(),
                         sorting: Vec::new(),
                         degree_filters: Vec::new(),
@@ -2090,6 +2286,7 @@ mod tests {
                 VisualQueryRunParams {
                     query: VisualQuerySpec {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
+                        instance_iris: None,
                         visible_predicates: vec!["rdfs:label".to_string()],
                         sorting: vec![VisualQuerySort::Column(("rdfs:label".to_string(), true))],
                         degree_filters: Vec::new(),
@@ -2111,6 +2308,299 @@ mod tests {
         let labels = range.rows.iter().map(|row| row[0].as_str()).collect::<Vec<_>>();
         assert!(labels.windows(2).all(|pair| pair[0] <= pair[1]));
         drop(ui_tx);
+    }
+
+    #[test]
+    fn visual_query_filters_instance_iris_on_root_and_nested_tables() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+
+        let mut request = serde_json::json!({"query": {
+            "type_iri": "dbo:Person", "instance_iris": ["dbr:Niklaus_Wirth"],
+            "visible_predicates": ["rdfs:label"],
+            "predicate_filters": [{"predicate_iri": "rdfs:label", "filter_type": "Equals", "filter_value": "Niklaus Wirth"}],
+            "degree_filters": [{"direction": "in", "predicate": "dbo:designer", "operator": "gte", "value": 1}]
+        }});
+        let parameters: VisualQueryRunParams = serde_json::from_value(request.clone()).unwrap();
+        let expected_spec = parameters.query.clone();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
+        assert_eq!(mcp_app.visual_query_info().unwrap().query, expected_spec);
+
+        request["query"]["predicate_filters"][0]["filter_value"] = "not Niklaus Wirth".into();
+        let parameters = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 0);
+        request["query"]["predicate_filters"] = serde_json::json!([]);
+        for iri in ["dbr:PL360", "dbr:NonexistentQueryInstance"] {
+            request["query"]["instance_iris"] = serde_json::json!([iri]);
+            let parameters = serde_json::from_value(request.clone()).unwrap();
+            assert_eq!(
+                mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count,
+                0,
+                "{iri}"
+            );
+        }
+        for iri in ["unknown:person", "http://dbpedia.org/resource/Niklaus_Wirth"] {
+            request["query"]["instance_iris"] = serde_json::json!([iri]);
+            let parameters = serde_json::from_value(request.clone()).unwrap();
+            assert!(
+                mcp_app
+                    .run_visual_query(parameters, 1200.0)
+                    .unwrap_err()
+                    .contains("known prefix")
+            );
+        }
+
+        let mut nested = serde_json::json!({"query": {
+            "type_iri": "dbo:Person", "instance_iris": ["dbr:Niklaus_Wirth"],
+            "visible_predicates": ["rdfs:label"],
+            "references": [{"predicate": "dbo:designer", "is_outgoing": false, "table_query": {
+                "type_iri": "dbo:ProgrammingLanguage", "instance_iris": ["dbr:PL360"],
+                "visible_predicates": ["rdfs:label"]
+            }}]
+        }});
+        let parameters = serde_json::from_value(nested.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
+        let range = mcp_app
+            .visual_query_range(&VisualQueryRangeParams {
+                from: 0,
+                to: 10,
+                columns: None,
+            })
+            .unwrap();
+        assert_eq!(range.rows, vec![vec!["Niklaus Wirth", "PL360"]]);
+
+        nested["query"]["references"][0]["table_query"]["instance_iris"] =
+            serde_json::json!(["dbr:NonexistentQueryInstance"]);
+        let parameters = serde_json::from_value(nested.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 0);
+
+        nested["query"]["references"][0]["table_query"]["instance_iris"] = serde_json::json!(["dbr:PL360"]);
+        nested["query"]["references"][0]["table_query"]["aggregations"] =
+            serde_json::json!([{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}]);
+        let parameters = serde_json::from_value(nested).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
+        let range = mcp_app
+            .visual_query_range(&VisualQueryRangeParams {
+                from: 0,
+                to: 10,
+                columns: None,
+            })
+            .unwrap();
+        assert_eq!(range.rows, vec![vec!["Niklaus Wirth", "1"]]);
+    }
+
+    #[test]
+    fn visual_query_instance_iri_lists_match_any_and_preserve_empty_lists() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        let mut request = serde_json::json!({"query": {
+            "type_iri": "dbo:Person", "visible_predicates": ["rdfs:label"],
+            "instance_iris": ["dbr:Niklaus_Wirth", "dbr:Dennis_Ritchie", "dbr:Niklaus_Wirth", "dbr:NonexistentQueryInstance"]
+        }});
+        let parameters: VisualQueryRunParams = serde_json::from_value(request.clone()).unwrap();
+        let expected = parameters.query.clone();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 2);
+        assert_eq!(mcp_app.visual_query_info().unwrap().query, expected);
+        request["query"]["instance_iris"] = serde_json::json!([]);
+        let parameters = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 0);
+        request["query"]["instance_iris"] = serde_json::json!(["dbr:Niklaus_Wirth", "unknown:bad"]);
+        let parameters = serde_json::from_value(request).unwrap();
+        assert!(mcp_app.run_visual_query(parameters, 1200.0).is_err());
+    }
+
+    #[test]
+    fn visual_query_not_exists_filters_nested_paths_without_output_columns() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        let mut request = serde_json::json!({"query": {
+            "type_iri": "dbo:Person", "visible_predicates": ["rdfs:label"],
+            "instance_iris": ["dbr:Niklaus_Wirth", "dbr:Dennis_Ritchie"],
+            "references": [{"predicate": "dbo:designer", "is_outgoing": false, "not_exists": true, "table_query": {
+                "type_iri": "dbo:ProgrammingLanguage", "instance_iris": ["dbr:PL360"]
+            }}]
+        }});
+        let parameters: VisualQueryRunParams = serde_json::from_value(request.clone()).unwrap();
+        let expected = parameters.query.clone();
+        let result = mcp_app.run_visual_query(parameters, 1200.0).unwrap();
+        assert_eq!(result.row_count, 1);
+        assert_eq!(result.columns.len(), 1);
+        assert_eq!(mcp_app.visual_query_info().unwrap().query, expected);
+        let range = mcp_app
+            .visual_query_range(&VisualQueryRangeParams {
+                from: 0,
+                to: 10,
+                columns: Some(vec![]),
+            })
+            .unwrap();
+        assert!(range.columns.iter().all(|column| column.type_iri == "dbo:Person"));
+        let range = mcp_app
+            .visual_query_range(&VisualQueryRangeParams {
+                from: 0,
+                to: 10,
+                columns: None,
+            })
+            .unwrap();
+        assert_eq!(range.rows, vec![vec!["Dennis Ritchie"]]);
+        mcp_app.my_app.visual_query.synchronize_table_views();
+        let root = mcp_app.my_app.visual_query.query.root_table.as_ref().unwrap();
+        assert_eq!(root.iter_tables().count(), 1);
+        assert_eq!(root.iter_all_tables().count(), 2);
+        assert!(
+            mcp_app
+                .my_app
+                .visual_query
+                .table_views
+                .contains_key(&root.references[0].table_query.id)
+        );
+
+        request["query"]["aggregations"] =
+            serde_json::json!([{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}]);
+        let parameters = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
+        let range = mcp_app
+            .visual_query_range(&VisualQueryRangeParams {
+                from: 0,
+                to: 10,
+                columns: None,
+            })
+            .unwrap();
+        assert_eq!(range.rows, vec![vec!["1"]]);
+
+        request["query"]["aggregations"] = serde_json::json!([]);
+        request["query"]["instance_iris"] = serde_json::json!(["dbr:Niklaus_Wirth"]);
+        request["query"]["references"][0]["table_query"]["references"] = serde_json::json!([{
+            "predicate": "dbp:typing", "table_query": {"type_iri": "dbo:Typing", "instance_iris": ["dbr:Dynamic_type"]}
+        }]);
+        let parameters = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
+        request["query"]["references"][0]["table_query"]["references"][0]["table_query"]["instance_iris"] =
+            serde_json::json!(["dbr:Static_type"]);
+        let parameters = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 0);
+        request["query"]["references"][0]["table_query"]["references"][0]["not_exists"] = true.into();
+        let parameters = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
+
+        request["query"]["references"][0]["table_query"]["sorting"] = serde_json::json!([["rdfs:label", true]]);
+        let parameters = serde_json::from_value(request).unwrap();
+        assert!(
+            mcp_app
+                .run_visual_query(parameters, 1200.0)
+                .unwrap_err()
+                .contains("not_exists")
+        );
+    }
+
+    #[test]
+    fn visual_query_combines_positive_and_negative_references() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        let mut request = serde_json::json!({"query": {
+            "type_iri": "dbo:Person", "instance_iris": ["dbr:Niklaus_Wirth"], "visible_predicates": ["rdfs:label"],
+            "references": [
+                {"predicate": "dbo:designer", "is_outgoing": false, "not_exists": true, "table_query": {"type_iri": "dbo:ProgrammingLanguage", "instance_iris": ["dbr:PLANC"]}},
+                {"predicate": "dbo:designer", "is_outgoing": false, "table_query": {"type_iri": "dbo:ProgrammingLanguage", "instance_iris": ["dbr:PL360"], "visible_predicates": ["rdfs:label"]}},
+                {"predicate": "dbo:designer", "is_outgoing": false, "not_exists": true, "table_query": {"type_iri": "dbo:ProgrammingLanguage", "instance_iris": ["dbr:NonexistentQueryInstance"]}}
+            ]
+        }});
+        let parameters = serde_json::from_value(request.clone()).unwrap();
+        let result = mcp_app.run_visual_query(parameters, 1200.0).unwrap();
+        assert_eq!(result.row_count, 1);
+        assert_eq!(result.columns.len(), 2);
+        let range = mcp_app
+            .visual_query_range(&VisualQueryRangeParams {
+                from: 0,
+                to: 10,
+                columns: None,
+            })
+            .unwrap();
+        assert_eq!(range.rows, vec![vec!["Niklaus Wirth", "PL360"]]);
+        request["query"]["references"][2]["table_query"]["instance_iris"] = serde_json::json!(["dbr:PL360"]);
+        let parameters = serde_json::from_value(request).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 0);
+    }
+
+    #[test]
+    fn visual_query_not_exists_supports_outgoing_and_nested_filters() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        let mut request = serde_json::json!({"query": {
+            "type_iri": "dbo:ProgrammingLanguage", "instance_iris": ["dbr:PL360"],
+            "references": [{"predicate": "dbo:designer", "not_exists": true, "table_query": {
+                "type_iri": "dbo:Person", "instance_iris": ["dbr:Niklaus_Wirth"],
+                "predicate_filters": [{"predicate_iri": "rdfs:label", "filter_type": "Equals", "filter_value": "not Niklaus Wirth"}]
+            }}]
+        }});
+        let parameters = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
+        request["query"]["references"][0]["table_query"]["predicate_filters"][0]["filter_value"] =
+            "Niklaus Wirth".into();
+        let parameters = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 0);
+        request["query"]["references"][0]["table_query"]["aggregations"] =
+            serde_json::json!([{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}]);
+        let parameters = serde_json::from_value(request).unwrap();
+        assert!(
+            mcp_app
+                .run_visual_query(parameters, 1200.0)
+                .unwrap_err()
+                .contains("not_exists")
+        );
+    }
+
+    #[test]
+    fn visual_query_not_exists_filters_before_child_aggregation() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+        let mut request = serde_json::json!({"query": {
+            "type_iri": "dbo:Person", "instance_iris": ["dbr:Niklaus_Wirth"], "visible_predicates": ["rdfs:label"],
+            "references": [{"predicate": "dbo:designer", "is_outgoing": false, "table_query": {
+                "type_iri": "dbo:ProgrammingLanguage", "instance_iris": ["dbr:PL360"],
+                "aggregations": [{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}],
+                "references": [{"predicate": "dbp:typing", "not_exists": true, "table_query": {
+                    "type_iri": "dbo:Typing", "instance_iris": ["dbr:Dynamic_type"]
+                }}]
+            }}]
+        }});
+        let parameters = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
+        let range = mcp_app
+            .visual_query_range(&VisualQueryRangeParams {
+                from: 0,
+                to: 10,
+                columns: None,
+            })
+            .unwrap();
+        assert_eq!(range.rows, vec![vec!["Niklaus Wirth", "1"]]);
+        request["query"]["references"][0]["table_query"]["references"][0]["table_query"]["instance_iris"] =
+            serde_json::json!(["dbr:Static_type"]);
+        let parameters = serde_json::from_value(request).unwrap();
+        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 0);
     }
 
     #[test]
@@ -2320,6 +2810,7 @@ mod tests {
                 VisualQueryRunParams {
                     query: VisualQuerySpec {
                         type_iri: "dbo:Typing".to_string(),
+                        instance_iris: None,
                         visible_predicates: vec!["rdfs:label".to_string()],
                         sorting: Vec::new(),
                         degree_filters: Vec::new(),
@@ -2328,6 +2819,7 @@ mod tests {
                             predicate: "dbp:typing".to_string(),
                             table_query: Box::new(VisualQuerySpec {
                                 type_iri: "dbo:ProgrammingLanguage".to_string(),
+                                instance_iris: None,
                                 visible_predicates: vec!["rdfs:label".to_string()],
                                 sorting: vec![VisualQuerySort::Column(("rdfs:label".to_string(), false))],
                                 degree_filters: Vec::new(),
@@ -2339,6 +2831,7 @@ mod tests {
                                 }],
                             }),
                             is_outgoing: false,
+                            not_exists: false,
                         }],
                         aggregations: Vec::new(),
                     },
@@ -2382,6 +2875,7 @@ mod tests {
                 VisualQueryRunParams {
                     query: VisualQuerySpec {
                         type_iri: "dbo:Person".to_string(),
+                        instance_iris: None,
                         visible_predicates: Vec::new(),
                         sorting: Vec::new(),
                         degree_filters: Vec::new(),
@@ -2390,6 +2884,7 @@ mod tests {
                             predicate: "dbo:designer".to_string(),
                             table_query: Box::new(VisualQuerySpec {
                                 type_iri: "dbo:ProgrammingLanguage".to_string(),
+                                instance_iris: None,
                                 visible_predicates: Vec::new(),
                                 sorting: Vec::new(),
                                 degree_filters: Vec::new(),
@@ -2398,6 +2893,7 @@ mod tests {
                                 aggregations: Vec::new(),
                             }),
                             is_outgoing: false,
+                            not_exists: false,
                         }],
                         aggregations: Vec::new(),
                     },
@@ -2429,6 +2925,7 @@ mod tests {
                 VisualQueryRunParams {
                     query: VisualQuerySpec {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
+                        instance_iris: None,
                         visible_predicates: vec!["rdfs:label".to_string()],
                         sorting: Vec::new(),
                         degree_filters: Vec::new(),
@@ -2437,6 +2934,7 @@ mod tests {
                             predicate: "dbo:influencedBy".to_string(),
                             table_query: Box::new(VisualQuerySpec {
                                 type_iri: "dbo:ProgrammingLanguage".to_string(),
+                                instance_iris: None,
                                 visible_predicates: vec!["dbo:latestReleaseDate".to_string()],
                                 sorting: Vec::new(),
                                 degree_filters: Vec::new(),
@@ -2445,6 +2943,7 @@ mod tests {
                                 aggregations: Vec::new(),
                             }),
                             is_outgoing: true,
+                            not_exists: false,
                         }],
                         aggregations: Vec::new(),
                     },
@@ -2523,6 +3022,7 @@ mod tests {
             VisualQueryRunParams {
                 query: VisualQuerySpec {
                     type_iri: "http://dbpedia.org/ontology/ProgrammingLanguage".to_string(),
+                    instance_iris: None,
                     visible_predicates: Vec::new(),
                     sorting: Vec::new(),
                     degree_filters: Vec::new(),
@@ -3128,6 +3628,35 @@ impl eframe::App for RdfGlanceMcpApp {
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.my_app.ui(ui, frame);
+        for (parameters, reply) in self.pending_screenshots.drain(..) {
+            let rect = if parameters.content_only {
+                match self.my_app.ui_state.screenshot_content_rect {
+                    Some(rect) => Some(rect),
+                    None => {
+                        let _ = reply.send(Err("the current view has no screenshot content available".to_string()));
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
+            let pixels_per_point = ui.ctx().pixels_per_point();
+            ui.ctx().request_screenshot(move |screenshot| {
+                let result =
+                    screenshot_pixels(&screenshot, rect, pixels_per_point).and_then(|(rgba, width, height)| {
+                        image::save_buffer(
+                            &parameters.target_file_location,
+                            &rgba,
+                            width,
+                            height,
+                            image::ColorType::Rgba8,
+                        )
+                        .map(|()| parameters.target_file_location)
+                        .map_err(|error| format!("failed to save screenshot: {error}"))
+                    });
+                let _ = reply.send(result);
+            });
+        }
     }
 
     fn save(&mut self, storage: &mut dyn Storage) {

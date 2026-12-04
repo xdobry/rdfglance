@@ -39,7 +39,7 @@ impl VisualQueryView {
     pub fn synchronize_table_views(&mut self) {
         if let Some(root) = &self.query.root_table {
             self.table_views
-                .retain(|id, _| root.iter_tables().any(|table| table.id == *id));
+                .retain(|id, _| root.iter_all_tables().any(|table| table.id == *id));
             if self
                 .selected_table
                 .is_some_and(|id| !self.table_views.contains_key(&id))

@@ -101,6 +101,7 @@ impl RdfGlanceApp {
             });
         });
         egui::CentralPanel::default().show(ui, |ui| {
+            self.ui_state.screenshot_content_rect = Some(ui.available_rect_before_wrap().intersect(ui.clip_rect()));
             let mut node_count = 0;
             let mut edge_count = 0;
             let mut was_context_click = false;

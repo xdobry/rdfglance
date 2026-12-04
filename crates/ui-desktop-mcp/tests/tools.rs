@@ -15,7 +15,8 @@ use rdf_glance_desktop_mcp::{
     tool_api::{Filter, dataset_profile_from_index},
     working_graph::{
         self, AddTypeInstancesParams, AlgorithmParams, DirectedPredicate, Direction, ExpandParams,
-        GetStatisticsDataParams, NodeListParams, SetHiddenPredicatesParams, StatisticKind, StatisticsOrder,
+        FindShortestTypePathsParams, GetStatisticsDataParams, NodeListParams, RemoveNodesParams,
+        SetHiddenPredicatesParams, StatisticKind, StatisticsOrder,
     },
 };
 use rmcp::{
@@ -88,7 +89,20 @@ async fn get_dataset_profile_returns_loaded_app_profile() {
         .await
         .expect("MCP client should connect");
     let tools = client.list_all_tools().await.expect("tools should be listed");
-    for name in ["get_clustering_info", "get_cluster_members"] {
+    for name in [
+        "get_clustering_info",
+        "get_cluster_members",
+        "wg_layout",
+        "wg_get_nodes",
+        "wg_get_edges",
+        "wg_remove_nodes",
+        "find_shortest_type_paths",
+        "wg_undo",
+        "wg_redo",
+        "wg_export_svg",
+        "wg_export_nodes",
+        "wg_export_edges",
+    ] {
         assert!(tools.iter().any(|tool| tool.name == name), "missing {name}");
     }
     let result = client
@@ -103,6 +117,59 @@ async fn get_dataset_profile_returns_loaded_app_profile() {
 
     client.cancel().await.expect("MCP client should cancel");
     server_handle.await.expect("MCP server task should finish");
+}
+
+#[tokio::test]
+async fn query_run_transport_accepts_instance_lists_and_negated_references() {
+    let (ui_tx, mut ui_rx) = mpsc::channel::<UiCommand>(1);
+    let server = MyMcpServer::new(ui_tx, Context::default(), Arc::new(RwLock::new(Default::default())));
+    let (server_transport, client_transport) = tokio::io::duplex(16 * 1024);
+    let server_handle = tokio::spawn(async move {
+        server.serve(server_transport).await.unwrap().waiting().await.unwrap();
+    });
+    let ui_handle = tokio::spawn(async move {
+        let UiCommand::QueryRun { parameters, reply } = ui_rx.recv().await.unwrap() else {
+            panic!("expected query_run command");
+        };
+        assert_eq!(parameters.query.instance_iris.unwrap(), vec!["dbr:Niklaus_Wirth"]);
+        assert!(parameters.query.references[0].not_exists);
+        assert_eq!(
+            parameters.query.references[0]
+                .table_query
+                .instance_iris
+                .as_ref()
+                .unwrap(),
+            &["dbr:PL360"]
+        );
+        reply
+            .send(Ok(rdf_glance_desktop_mcp::tool_api::VisualQueryRunResult {
+                row_count: 0,
+                columns: vec![],
+            }))
+            .unwrap();
+    });
+    let client = TestClient.serve(client_transport).await.unwrap();
+    let tools = client.list_all_tools().await.unwrap();
+    let query_tool = tools.iter().find(|tool| tool.name == "query_run").unwrap();
+    let schema = serde_json::to_string(&query_tool.input_schema).unwrap();
+    assert!(schema.contains("instance_iris"));
+    assert!(schema.contains("not_exists"));
+    let mut request = CallToolRequestParams::new("query_run");
+    request.arguments = Some(
+        serde_json::json!({"query": {
+            "type_iri": "dbo:Person", "instance_iris": ["dbr:Niklaus_Wirth"],
+            "references": [{"predicate": "dbo:designer", "is_outgoing": false, "not_exists": true,
+                "table_query": {"type_iri": "dbo:ProgrammingLanguage", "instance_iris": ["dbr:PL360"]}}]
+        }})
+        .as_object()
+        .unwrap()
+        .clone(),
+    );
+    let result = client.call_tool(request).await.unwrap();
+    assert_eq!(result.structured_content.unwrap()["row_count"], 0);
+    ui_handle.await.unwrap();
+    client.cancel().await.unwrap();
+    server_handle.await.unwrap();
 }
 
 fn loaded_app() -> RdfGlanceApp {
@@ -137,6 +204,215 @@ fn working_graph_app() -> RdfGlanceApp {
     )
     .unwrap();
     app
+}
+
+#[test]
+fn working_graph_lists_nodes_and_edges_with_filters() {
+    let mut app = working_graph_app();
+    let nodes = working_graph::get_nodes(
+        &app,
+        &serde_json::from_value(serde_json::json!({"type_iri": "dbo:Person"})).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(nodes.total_rows, 1);
+    assert_eq!(nodes.nodes[0].iri, "dbr:Niklaus_Wirth");
+    let edges = working_graph::get_edges(
+        &app,
+        &serde_json::from_value(serde_json::json!({"nodes": ["dbr:Niklaus_Wirth"], "limit": 2})).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(edges.total_rows, 7);
+    assert_eq!(edges.edges.len(), 2);
+    assert!(
+        edges
+            .edges
+            .iter()
+            .all(|edge| edge.predicate == "dbo:designer" && edge.target == "dbr:Niklaus_Wirth")
+    );
+    working_graph::set_hidden_predicates(
+        &mut app,
+        serde_json::from_value(serde_json::json!({"hidden_predicates": ["dbo:designer"]})).unwrap(),
+    )
+    .unwrap();
+    let visible = working_graph::get_edges(
+        &app,
+        &serde_json::from_value(serde_json::json!({"predicates": ["dbo:designer"]})).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(visible.total_rows, 0);
+    let hidden = working_graph::get_edges(
+        &app,
+        &serde_json::from_value(serde_json::json!({"predicates": ["dbo:designer"], "include_hidden": true})).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(hidden.total_rows, 7);
+    assert!(hidden.edges.iter().all(|edge| edge.hidden));
+}
+
+#[test]
+fn shortest_type_paths_follow_observed_reference_metadata() {
+    let app = loaded_app();
+    let parameters: FindShortestTypePathsParams = serde_json::from_value(serde_json::json!({
+        "source_type": "dbo:ProgrammingLanguage",
+        "target_type": "dbo:Person",
+        "max_paths": 1
+    }))
+    .unwrap();
+    let result = working_graph::find_shortest_type_paths(&app, parameters).unwrap();
+
+    assert!(result.reachable);
+    assert_eq!(result.shortest_path_length, Some(1));
+    assert!(!result.paths_truncated);
+    assert_eq!(result.paths.len(), 1);
+    assert_eq!(result.paths[0].types, ["dbo:ProgrammingLanguage", "dbo:Person"]);
+    assert_eq!(result.paths[0].steps[0].predicate, "dbo:designer");
+}
+
+#[test]
+fn working_graph_removes_nodes_with_one_remove_or_keep_filter() {
+    let mut app = working_graph_app();
+    let before = working_graph::info(&app).unwrap();
+    assert_eq!(before.node_count, 8);
+
+    let empty: RemoveNodesParams = serde_json::from_value(serde_json::json!({})).unwrap();
+    assert_eq!(working_graph::remove_nodes(&mut app, empty).unwrap(), 0);
+    let multiple: RemoveNodesParams = serde_json::from_value(serde_json::json!({
+        "nodes_to_remove": ["dbr:Niklaus_Wirth"],
+        "types_to_keep": ["dbo:ProgrammingLanguage"]
+    }))
+    .unwrap();
+    assert!(working_graph::remove_nodes(&mut app, multiple).is_err());
+    assert_eq!(working_graph::info(&app).unwrap().node_count, before.node_count);
+
+    let remove_node: RemoveNodesParams = serde_json::from_value(serde_json::json!({
+        "nodes_to_remove": ["dbr:Niklaus_Wirth"]
+    }))
+    .unwrap();
+    assert_eq!(working_graph::remove_nodes(&mut app, remove_node).unwrap(), 1);
+    let reduced = working_graph::info(&app).unwrap();
+    assert_eq!(reduced.node_count, 7);
+    assert!(reduced.edge_count < before.edge_count);
+    let remaining_edges = working_graph::get_edges(
+        &app,
+        &serde_json::from_value(serde_json::json!({"include_hidden": true})).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        remaining_edges
+            .edges
+            .iter()
+            .all(|edge| { edge.source != "dbr:Niklaus_Wirth" && edge.target != "dbr:Niklaus_Wirth" })
+    );
+    assert!(working_graph::history(&mut app, true).unwrap().applied);
+    assert_eq!(working_graph::info(&app).unwrap().node_count, 8);
+
+    let mut keep_types_app = working_graph_app();
+    let keep_type: RemoveNodesParams = serde_json::from_value(serde_json::json!({
+        "types_to_keep": ["dbo:ProgrammingLanguage"]
+    }))
+    .unwrap();
+    assert_eq!(working_graph::remove_nodes(&mut keep_types_app, keep_type).unwrap(), 1);
+    assert_eq!(working_graph::info(&keep_types_app).unwrap().node_count, 7);
+
+    let mut remove_types_app = working_graph_app();
+    let remove_type: RemoveNodesParams = serde_json::from_value(serde_json::json!({
+        "types_to_remove": ["dbo:ProgrammingLanguage"]
+    }))
+    .unwrap();
+    assert_eq!(
+        working_graph::remove_nodes(&mut remove_types_app, remove_type).unwrap(),
+        7
+    );
+    assert_eq!(working_graph::info(&remove_types_app).unwrap().node_count, 1);
+}
+
+#[test]
+fn working_graph_removes_nodes_by_current_cluster_ids() {
+    let mut app = working_graph_app();
+    let clustering = working_graph::run_algorithm(
+        &mut app,
+        AlgorithmParams {
+            algorithm: StatisticKind::ClusteringLouvain,
+        },
+    )
+    .unwrap()
+    .clustering
+    .unwrap();
+    let cluster = clustering.clusters.first().expect("at least one cluster");
+    let expected_remaining = cluster.node_count;
+    let cluster_id = cluster.cluster_id as u32;
+    let parameters: RemoveNodesParams = serde_json::from_value(serde_json::json!({
+        "clusters_to_keep": [cluster_id]
+    }))
+    .unwrap();
+
+    let removed = working_graph::remove_nodes(&mut app, parameters).unwrap();
+    assert_eq!(removed, clustering.node_count - expected_remaining);
+    assert_eq!(working_graph::info(&app).unwrap().node_count, expected_remaining);
+}
+
+#[test]
+fn working_graph_layout_and_history_use_graph_operations() {
+    let mut app = working_graph_app();
+    let before = working_graph::info(&app).unwrap();
+    let result = working_graph::layout(
+        &mut app,
+        serde_json::from_value(serde_json::json!({"algorithm": "linear_horizontal"})).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(result.node_count, before.node_count);
+    assert_eq!(result.edge_count, before.edge_count);
+    working_graph::layout(
+        &mut app,
+        serde_json::from_value(serde_json::json!({"algorithm": "force"})).unwrap(),
+    )
+    .unwrap();
+    let undo = working_graph::history(&mut app, true).unwrap();
+    assert!(undo.applied && undo.can_redo);
+    assert!(undo.graph.node_count < before.node_count);
+    assert_eq!(app.visible_nodes.positions.read().unwrap().len(), undo.graph.node_count);
+    let redo = working_graph::history(&mut app, false).unwrap();
+    assert!(redo.applied && redo.can_undo);
+    assert_eq!(redo.graph.node_count, before.node_count);
+    assert_eq!(redo.graph.edge_count, before.edge_count);
+    assert!(!working_graph::history(&mut app, false).unwrap().applied);
+}
+
+#[test]
+fn working_graph_exports_svg_nodes_and_visible_edges() {
+    let mut app = working_graph_app();
+    working_graph::set_hidden_predicates(
+        &mut app,
+        serde_json::from_value(serde_json::json!({"hidden_predicates": ["dbo:designer"]})).unwrap(),
+    )
+    .unwrap();
+    let base = std::env::temp_dir().join(format!("rdf-glance-export-{}", std::process::id()));
+    for (format, extension) in [
+        (working_graph::GraphExport::Svg, "svg"),
+        (working_graph::GraphExport::Nodes, "nodes.csv"),
+        (working_graph::GraphExport::Edges, "edges.csv"),
+    ] {
+        let path = base.with_extension(extension);
+        let file_name = path.to_str().unwrap().to_string();
+        assert_eq!(
+            working_graph::export(
+                &app,
+                working_graph::GraphExportParams {
+                    file_name: file_name.clone()
+                },
+                format
+            )
+            .unwrap(),
+            file_name
+        );
+        let contents = std::fs::read_to_string(&path).unwrap();
+        match format {
+            working_graph::GraphExport::Svg => assert!(contents.contains("<svg")),
+            working_graph::GraphExport::Nodes => assert!(contents.contains("dbr:Niklaus_Wirth")),
+            working_graph::GraphExport::Edges => assert!(!contents.contains("designer")),
+        }
+        std::fs::remove_file(path).unwrap();
+    }
 }
 
 #[test]
@@ -969,6 +1245,62 @@ impl Drop for DesktopClient {
 
 #[test]
 #[ignore = "requires a graphical desktop"]
+fn desktop_stdio_content_screenshots() {
+    let mut client = DesktopClient::new();
+    client.request(
+        "initialize",
+        serde_json::json!({
+            "protocolVersion": "2024-11-05", "capabilities": {},
+            "clientInfo": {"name": "screenshot-integration-test", "version": "1.0"}
+        }),
+    );
+    client.send(serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+    client.call("reset_data", serde_json::json!({}));
+    let dataset = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+    client.call(
+        "load_data",
+        serde_json::json!({"file": dataset.canonicalize().unwrap()}),
+    );
+    client.call(
+        "show_type_instances",
+        serde_json::json!({"type_name": "dbo:ProgrammingLanguage"}),
+    );
+
+    let directory = std::env::temp_dir().join(format!("rdfglance-screenshot-test-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let full = directory.join("full.png");
+    let content = directory.join("content.png");
+    client.call("take_screen_shot", serde_json::json!({"target_file_location": full}));
+    client.call(
+        "take_screen_shot",
+        serde_json::json!({"target_file_location": content, "content_only": true}),
+    );
+    let full_size = image::image_dimensions(&full).unwrap();
+    let table_size = image::image_dimensions(&content).unwrap();
+    assert!(table_size.0 <= full_size.0 && table_size.1 < full_size.1);
+    assert!(table_size.0 > 0 && table_size.1 > 0);
+
+    client.call("wg_add_nodes", serde_json::json!({"nodes": ["dbr:Niklaus_Wirth"]}));
+    client.call("switch_display", serde_json::json!({"display_type": "graph"}));
+    client.call(
+        "take_screen_shot",
+        serde_json::json!({"target_file_location": content, "content_only": true}),
+    );
+    let graph_size = image::image_dimensions(&content).unwrap();
+    assert!(graph_size.0 < full_size.0 && graph_size.1 < full_size.1);
+
+    client.call("switch_display", serde_json::json!({"display_type": "meta_graph"}));
+    client.call(
+        "take_screen_shot",
+        serde_json::json!({"target_file_location": content, "content_only": true}),
+    );
+    let meta_size = image::image_dimensions(&content).unwrap();
+    assert!(meta_size.0 < full_size.0 && meta_size.1 < full_size.1);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+#[ignore = "requires a graphical desktop"]
 fn desktop_stdio_clustering_tools() {
     let mut client = DesktopClient::new();
     client.request(
@@ -1053,6 +1385,7 @@ fn desktop_stdio_load_reset_and_working_graph_tools() {
         "reset_data",
         "search",
         "wg_add_nodes",
+        "wg_remove_nodes",
         "wg_add_type_instances",
         "wg_set_hidden_predicates",
         "wg_expand",

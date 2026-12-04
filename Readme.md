@@ -56,8 +56,9 @@ assistants can inspect the dataset open in the desktop app, explore typed
 instances, and look up nodes from natural-language requests. RDFGlance provides
 the data and visual views; the assistant helps you navigate them.
 
-See the [MCP guide](documentation/mcp.md) for setup instructions, supported
-tools, and an example conversation.
+See the [MCP guide](documentation/mcp.md) for setup instructions and an overview
+of what you can do. The [MCP API reference](documentation/mcp_api.md) documents
+the available tools, parameters, and examples.
 
 ### Automated Copilot chat tests
 

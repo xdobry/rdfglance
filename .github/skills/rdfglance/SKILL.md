@@ -199,6 +199,13 @@ current dataset profile. Check the connected tool schema before each call.
   - user can see the connections directly in rdfgraph ui. So no need to export and visualise the data in chat
   - if the data need to be processed in agent use `wg_get_range` to get wg nodes
 - Using queries
+  - find the nodes and its types
+  - derive the types of the nodes `node_info`
+	- if there are 2 diffrent types use `find_shortest_type_paths` tool to find relation between the 2 types
+	- otherwise use `get_type_info` to find out the next relations to some type and back
+	  for example Person-[film]->Film<-[file]-Person
+	- Create the query `query_run` that show that the 2 persons played in one film
+	- Show or grap the result of the query
 - Using node_info
   - If the nodes are directly conected the `node_info` can be used.
   - Do not traversal graph using `node_info` use another possiblities

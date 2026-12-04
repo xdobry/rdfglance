@@ -1,6 +1,9 @@
 use ordered_float::OrderedFloat;
 use rayon::prelude::*;
-use std::{borrow::Cow, collections::VecDeque};
+use std::{
+    borrow::Cow,
+    collections::{HashSet, VecDeque},
+};
 
 use crate::domain::type_index::{TypeData, TypeInstanceIndex, ValueTypes};
 use rdf_core::{IndexSpan, Indexers, IriIndex, LangIndex, Literal, NObject, NodeData};
@@ -19,6 +22,7 @@ pub struct VisualQuery {
 pub struct TableQuery {
     pub id: TableQueryId,
     pub type_iri: IriIndex,
+    pub instance_iris: Option<HashSet<IriIndex>>,
     pub predicate_filters: Vec<PredicateFilter>,
     pub degree_filters: Vec<DegreeFilter>,
     pub references: Vec<QueryReference>,
@@ -98,10 +102,12 @@ pub struct QueryReference {
     pub predicate: IriIndex,
     pub table_query: TableQuery,
     pub is_outgoing: bool,
+    pub not_exists: bool,
 }
 
 pub struct TableQueryIter<'a> {
     stack: VecDeque<&'a TableQuery>,
+    include_negative: bool,
 }
 
 #[derive(Debug, Clone, Copy, EnumIter, Display, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -169,6 +175,7 @@ impl Default for TableQuery {
         Self {
             id: TableQueryId::default(),
             type_iri: 0,
+            instance_iris: None,
             predicate_filters: vec![],
             degree_filters: vec![],
             references: vec![],
@@ -186,6 +193,7 @@ impl Default for QueryReference {
             predicate: 0,
             table_query: TableQuery::default(),
             is_outgoing: true,
+            not_exists: false,
         }
     }
 }
@@ -476,6 +484,13 @@ impl TableQuery {
     pub fn iter_tables(&self) -> TableQueryIter<'_> {
         TableQueryIter {
             stack: VecDeque::from([self]), // start with root
+            include_negative: false,
+        }
+    }
+    pub fn iter_all_tables(&self) -> TableQueryIter<'_> {
+        TableQueryIter {
+            stack: VecDeque::from([self]),
+            include_negative: true,
         }
     }
     pub fn table_mut(&mut self, row_index: usize) -> Option<&mut TableQuery> {
@@ -484,6 +499,7 @@ impl TableQuery {
         }
         self.references
             .iter_mut()
+            .filter(|reference| !reference.not_exists)
             .find_map(|reference| reference.table_query.table_mut(row_index))
     }
 
@@ -498,7 +514,7 @@ impl TableQuery {
 
     fn for_each_table_mut(&mut self, visit: &mut impl FnMut(&mut TableQuery)) {
         visit(self);
-        for reference in &mut self.references {
+        for reference in self.references.iter_mut().filter(|reference| !reference.not_exists) {
             reference.table_query.for_each_table_mut(visit);
         }
     }
@@ -587,17 +603,23 @@ impl TableQuery {
                 // it could be also possible not to do it (so make checks if only the predicate match)
                 return false;
             }
+            if self
+                .references
+                .iter()
+                .filter(|reference| reference.not_exists)
+                .any(|reference| reference.matches(nobject, query_context.rdf_data))
+            {
+                return false;
+            }
             if self.aggregations.len() > 0 {
                 // Aggregation on type can have filters so we need if the object match the filter before we aggregate it
                 if self.row_index > 0 {
-                    if !query_context.filters[self.row_index].match_nobject(nobject, query_context.rdf_data) {
+                    if !query_context.filters[self.row_index].match_object(node_idx, query_context.rdf_data) {
                         return false;
                     }
                 }
-                if !self.references.is_empty() {
-                    let ref_iter_count = 0;
-
-                    let reference = self.references.get(ref_iter_count).unwrap();
+                if self.references.iter().any(|reference| !reference.not_exists) {
+                    let reference = self.references.iter().find(|reference| !reference.not_exists).unwrap();
                     let mut has_one_ref = false;
                     let references = if reference.is_outgoing {
                         &nobject.references
@@ -637,7 +659,7 @@ impl TableQuery {
                     query_context.row[self.row_index] = node_idx;
                 }
                 if self.row_index > 0 {
-                    if !query_context.filters[self.row_index].match_nobject(nobject, query_context.rdf_data) {
+                    if !query_context.filters[self.row_index].match_object(node_idx, query_context.rdf_data) {
                         return false;
                     }
                 }
@@ -647,9 +669,8 @@ impl TableQuery {
                         query_context.instances.push(*idx);
                     }
                 }
-                if !self.references.is_empty() {
-                    let ref_iter_count = 0;
-                    let reference = self.references.get(ref_iter_count).unwrap();
+                if self.references.iter().any(|reference| !reference.not_exists) {
+                    let reference = self.references.iter().find(|reference| !reference.not_exists).unwrap();
                     let mut has_one_ref = false;
                     let references = if reference.is_outgoing {
                         &nobject.references
@@ -673,7 +694,7 @@ impl TableQuery {
                     if !has_one_ref {
                         return false;
                     }
-                    for reference in self.references.iter() {
+                    for reference in self.references.iter().filter(|reference| !reference.not_exists) {
                         reference.table_query.end_aggregation(query_context);
                     }
                 }
@@ -691,10 +712,14 @@ impl TableQuery {
         query_context: &mut QueryContext,
         was_aggregation: bool,
     ) -> bool {
-        if self.references.len() <= ref_idx {
+        let Some(reference) = self
+            .references
+            .iter()
+            .filter(|reference| !reference.not_exists)
+            .nth(ref_idx)
+        else {
             return false;
-        }
-        let reference = self.references.get(ref_idx).unwrap();
+        };
         let mut has_one_ref = false;
         let references = if reference.is_outgoing {
             &nobject.references
@@ -718,6 +743,31 @@ impl TableQuery {
     }
 }
 
+impl QueryReference {
+    fn matches(&self, node: &NObject, rdf_data: &NodeData) -> bool {
+        let references = if self.is_outgoing {
+            &node.references
+        } else {
+            &node.reverse_references
+        };
+        references.iter().any(|(predicate, node_index)| {
+            if *predicate != self.predicate {
+                return false;
+            }
+            let Some((_, target)) = rdf_data.get_node_by_index(*node_index) else {
+                return false;
+            };
+            target.types.contains(&self.table_query.type_iri)
+                && FilterEvaluator::from_table(&self.table_query).match_object(*node_index, rdf_data)
+                && self
+                    .table_query
+                    .references
+                    .iter()
+                    .all(|reference| reference.matches(target, rdf_data) != reference.not_exists)
+        })
+    }
+}
+
 impl<'a> Iterator for TableQueryIter<'a> {
     type Item = &'a TableQuery;
 
@@ -727,7 +777,9 @@ impl<'a> Iterator for TableQueryIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         while let Some(current) = self.stack.pop_back() {
             for reference in current.references.iter().rev() {
-                self.stack.push_back(&reference.table_query);
+                if self.include_negative || !reference.not_exists {
+                    self.stack.push_back(&reference.table_query);
+                }
             }
             return Some(current);
         }
@@ -736,6 +788,7 @@ impl<'a> Iterator for TableQueryIter<'a> {
 }
 
 pub struct FilterEvaluator<'a> {
+    instance_iris: Option<&'a HashSet<IriIndex>>,
     predicate_filters: &'a [PredicateFilter],
     degree_filters: &'a [DegreeFilter],
 }
@@ -743,6 +796,7 @@ pub struct FilterEvaluator<'a> {
 impl<'a> FilterEvaluator<'a> {
     pub fn from_table(table_query: &'a TableQuery) -> Self {
         Self {
+            instance_iris: table_query.instance_iris.as_ref(),
             predicate_filters: &table_query.predicate_filters,
             degree_filters: &table_query.degree_filters,
         }
@@ -750,12 +804,19 @@ impl<'a> FilterEvaluator<'a> {
 
     pub fn from_predicate_filters(predicate_filters: &'a [PredicateFilter]) -> Self {
         Self {
+            instance_iris: None,
             predicate_filters,
             degree_filters: &[],
         }
     }
 
     pub fn match_object(&self, iri_idx: IriIndex, rdf_data: &NodeData) -> bool {
+        if self
+            .instance_iris
+            .is_some_and(|instance_iris| !instance_iris.contains(&iri_idx))
+        {
+            return false;
+        }
         if self.predicate_filters.is_empty() && self.degree_filters.is_empty() {
             return true;
         }
@@ -1137,10 +1198,12 @@ mod tests {
                                 ..Default::default()
                             },
                             is_outgoing: true,
+                            not_exists: false,
                         }],
                         ..Default::default()
                     },
                     is_outgoing: true,
+                    not_exists: false,
                 },
                 QueryReference {
                     predicate: 4,
@@ -1149,6 +1212,7 @@ mod tests {
                         ..Default::default()
                     },
                     is_outgoing: false,
+                    not_exists: false,
                 },
             ],
             ..Default::default()
@@ -1291,6 +1355,7 @@ mod tests {
                     ..Default::default()
                 },
                 is_outgoing: true,
+                not_exists: false,
             }],
             ..Default::default()
         };
@@ -1387,6 +1452,7 @@ mod tests {
                 ..Default::default()
             },
             is_outgoing: false,
+            not_exists: false,
         });
 
         let (refs_per_row, aggr_per_row) = table_query.refresh_table_data();
@@ -1448,12 +1514,14 @@ mod tests {
                 ..Default::default()
             },
             is_outgoing: false,
+            not_exists: false,
         });
 
         artist_query.references.push(QueryReference {
             predicate: rdf_data.get_predicate_index("ns1:ArtistId"),
             table_query: album_query,
             is_outgoing: false,
+            not_exists: false,
         });
 
         let (refs_per_row, aggr_per_row) = artist_query.refresh_table_data();

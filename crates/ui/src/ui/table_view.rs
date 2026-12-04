@@ -1310,6 +1310,8 @@ impl TypeInstanceIndexView {
                         .size(egui_extras::Size::exact(20.0)) // Two resizable panels with equal initial width
                         .horizontal(|mut strip| {
                             strip.cell(|ui| {
+                                layout_data.screenshot_content_rect =
+                                    Some(ui.available_rect_before_wrap().intersect(ui.clip_rect()));
                                 type_data_view.instance_table(
                                     ui,
                                     &mut table_action,

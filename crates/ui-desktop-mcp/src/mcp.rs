@@ -29,7 +29,9 @@ use crate::tool_api::{
 };
 use crate::working_graph::{
     AddTypeInstancesParams, AlgorithmParams, ClusterMembersResult, ClusteringInfo, ExpandParams,
-    GetClusterMembersParams, GetClusteringInfoParams, GetStatisticsDataParams, GraphInfo, NodeListParams,
+    FindShortestTypePathsParams, FindShortestTypePathsResult, GetClusterMembersParams, GetClusteringInfoParams,
+    GetEdgesParams, GetNodesParams, GetStatisticsDataParams, GraphEdgesResult, GraphExport, GraphExportParams,
+    GraphHistoryResult, GraphInfo, GraphNodesResult, LayoutParams, NodeListParams, RemoveNodesParams,
     RunAlgorithmResult, SetHiddenPredicatesParams, SetViewParams, StatisticsDataResult, StatisticsInfo,
 };
 
@@ -168,6 +170,9 @@ pub struct SearchParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct TakeScreenShotParams {
     pub target_file_location: String,
+    /// Capture only the current view's main content, excluding menus and controls.
+    #[serde(default)]
+    pub content_only: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -345,6 +350,13 @@ mod tests {
         }))
         .expect("screenshot path should deserialize");
         assert_eq!(parameters.target_file_location, "screenshots/current.png");
+        assert!(!parameters.content_only);
+        let parameters: TakeScreenShotParams = serde_json::from_value(serde_json::json!({
+            "target_file_location": "screenshots/current.png",
+            "content_only": true
+        }))
+        .expect("content-only screenshot should deserialize");
+        assert!(parameters.content_only);
 
         let schema = serde_json::to_value(rmcp::schemars::schema_for!(TakeScreenShotParams))
             .expect("request schema should serialize");
@@ -437,6 +449,7 @@ mod tests {
             server
                 .take_screen_shot(Parameters(TakeScreenShotParams {
                     target_file_location: "screenshot.png".to_string(),
+                    content_only: false,
                 }))
                 .await
         });
@@ -467,9 +480,38 @@ mod tests {
 }
 
 pub enum UiCommand {
+    WgGetNodes {
+        parameters: GetNodesParams,
+        reply: oneshot::Sender<Result<GraphNodesResult, String>>,
+    },
+    WgGetEdges {
+        parameters: GetEdgesParams,
+        reply: oneshot::Sender<Result<GraphEdgesResult, String>>,
+    },
+    WgLayout {
+        parameters: LayoutParams,
+        reply: oneshot::Sender<Result<GraphInfo, String>>,
+    },
+    WgHistory {
+        undo: bool,
+        reply: oneshot::Sender<Result<GraphHistoryResult, String>>,
+    },
+    WgExport {
+        parameters: GraphExportParams,
+        format: GraphExport,
+        reply: oneshot::Sender<Result<String, String>>,
+    },
     WgAddNodes {
         parameters: NodeListParams,
         reply: oneshot::Sender<Result<GraphInfo, String>>,
+    },
+    WgRemoveNodes {
+        parameters: RemoveNodesParams,
+        reply: oneshot::Sender<Result<usize, String>>,
+    },
+    FindShortestTypePaths {
+        parameters: FindShortestTypePathsParams,
+        reply: oneshot::Sender<Result<FindShortestTypePathsResult, String>>,
     },
     WgAddTypeInstances {
         parameters: AddTypeInstancesParams,
@@ -589,7 +631,173 @@ pub struct MyMcpServer {
     pub dataset_profile: Arc<RwLock<DatasetProfile>>,
 }
 
+#[tool_router]
 impl MyMcpServer {
+    #[tool(
+        description = "List working graph nodes sorted by IRI, optionally filtering by type and selection; offset defaults to 0 and limit to 100 (maximum 1000)."
+    )]
+    async fn wg_get_nodes(
+        &self,
+        Parameters(parameters): Parameters<GetNodesParams>,
+    ) -> Result<Json<GraphNodesResult>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::WgGetNodes { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(
+        description = "List working graph edges sorted by source, predicate and target; filter by endpoint IRIs and predicates. Hidden edges are excluded unless include_hidden is true. Offset defaults to 0 and limit to 100 (maximum 1000)."
+    )]
+    async fn wg_get_edges(
+        &self,
+        Parameters(parameters): Parameters<GetEdgesParams>,
+    ) -> Result<Json<GraphEdgesResult>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::WgGetEdges { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(
+        description = "Apply a layout algorithm to the working graph, using the current node selection. Force layout runs in the background."
+    )]
+    async fn wg_layout(&self, Parameters(parameters): Parameters<LayoutParams>) -> Result<Json<GraphInfo>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::WgLayout { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(
+        description = "Undo the last supported working graph change; returns graph information and undo/redo availability."
+    )]
+    async fn wg_undo(&self) -> Result<Json<GraphHistoryResult>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::WgHistory { undo: true, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(
+        description = "Redo the last undone working graph change; returns graph information and undo/redo availability."
+    )]
+    async fn wg_redo(&self) -> Result<Json<GraphHistoryResult>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::WgHistory { undo: false, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(description = "Export the working graph as SVG using the UI export and return file_name.")]
+    async fn wg_export_svg(
+        &self,
+        Parameters(parameters): Parameters<GraphExportParams>,
+    ) -> Result<Json<String>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::WgExport {
+                parameters,
+                format: GraphExport::Svg,
+                reply,
+            })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(description = "Export working graph nodes as CSV using the UI export and return file_name.")]
+    async fn wg_export_nodes(
+        &self,
+        Parameters(parameters): Parameters<GraphExportParams>,
+    ) -> Result<Json<String>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::WgExport {
+                parameters,
+                format: GraphExport::Nodes,
+                reply,
+            })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(description = "Export visible working graph edges as CSV using the UI export and return file_name.")]
+    async fn wg_export_edges(
+        &self,
+        Parameters(parameters): Parameters<GraphExportParams>,
+    ) -> Result<Json<String>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::WgExport {
+                parameters,
+                format: GraphExport::Edges,
+                reply,
+            })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
     pub fn new(
         ui_tx: mpsc::Sender<UiCommand>,
         egui_ctx: egui::Context,
@@ -602,10 +810,6 @@ impl MyMcpServer {
             dataset_profile,
         }
     }
-}
-
-#[tool_router]
-impl MyMcpServer {
     #[tool(description = "Add RDF nodes to the working graph by IRI")]
     async fn wg_add_nodes(
         &self,
@@ -614,6 +818,27 @@ impl MyMcpServer {
         let (reply, receiver) = oneshot::channel();
         self.ui_tx
             .send(UiCommand::WgAddNodes { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(
+        description = "Remove working graph nodes using exactly one filter list: nodes_to_remove, nodes_to_keep, types_to_remove, types_to_keep, clusters_to_remove, or clusters_to_keep. A keep filter retains only matches; an empty request removes nothing. Returns the number of removed nodes."
+    )]
+    async fn wg_remove_nodes(
+        &self,
+        Parameters(parameters): Parameters<RemoveNodesParams>,
+    ) -> Result<Json<usize>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::WgRemoveNodes { parameters, reply })
             .await
             .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
         self.egui_ctx.request_repaint();
@@ -951,6 +1176,27 @@ impl MyMcpServer {
         Ok(Json(type_profile))
     }
 
+    #[tool(
+        description = "Find shortest directed paths between RDF types using reference relationships derived from observed instance data, not RDFS/OWL domain or range. Returns at most max_paths paths; paths_truncated reports omitted equally short paths."
+    )]
+    async fn find_shortest_type_paths(
+        &self,
+        Parameters(parameters): Parameters<FindShortestTypePathsParams>,
+    ) -> Result<Json<FindShortestTypePathsResult>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::FindShortestTypePaths { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
     #[tool(description = "Return a map of dataset prefixes to their full IRIs")]
     async fn get_prefixes(&self) -> Result<Json<BTreeMap<String, String>>, McpError> {
         let (reply_tx, reply_rx) = oneshot::channel();
@@ -967,7 +1213,9 @@ impl MyMcpServer {
         Ok(Json(prefixes))
     }
 
-    #[tool(description = "Save a PNG screenshot of the current application viewport to a local file path")]
+    #[tool(
+        description = "Save a PNG screenshot of the current application viewport or its visible main content to a local file path"
+    )]
     async fn take_screen_shot(
         &self,
         Parameters(parameters): Parameters<TakeScreenShotParams>,
@@ -1103,7 +1351,7 @@ impl MyMcpServer {
     }
 
     #[tool(
-        description = "Run a Visual Query using prefixed IRIs. Each query node accepts data-property and dataset-wide degree filters. Set sorting to ordered [predicate, is_asc] pairs or kind-tagged property/degree keys. Set visible_predicates to select columns; omit it or use an empty list for all."
+        description = "Run a Visual Query using prefixed IRIs. Each query node accepts instance_iris, data-property and dataset-wide degree filters. A reference can set not_exists to exclude matches of its entire nested query. Set sorting to ordered [predicate, is_asc] pairs or kind-tagged property/degree keys. Set visible_predicates to select columns; omit it or use an empty list for all."
     )]
     async fn query_run(
         &self,

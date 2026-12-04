@@ -1,10 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use rdf_analytics::graph_algorithms::StatisticValue;
 use rdf_glance::{
     IriIndex, RdfGlanceApp,
-    domain::statistics::StatisticsData,
+    domain::{LabelContext, RdfData, statistics::StatisticsData},
     graph_algorithms::GraphAlgorithm,
+    layoutalg::{LayoutAlgorithm, run_layout_algorithm},
     ui::graph_view::{NeighborPos, update_layout_edges},
     uistate::{DisplayType, StyleEdit},
 };
@@ -17,6 +18,81 @@ use crate::tool_api::Filter;
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct NodeListParams {
     pub nodes: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemoveNodesParams {
+    #[serde(default)]
+    #[schemars(description = "Remove nodes with these IRIs; only one filter list may be non-empty.")]
+    pub nodes_to_remove: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Keep only nodes with these IRIs; only one filter list may be non-empty.")]
+    pub nodes_to_keep: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Remove nodes matching any of these type IRIs; only one filter list may be non-empty.")]
+    pub types_to_remove: Vec<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "Keep only nodes matching any of these type IRIs; only one filter list may be non-empty."
+    )]
+    pub types_to_keep: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Remove nodes in any of these cluster IDs; only one filter list may be non-empty.")]
+    pub clusters_to_remove: Vec<u32>,
+    #[serde(default)]
+    #[schemars(description = "Keep only nodes in any of these cluster IDs; only one filter list may be non-empty.")]
+    pub clusters_to_keep: Vec<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetNodesParams {
+    #[serde(default)]
+    #[schemars(description = "Filter by stored RDF type IRI; omit to include all types.")]
+    pub type_iri: Option<String>,
+    #[serde(default)]
+    pub selected_only: bool,
+    #[serde(default)]
+    pub offset: usize,
+    #[serde(default = "default_statistics_limit")]
+    #[schemars(description = "Maximum rows to return, capped at 1000; default 100.")]
+    pub limit: usize,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetEdgesParams {
+    #[serde(default)]
+    #[schemars(description = "Keep edges with at least one endpoint in this IRI list; empty means all.")]
+    pub nodes: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Keep edges with these predicate IRIs; empty means all.")]
+    pub predicates: Vec<String>,
+    #[serde(default)]
+    pub include_hidden: bool,
+    #[serde(default)]
+    pub offset: usize,
+    #[serde(default = "default_statistics_limit")]
+    #[schemars(description = "Maximum rows to return, capped at 1000; default 100.")]
+    pub limit: usize,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FindShortestTypePathsParams {
+    #[schemars(description = "Source type IRI, preferably prefixed.")]
+    pub source_type: String,
+    #[schemars(description = "Target type IRI, preferably prefixed.")]
+    pub target_type: String,
+    #[serde(default = "default_max_paths")]
+    #[schemars(
+        range(min = 1, max = 1000),
+        description = "Maximum number of shortest paths to return; defaults to 100."
+    )]
+    pub max_paths: usize,
+}
+
+fn default_max_paths() -> usize {
+    100
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -88,6 +164,39 @@ pub enum Direction {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct AlgorithmParams {
     pub algorithm: StatisticKind,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct LayoutParams {
+    pub algorithm: GraphLayout,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GraphExportParams {
+    #[schemars(description = "Output file path; an existing file is overwritten.")]
+    pub file_name: String,
+}
+
+#[derive(Clone, Copy)]
+pub enum GraphExport {
+    Svg,
+    Nodes,
+    Edges,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GraphLayout {
+    Force,
+    Circular,
+    HierarchicalHorizontal,
+    HierarchicalVertical,
+    LinearHorizontal,
+    LinearVertical,
+    Multipartite,
+    Spectral,
+    NodeOverlapRemoval,
+    Orthogonal,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, JsonSchema, Serialize)]
@@ -209,6 +318,313 @@ fn default_statistics_limit() -> usize {
     100
 }
 
+const MAX_TYPE_PATHS: usize = 1000;
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct TypePathStep {
+    pub from_type: String,
+    pub predicate: String,
+    pub to_type: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct TypePath {
+    pub types: Vec<String>,
+    pub steps: Vec<TypePathStep>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct FindShortestTypePathsResult {
+    pub source_type: String,
+    pub target_type: String,
+    pub reachable: bool,
+    #[schemars(description = "Shortest path length in type-reference edges; null when no path exists.")]
+    pub shortest_path_length: Option<usize>,
+    pub paths: Vec<TypePath>,
+    pub paths_truncated: bool,
+}
+
+#[derive(Clone, Copy)]
+struct TypePathEdge {
+    target_type: IriIndex,
+    predicate: IriIndex,
+}
+
+struct TypePathIndices {
+    types: Vec<IriIndex>,
+    predicates: Vec<IriIndex>,
+}
+
+pub fn find_shortest_type_paths(
+    app: &RdfGlanceApp,
+    parameters: FindShortestTypePathsParams,
+) -> Result<FindShortestTypePathsResult, String> {
+    if parameters.max_paths == 0 || parameters.max_paths > MAX_TYPE_PATHS {
+        return Err(format!("max_paths must be between 1 and {MAX_TYPE_PATHS}"));
+    }
+
+    let data = app.rdf_data.read().map_err(|_| "dataset lock is poisoned")?;
+    let type_index = &app.type_index.type_instance_index;
+    let source_index = resolve_type_index(&data, &parameters.source_type)?;
+    let target_index = resolve_type_index(&data, &parameters.target_type)?;
+    if !type_index.types.contains_key(&source_index) {
+        return Err(format!(
+            "no analyzed instances found for type {}",
+            parameters.source_type
+        ));
+    }
+    if !type_index.types.contains_key(&target_index) {
+        return Err(format!(
+            "no analyzed instances found for type {}",
+            parameters.target_type
+        ));
+    }
+
+    let mut adjacency = BTreeMap::<IriIndex, Vec<TypePathEdge>>::new();
+    for (&from_type, type_data) in &type_index.types {
+        for (&predicate, characteristics) in &type_data.references {
+            for &to_type in &characteristics.types {
+                if type_index.types.contains_key(&to_type) {
+                    adjacency.entry(from_type).or_default().push(TypePathEdge {
+                        target_type: to_type,
+                        predicate,
+                    });
+                }
+            }
+        }
+    }
+    for edges in adjacency.values_mut() {
+        edges.sort_unstable_by_key(|edge| (edge.target_type, edge.predicate));
+    }
+
+    let (shortest_path_length, path_indices, paths_truncated) =
+        enumerate_shortest_type_paths(&adjacency, source_index, target_index, parameters.max_paths);
+    let paths = path_indices
+        .into_iter()
+        .map(|path| {
+            let types = path
+                .types
+                .iter()
+                .map(|index| {
+                    data.node_data
+                        .get_type(*index)
+                        .map(str::to_string)
+                        .ok_or_else(|| format!("unknown type index {index}"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let steps = path
+                .predicates
+                .iter()
+                .enumerate()
+                .map(|(index, predicate)| {
+                    let from_type = types[index].clone();
+                    let to_type = types[index + 1].clone();
+                    let predicate = data
+                        .node_data
+                        .get_predicate(*predicate)
+                        .ok_or_else(|| format!("unknown predicate index {predicate}"))?
+                        .to_string();
+                    Ok(TypePathStep {
+                        from_type,
+                        predicate,
+                        to_type,
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            Ok(TypePath { types, steps })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let source_type = data
+        .node_data
+        .get_type(source_index)
+        .ok_or_else(|| format!("unknown type index {source_index}"))?
+        .to_string();
+    let target_type = data
+        .node_data
+        .get_type(target_index)
+        .ok_or_else(|| format!("unknown type index {target_index}"))?
+        .to_string();
+
+    Ok(FindShortestTypePathsResult {
+        source_type,
+        target_type,
+        reachable: shortest_path_length.is_some(),
+        shortest_path_length,
+        paths,
+        paths_truncated,
+    })
+}
+
+fn resolve_type_index(data: &RdfData, type_iri: &str) -> Result<IriIndex, String> {
+    data.node_data
+        .indexers
+        .type_indexer
+        .get_index_opt(type_iri)
+        .or_else(|| {
+            let full_iri = data.prefix_manager.get_prefixed(type_iri);
+            data.node_data.indexers.type_indexer.get_index_opt(&full_iri)
+        })
+        .ok_or_else(|| format!("type not found: {type_iri}"))
+}
+
+fn enumerate_shortest_type_paths(
+    adjacency: &BTreeMap<IriIndex, Vec<TypePathEdge>>,
+    source: IriIndex,
+    target: IriIndex,
+    max_paths: usize,
+) -> (Option<usize>, Vec<TypePathIndices>, bool) {
+    let mut forward_neighbors = BTreeMap::<IriIndex, Vec<IriIndex>>::new();
+    let mut reverse_neighbors = BTreeMap::<IriIndex, Vec<IriIndex>>::new();
+    for (&from_type, edges) in adjacency {
+        for edge in edges {
+            forward_neighbors.entry(from_type).or_default().push(edge.target_type);
+            reverse_neighbors.entry(edge.target_type).or_default().push(from_type);
+        }
+    }
+    let distances_from_source = type_distances(source, &forward_neighbors);
+    let Some(&shortest_length) = distances_from_source.get(&target) else {
+        return (None, Vec::new(), false);
+    };
+    let distances_to_target = type_distances(target, &reverse_neighbors);
+    let mut paths = Vec::new();
+    let mut current_types = vec![source];
+    let mut current_predicates = Vec::new();
+    let paths_truncated = collect_shortest_type_paths(
+        source,
+        target,
+        shortest_length,
+        adjacency,
+        &distances_from_source,
+        &distances_to_target,
+        max_paths,
+        &mut current_types,
+        &mut current_predicates,
+        &mut paths,
+    );
+    (Some(shortest_length), paths, paths_truncated)
+}
+
+fn type_distances(start: IriIndex, neighbors: &BTreeMap<IriIndex, Vec<IriIndex>>) -> BTreeMap<IriIndex, usize> {
+    let mut distances = BTreeMap::from([(start, 0)]);
+    let mut queue = VecDeque::from([start]);
+    while let Some(current) = queue.pop_front() {
+        let next_distance = distances[&current] + 1;
+        for &next in neighbors.get(&current).into_iter().flatten() {
+            if let std::collections::btree_map::Entry::Vacant(entry) = distances.entry(next) {
+                entry.insert(next_distance);
+                queue.push_back(next);
+            }
+        }
+    }
+    distances
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_shortest_type_paths(
+    current: IriIndex,
+    target: IriIndex,
+    shortest_length: usize,
+    adjacency: &BTreeMap<IriIndex, Vec<TypePathEdge>>,
+    distances_from_source: &BTreeMap<IriIndex, usize>,
+    distances_to_target: &BTreeMap<IriIndex, usize>,
+    max_paths: usize,
+    current_types: &mut Vec<IriIndex>,
+    current_predicates: &mut Vec<IriIndex>,
+    paths: &mut Vec<TypePathIndices>,
+) -> bool {
+    if current == target {
+        if paths.len() == max_paths {
+            return true;
+        }
+        paths.push(TypePathIndices {
+            types: current_types.clone(),
+            predicates: current_predicates.clone(),
+        });
+        return false;
+    }
+    let current_distance = distances_from_source[&current];
+    for edge in adjacency.get(&current).into_iter().flatten() {
+        let next_distance = current_distance + 1;
+        if distances_from_source.get(&edge.target_type) != Some(&next_distance)
+            || distances_to_target
+                .get(&edge.target_type)
+                .is_none_or(|remaining| next_distance + remaining != shortest_length)
+        {
+            continue;
+        }
+        current_types.push(edge.target_type);
+        current_predicates.push(edge.predicate);
+        let truncated = collect_shortest_type_paths(
+            edge.target_type,
+            target,
+            shortest_length,
+            adjacency,
+            distances_from_source,
+            distances_to_target,
+            max_paths,
+            current_types,
+            current_predicates,
+            paths,
+        );
+        current_types.pop();
+        current_predicates.pop();
+        if truncated {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod shortest_type_paths_tests {
+    use super::*;
+
+    #[test]
+    fn truncates_after_maximum_number_of_tied_shortest_paths() {
+        let adjacency = BTreeMap::from([
+            (
+                0,
+                vec![
+                    TypePathEdge {
+                        target_type: 1,
+                        predicate: 10,
+                    },
+                    TypePathEdge {
+                        target_type: 1,
+                        predicate: 11,
+                    },
+                    TypePathEdge {
+                        target_type: 2,
+                        predicate: 12,
+                    },
+                ],
+            ),
+            (
+                1,
+                vec![TypePathEdge {
+                    target_type: 3,
+                    predicate: 13,
+                }],
+            ),
+            (
+                2,
+                vec![TypePathEdge {
+                    target_type: 3,
+                    predicate: 14,
+                }],
+            ),
+        ]);
+
+        let (length, paths, truncated) = enumerate_shortest_type_paths(&adjacency, 0, 3, 1);
+
+        assert_eq!(length, Some(2));
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0].types, [0, 1, 3]);
+        assert_eq!(paths[0].predicates, [10, 13]);
+        assert!(truncated);
+    }
+}
+
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct IriCount {
     pub iri: String,
@@ -241,6 +657,47 @@ pub struct GraphInfo {
     pub types: Vec<IriCount>,
     pub predicates: Vec<PredicateCount>,
     pub hidden_predicates: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct GraphNode {
+    pub iri: String,
+    pub label: String,
+    pub types: Vec<String>,
+    pub selected: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct GraphEdge {
+    pub source: String,
+    pub predicate: String,
+    pub target: String,
+    pub hidden: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct GraphNodesResult {
+    pub total_rows: usize,
+    pub returned_rows: usize,
+    pub offset: usize,
+    pub nodes: Vec<GraphNode>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct GraphEdgesResult {
+    pub total_rows: usize,
+    pub returned_rows: usize,
+    pub offset: usize,
+    pub edges: Vec<GraphEdge>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct GraphHistoryResult {
+    #[serde(flatten)]
+    pub graph: GraphInfo,
+    pub applied: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -317,6 +774,138 @@ pub struct StatisticsDataResult {
 pub struct NodeValue {
     pub iri: String,
     pub value: f32,
+}
+
+pub fn get_nodes(app: &RdfGlanceApp, parameters: &GetNodesParams) -> Result<GraphNodesResult, String> {
+    let data = app.rdf_data.read().map_err(|_| "dataset lock is poisoned")?;
+    let nodes = app
+        .visible_nodes
+        .nodes
+        .read()
+        .map_err(|_| "graph nodes lock is poisoned")?;
+    let mut result = Vec::new();
+    for node in nodes.iter() {
+        let (iri, object) = data
+            .node_data
+            .get_node_by_index(node.node_index)
+            .ok_or("graph node is unavailable")?;
+        let selected = app.ui_state.selected_node == Some(node.node_index)
+            || app.ui_state.selected_nodes.contains(&node.node_index);
+        if parameters.selected_only && !selected {
+            continue;
+        }
+        let types: Vec<String> = object
+            .types
+            .iter()
+            .map(|index| {
+                data.node_data
+                    .get_type(*index)
+                    .map(str::to_string)
+                    .ok_or("graph node has an invalid type")
+            })
+            .collect::<Result<_, _>>()?;
+        if parameters
+            .type_iri
+            .as_ref()
+            .is_some_and(|type_iri| !types.contains(type_iri))
+        {
+            continue;
+        }
+        result.push(GraphNode {
+            iri: iri.to_string(),
+            label: object
+                .node_label(
+                    iri,
+                    &app.visualization_style,
+                    true,
+                    app.ui_state.display_language,
+                    &data.node_data.indexers,
+                )
+                .to_string(),
+            types,
+            selected,
+        });
+    }
+    result.sort_by(|left, right| left.iri.cmp(&right.iri));
+    let total_rows = result.len();
+    let nodes: Vec<_> = result
+        .into_iter()
+        .skip(parameters.offset)
+        .take(parameters.limit.min(1000))
+        .collect();
+    Ok(GraphNodesResult {
+        total_rows,
+        returned_rows: nodes.len(),
+        offset: parameters.offset,
+        nodes,
+    })
+}
+
+pub fn get_edges(app: &RdfGlanceApp, parameters: &GetEdgesParams) -> Result<GraphEdgesResult, String> {
+    let data = app.rdf_data.read().map_err(|_| "dataset lock is poisoned")?;
+    let nodes = app
+        .visible_nodes
+        .nodes
+        .read()
+        .map_err(|_| "graph nodes lock is poisoned")?;
+    let edges = app
+        .visible_nodes
+        .edges
+        .read()
+        .map_err(|_| "graph edges lock is poisoned")?;
+    let mut result = Vec::new();
+    for edge in edges.iter() {
+        let hidden = app.ui_state.hidden_predicates.contains(edge.predicate);
+        if hidden && !parameters.include_hidden {
+            continue;
+        }
+        let source = nodes
+            .get(edge.from)
+            .and_then(|node| data.node_data.get_node_by_index(node.node_index))
+            .ok_or("edge source is unavailable")?
+            .0;
+        let target = nodes
+            .get(edge.to)
+            .and_then(|node| data.node_data.get_node_by_index(node.node_index))
+            .ok_or("edge target is unavailable")?
+            .0;
+        let predicate = data
+            .node_data
+            .get_predicate(edge.predicate)
+            .ok_or("edge predicate is unavailable")?;
+        if !parameters.nodes.is_empty()
+            && !parameters
+                .nodes
+                .iter()
+                .any(|iri| iri.as_str() == source.as_ref() || iri.as_str() == target.as_ref())
+        {
+            continue;
+        }
+        if !parameters.predicates.is_empty() && !parameters.predicates.iter().any(|iri| iri == predicate) {
+            continue;
+        }
+        result.push(GraphEdge {
+            source: source.to_string(),
+            predicate: predicate.to_string(),
+            target: target.to_string(),
+            hidden,
+        });
+    }
+    result.sort_by(|left, right| {
+        (&left.source, &left.predicate, &left.target).cmp(&(&right.source, &right.predicate, &right.target))
+    });
+    let total_rows = result.len();
+    let edges: Vec<_> = result
+        .into_iter()
+        .skip(parameters.offset)
+        .take(parameters.limit.min(1000))
+        .collect();
+    Ok(GraphEdgesResult {
+        total_rows,
+        returned_rows: edges.len(),
+        offset: parameters.offset,
+        edges,
+    })
 }
 
 pub fn info(app: &RdfGlanceApp) -> Result<GraphInfo, String> {
@@ -429,6 +1018,158 @@ pub fn add_nodes(app: &mut RdfGlanceApp, parameters: NodeListParams) -> Result<G
     };
     add_targets(app, &targets)?;
     info(app)
+}
+
+pub fn remove_nodes(app: &mut RdfGlanceApp, parameters: RemoveNodesParams) -> Result<usize, String> {
+    let active_filters = [
+        !parameters.nodes_to_remove.is_empty(),
+        !parameters.nodes_to_keep.is_empty(),
+        !parameters.types_to_remove.is_empty(),
+        !parameters.types_to_keep.is_empty(),
+        !parameters.clusters_to_remove.is_empty(),
+        !parameters.clusters_to_keep.is_empty(),
+    ]
+    .into_iter()
+    .filter(|active| *active)
+    .count();
+    if active_filters > 1 {
+        return Err("only one remove/keep filter list may be non-empty".to_string());
+    }
+    if active_filters == 0 {
+        return Ok(0);
+    }
+
+    enum Filter {
+        RemoveNodes(BTreeSet<IriIndex>),
+        KeepNodes(BTreeSet<IriIndex>),
+        RemoveTypes(BTreeSet<IriIndex>),
+        KeepTypes(BTreeSet<IriIndex>),
+        RemoveClusters(BTreeSet<u32>),
+        KeepClusters(BTreeSet<u32>),
+    }
+
+    let (filter, keep_only) = {
+        let data = app.rdf_data.read().map_err(|_| "dataset lock is poisoned")?;
+        let filter = if !parameters.nodes_to_remove.is_empty() {
+            Filter::RemoveNodes(
+                parameters
+                    .nodes_to_remove
+                    .iter()
+                    .map(|iri| resolve_node_index(&data, iri).ok_or_else(|| format!("node not found: {iri}")))
+                    .collect::<Result<_, _>>()?,
+            )
+        } else if !parameters.nodes_to_keep.is_empty() {
+            Filter::KeepNodes(
+                parameters
+                    .nodes_to_keep
+                    .iter()
+                    .map(|iri| resolve_node_index(&data, iri).ok_or_else(|| format!("node not found: {iri}")))
+                    .collect::<Result<_, _>>()?,
+            )
+        } else if !parameters.types_to_remove.is_empty() {
+            Filter::RemoveTypes(resolve_type_indices(&data, &parameters.types_to_remove)?)
+        } else if !parameters.types_to_keep.is_empty() {
+            Filter::KeepTypes(resolve_type_indices(&data, &parameters.types_to_keep)?)
+        } else if !parameters.clusters_to_remove.is_empty() {
+            Filter::RemoveClusters(parameters.clusters_to_remove.into_iter().collect())
+        } else {
+            Filter::KeepClusters(parameters.clusters_to_keep.into_iter().collect())
+        };
+        let keep_only = matches!(
+            filter,
+            Filter::KeepNodes(_) | Filter::KeepTypes(_) | Filter::KeepClusters(_)
+        );
+        (filter, keep_only)
+    };
+
+    let nodes_to_remove = {
+        let data = app.rdf_data.read().map_err(|_| "dataset lock is poisoned")?;
+        let nodes = app
+            .visible_nodes
+            .nodes
+            .read()
+            .map_err(|_| "graph nodes lock is poisoned")?;
+        let styles = if matches!(filter, Filter::RemoveClusters(_) | Filter::KeepClusters(_)) {
+            Some(
+                app.visible_nodes
+                    .individual_node_styles
+                    .read()
+                    .map_err(|_| "graph node styles lock is poisoned")?,
+            )
+        } else {
+            None
+        };
+
+        nodes
+            .iter()
+            .enumerate()
+            .map(|(position, graph_node)| {
+                let matches_filter = match &filter {
+                    Filter::RemoveNodes(indices) | Filter::KeepNodes(indices) => {
+                        indices.contains(&graph_node.node_index)
+                    }
+                    Filter::RemoveTypes(indices) | Filter::KeepTypes(indices) => {
+                        let (_, node) = data
+                            .node_data
+                            .get_node_by_index(graph_node.node_index)
+                            .ok_or("graph node is unavailable")?;
+                        node.types.iter().any(|type_index| indices.contains(type_index))
+                    }
+                    Filter::RemoveClusters(ids) | Filter::KeepClusters(ids) => {
+                        let cluster = styles
+                            .as_ref()
+                            .and_then(|styles| styles.get(position))
+                            .map(|style| style.color_overwrite);
+                        cluster.is_some_and(|cluster| cluster > 0 && ids.contains(&(u32::from(cluster) - 1)))
+                    }
+                };
+                let remove = if keep_only { !matches_filter } else { matches_filter };
+                Ok(remove.then_some(graph_node.node_index))
+            })
+            .collect::<Result<Vec<_>, String>>()?
+            .into_iter()
+            .flatten()
+            .collect::<BTreeSet<_>>()
+    };
+
+    let removed_count = nodes_to_remove.len();
+    if removed_count > 0 {
+        app.visible_nodes
+            .retain(&app.ui_state.hidden_predicates, false, |node| {
+                !nodes_to_remove.contains(&node.node_index)
+            });
+        app.visible_nodes
+            .start_layout(&app.persistent_data.config_data, &app.ui_state.hidden_predicates);
+        app.ui_state
+            .selected_nodes
+            .retain(|index| !nodes_to_remove.contains(index));
+        if app
+            .ui_state
+            .selected_node
+            .is_some_and(|index| nodes_to_remove.contains(&index))
+        {
+            app.ui_state.selected_node = None;
+            app.ui_state.selected_nodes.clear();
+        }
+    }
+    Ok(removed_count)
+}
+
+fn resolve_type_indices(data: &RdfData, type_iris: &[String]) -> Result<BTreeSet<IriIndex>, String> {
+    type_iris
+        .iter()
+        .map(|iri| {
+            data.node_data
+                .indexers
+                .type_indexer
+                .get_index_opt(iri)
+                .or_else(|| {
+                    let full_iri = data.prefix_manager.get_prefixed(iri);
+                    data.node_data.indexers.type_indexer.get_index_opt(&full_iri)
+                })
+                .ok_or_else(|| format!("type not found: {iri}"))
+        })
+        .collect()
 }
 
 pub fn add_type_instances(app: &mut RdfGlanceApp, parameters: AddTypeInstancesParams) -> Result<GraphInfo, String> {
@@ -655,6 +1396,130 @@ pub fn set_view(app: &mut RdfGlanceApp, parameters: SetViewParams) -> Result<Gra
     app.display_type = DisplayType::Graph;
     app.ui_state.style_edit = StyleEdit::None;
     info(app)
+}
+
+pub fn layout(app: &mut RdfGlanceApp, parameters: LayoutParams) -> Result<GraphInfo, String> {
+    if app
+        .visible_nodes
+        .nodes
+        .read()
+        .map_err(|_| "graph nodes lock is poisoned")?
+        .is_empty()
+    {
+        return Err("working graph is empty".to_string());
+    }
+    app.visible_nodes.stop_layout();
+    if let Some(handle) = app.visible_nodes.layout_handle.take() {
+        handle.join_handle.join().map_err(|_| "background layout failed")?;
+    }
+    let algorithm = match parameters.algorithm {
+        GraphLayout::Force => None,
+        GraphLayout::Circular => Some(LayoutAlgorithm::Circular),
+        GraphLayout::HierarchicalHorizontal => Some(LayoutAlgorithm::HierarchicalHorizontal),
+        GraphLayout::HierarchicalVertical => Some(LayoutAlgorithm::HierarchicalVertical),
+        GraphLayout::LinearHorizontal => Some(LayoutAlgorithm::LinearHorizontal),
+        GraphLayout::LinearVertical => Some(LayoutAlgorithm::LinearVertical),
+        GraphLayout::Multipartite => Some(LayoutAlgorithm::Multipartite),
+        GraphLayout::Spectral => Some(LayoutAlgorithm::Spectral),
+        GraphLayout::NodeOverlapRemoval => Some(LayoutAlgorithm::NodeOverlapRemoval),
+        GraphLayout::Orthogonal => Some(LayoutAlgorithm::Orthogonal),
+    };
+    if let Some(algorithm) = algorithm {
+        run_layout_algorithm(
+            algorithm,
+            &mut app.visible_nodes,
+            &app.ui_state.selected_nodes,
+            &app.ui_state.hidden_predicates,
+            &app.visualization_style,
+            app.rdf_data.clone(),
+        );
+    } else {
+        app.visible_nodes
+            .start_layout_force(&app.persistent_data.config_data, &app.ui_state.hidden_predicates);
+    }
+    info(app)
+}
+
+pub fn history(app: &mut RdfGlanceApp, undo: bool) -> Result<GraphHistoryResult, String> {
+    let applied = if undo {
+        !app.visible_nodes.undo_stack.is_empty()
+    } else {
+        !app.visible_nodes.redo_stack.is_empty()
+    };
+    if applied {
+        app.visible_nodes.stop_layout();
+        if let Some(handle) = app.visible_nodes.layout_handle.take() {
+            handle.join_handle.join().map_err(|_| "background layout failed")?;
+        }
+        if undo {
+            app.visible_nodes
+                .undo(&app.persistent_data.config_data, &app.ui_state.hidden_predicates);
+        } else {
+            app.visible_nodes
+                .redo(&app.persistent_data.config_data, &app.ui_state.hidden_predicates);
+        }
+        let nodes = app
+            .visible_nodes
+            .nodes
+            .read()
+            .map_err(|_| "graph nodes lock is poisoned")?;
+        app.ui_state
+            .selected_nodes
+            .retain(|index| nodes.binary_search_by_key(index, |node| node.node_index).is_ok());
+        if app
+            .ui_state
+            .selected_node
+            .is_some_and(|index| nodes.binary_search_by_key(&index, |node| node.node_index).is_err())
+        {
+            app.ui_state.selected_node = app.ui_state.selected_nodes.iter().next().copied();
+        }
+    }
+    Ok(GraphHistoryResult {
+        graph: info(app)?,
+        applied,
+        can_undo: !app.visible_nodes.undo_stack.is_empty(),
+        can_redo: !app.visible_nodes.redo_stack.is_empty(),
+    })
+}
+
+pub fn export(app: &RdfGlanceApp, parameters: GraphExportParams, format: GraphExport) -> Result<String, String> {
+    if app
+        .visible_nodes
+        .nodes
+        .read()
+        .map_err(|_| "graph nodes lock is poisoned")?
+        .is_empty()
+    {
+        return Err("working graph is empty".to_string());
+    }
+    let data = app.rdf_data.read().map_err(|_| "dataset lock is poisoned")?;
+    let path = &parameters.file_name;
+    let label_context = LabelContext::new(
+        app.ui_state.display_language,
+        app.persistent_data.config_data.iri_display,
+        &data.prefix_manager,
+    );
+    match format {
+        GraphExport::Svg => {
+            let mut file =
+                std::fs::File::create(path).map_err(|error| format!("could not create SVG file '{path}': {error}"))?;
+            app.export_svg(&mut file, &data.node_data)
+                .map_err(|error| format!("could not export SVG to '{path}': {error}"))?;
+        }
+        GraphExport::Nodes | GraphExport::Edges => {
+            let mut writer =
+                csv::Writer::from_path(path).map_err(|error| format!("could not create CSV file '{path}': {error}"))?;
+            match format {
+                GraphExport::Nodes => {
+                    app.export_nodes(&mut writer, &data.node_data, &label_context, &app.visualization_style)
+                }
+                GraphExport::Edges => app.export_edges(&mut writer, &data.node_data, &label_context),
+                GraphExport::Svg => unreachable!(),
+            }
+            .map_err(|error| format!("could not export CSV to '{path}': {error}"))?;
+        }
+    }
+    Ok(parameters.file_name)
 }
 
 pub fn clean(app: &mut RdfGlanceApp) -> Result<GraphInfo, String> {

@@ -55,6 +55,7 @@ impl RdfGlanceApp {
                 self.search_nodes();
             }
         });
+        self.ui_state.screenshot_content_rect = Some(ui.available_rect_before_wrap().intersect(ui.clip_rect()));
         let mut node_to_click: ReferenceAction = ReferenceAction::None;
         if !self.search_results.is_empty() {
             ui.horizontal(|ui| {

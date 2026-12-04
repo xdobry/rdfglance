@@ -580,11 +580,13 @@ wds:Q1621602-6599120A-0ABF-4D46-9565-F62B6AED5002 a voc:AwardRecognition ;
     voc:person wd:Q1621602 .
 
 wds:Q165713-1305C424-F3AC-457F-A4CA-B7EFF8649983 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-cad1dafa8fe5e24a> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q108270 ;
     voc:role "cast member" .
 
 wds:Q165713-13BCA909-E2C7-4053-8B5D-34BB1748D91F a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/39> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q124357 ;
     voc:role "cast member" .
@@ -618,6 +620,7 @@ wds:Q165713-3096C076-7B71-4461-BE12-A73414A22373 a voc:AwardRecognition ;
         wd:Q4411096 .
 
 wds:Q165713-35FA506B-55B1-4859-B7F8-EE9DF0E8EFE8 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/42> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q487427 ;
     voc:role "cast member" .
@@ -633,6 +636,7 @@ wds:Q165713-51a3f706-48c4-8256-3885-f35014ef87e5 a voc:FilmRelease ;
     voc:releaseDate "1999-10-13"^^xsd:date .
 
 wds:Q165713-5856E39D-BD8B-42B0-9EDB-E94AC7E82EE6 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-cfdea44e40143ab9> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q562973 ;
     voc:role "cast member" .
@@ -650,6 +654,7 @@ wds:Q165713-5DD12E88-C4CD-4236-9DC6-E8682219536A a voc:AwardRecognition ;
         wd:Q7816353 .
 
 wds:Q165713-6051AAE6-64F5-442F-B144-6FEFF8188714 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-423b5779137465cf> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q242504 ;
     voc:role "cast member" .
@@ -660,11 +665,13 @@ wds:Q165713-64AAF083-B4BC-4F28-B8CB-5BBA34BC957E a voc:FilmRole ;
     voc:role "costume designer" .
 
 wds:Q165713-6F9AF052-0E89-49A3-93A6-B16C8CFE2710 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/gungan/38> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q449118 ;
     voc:role "cast member" .
 
 wds:Q165713-76AA889E-DE5C-4F86-9E6E-D1F10F2F311E a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-a3f7651f76c0c43d> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q633690 ;
     voc:role "cast member" .
@@ -680,6 +687,7 @@ wds:Q165713-7C5FD2D1-5D2E-438D-AB04-2DA4FF6C9DD8 a voc:FilmRole ;
     voc:role "composer" .
 
 wds:Q165713-7bd3c5ad-13bb-4d58-bfb2-d9b90c639ecf a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/gungan/37> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q1428289 ;
     voc:role "cast member" .
@@ -695,6 +703,7 @@ wds:Q165713-88729c5e-4e0e-924d-d963-7c74bb87f586 a voc:FilmRelease ;
     voc:releaseDate "1999-08-19"^^xsd:date .
 
 wds:Q165713-990E8CE6-6876-42BD-80C7-B9DF05449C18 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-7d0a3ae7b6bb0a3d> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q181806 ;
     voc:role "cast member" .
@@ -735,11 +744,13 @@ wds:Q165713-BE394683-29E5-4A7F-AF3A-28D45F401090 a voc:AwardRecognition ;
         wd:Q816456 .
 
 wds:Q165713-C3B33088-E13E-4800-BD62-4A4DF5716353 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-5b77b67b0eece2f1> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q2926038 ;
     voc:role "cast member" .
 
 wds:Q165713-D1D10659-8BF8-496B-9D81-BA44FCE339EE a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/dug/41> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q3237298 ;
     voc:role "cast member" .
@@ -751,6 +762,7 @@ wds:Q165713-E5316E10-F435-4D5B-99C1-1F7525BC13B3 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q165713-E6463895-DAC7-4F14-9377-4EE9F48C6C29 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-7eef97f07f0a2f40> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q467502 ;
     voc:role "cast member" .
@@ -771,6 +783,7 @@ wds:Q165713-b8932959-4e94-a564-d099-8845cbe194c8 a voc:FilmRelease ;
     voc:releaseDate "1999-09-17"^^xsd:date .
 
 wds:Q165713-c293c53b-4ef5-7ec6-8dbf-5fc92cebb032 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-8b9b0b3f792de8a6> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q29860436 ;
     voc:role "cast member" .
@@ -840,6 +853,7 @@ wds:Q17738-0DD415EF-926D-467A-89CF-E14EFAB43189 a voc:AwardRecognition ;
     voc:person wd:Q38222 .
 
 wds:Q17738-1203f11b-ec3d-4974-962d-4b8dbae7476c a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-042df0f905c0eb11> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q15488048 ;
     voc:role "cast member" .
@@ -879,11 +893,13 @@ wds:Q17738-3486C460-AB91-411A-8FDB-7DF1DD784128 a voc:FilmRelease ;
     voc:releaseDate "1977-05-25"^^xsd:date .
 
 wds:Q17738-38E9E7DD-1232-4BDA-B233-2DBCDD1F10E6 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-8ffadc5dbafff27f> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q674451 ;
     voc:role "cast member" .
 
 wds:Q17738-3E1A0649-AA92-4D31-827F-54E5C4D2883E a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/9> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q5523981 ;
     voc:role "cast member" .
@@ -951,6 +967,7 @@ wds:Q17738-7a8be63e-4838-47a9-93d9-c4eb46cbdbf7 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q17738-851F2E0A-805C-44E8-9AD7-5E5B8604D189 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/4> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q203960 ;
     voc:role "cast member" .
@@ -969,6 +986,7 @@ wds:Q17738-8651D616-ED0D-44B7-A02B-524281BFDE38 a voc:AwardRecognition ;
         wd:Q8586 .
 
 wds:Q17738-8711853B-7163-48C3-9FA3-1A8487DF9EC7 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-a6eecbaad1e77d1d> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q4764168 ;
     voc:role "cast member" .
@@ -1014,6 +1032,7 @@ wds:Q17738-A5184003-F9CF-4F73-8D33-811D901804EA a voc:AwardRecognition ;
     voc:person wd:Q38222 .
 
 wds:Q17738-B5E3561F-A367-43E9-8515-AB1E09378B5E a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-ec67f3b42834f0f0> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q1282707 ;
     voc:role "cast member" .
@@ -1095,6 +1114,7 @@ wds:Q17738-DE9303F2-9BEC-4DB0-B714-8111B647F372 a voc:AwardRecognition ;
         wd:Q730169 .
 
 wds:Q17738-F3CAE55E-145C-4F05-B9F6-E59A8FA4EEB0 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/19> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q1351454 ;
     voc:role "cast member" .
@@ -1111,6 +1131,7 @@ wds:Q17738-e4fcdbd0-4c7b-c9b6-313e-ade0b6e4e8a5 a voc:FilmRelease ;
     voc:releaseDate "1977-10-19"^^xsd:date .
 
 wds:Q181069-199943BD-2B03-49B6-BD31-85869816BBE8 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-a1e57a08efa0ab2d> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q24091297 ;
     voc:role "cast member" .
@@ -1152,11 +1173,13 @@ wds:Q181069-69B638B0-918C-4438-B273-2859FA7D5362 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181069-73922204-4297-4E5C-BA96-4FE38C4330B0 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/32> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q58444 ;
     voc:role "cast member" .
 
 wds:Q181069-77749ffb-ab47-4abb-b236-57ada7b59623 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/60> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q3324210 ;
     voc:role "cast member" .
@@ -1168,6 +1191,7 @@ wds:Q181069-784af0c9-4b4f-8f26-12d5-f37e6a5d958e a voc:FilmRole ;
     voc:role "voice actor" .
 
 wds:Q181069-7ABAE69B-D792-473F-94D7-3D928ECCD60B a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-83efbacb2d4a405a> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q2424724 ;
     voc:role "cast member" .
@@ -1178,6 +1202,7 @@ wds:Q181069-7C8DFB11-B2FA-4BB2-9F0D-40FE9508EEF3 a voc:FilmRole ;
     voc:role "costume designer" .
 
 wds:Q181069-7f5dcdd6-74c3-415d-a2e4-601f3e95b1a3 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/61> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q442366 ;
     voc:role "cast member" .
@@ -1198,6 +1223,7 @@ wds:Q181069-9A51AF58-5EC1-4375-92CA-C20B97ABF9F3 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181069-9F98AAAD-BC59-4B82-BC0D-0691547EB699 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/geonosian/63> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q315118 ;
     voc:role "cast member" .
@@ -1219,11 +1245,13 @@ wds:Q181069-A7642774-EE24-4323-9F90-AA9521E1B7F3 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181069-AD57D6F3-3E19-4873-A09B-9CA1498A39E1 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-f1c658db2c25831a> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q3505686 ;
     voc:role "cast member" .
 
 wds:Q181069-AE1EFC0B-82A9-41EB-B7DE-82849462FB2F a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/7> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q2910306 ;
     voc:role "cast member" .
@@ -1240,6 +1268,7 @@ wds:Q181069-B3C8D376-8A54-41FE-B15A-66D389962675 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181069-B598AC9F-3024-4562-84AA-437CDE33822B a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-cfdea44e40143ab9> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q562973 ;
     voc:role "cast member" .
@@ -1250,6 +1279,7 @@ wds:Q181069-C71DB02D-E40A-4175-95B6-6B226670A6B3 a voc:FilmRelease ;
     voc:releaseDate "2002-05-16"^^xsd:date .
 
 wds:Q181069-CCC558F5-F4E4-4462-B470-E2A17D03DF02 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/yodasspecies/20> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q311319 ;
     voc:role "cast member" .
@@ -1272,6 +1302,7 @@ wds:Q181069-DC6FF29F-85E4-4305-BC7D-4636594CB509 a voc:FilmRole ;
     voc:role "executive producer" .
 
 wds:Q181069-EE49DFC1-1402-4C63-B10B-10121A9188B9 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/kaminoan/73> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q434301 ;
     voc:role "cast member" .
@@ -1325,11 +1356,13 @@ wds:Q181795-3d3afe56-483d-2be3-157c-04f2789c6c6f a voc:FilmRelease ;
     voc:releaseDate "1980-08-15"^^xsd:date .
 
 wds:Q181795-545DA1FC-332E-49F3-B5C7-B12D36C0407F a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-dbc06dcda239508a> ;
     voc:film <https://swapi.co/resource/film/2> ;
     voc:person wd:Q1273924 ;
     voc:role "cast member" .
 
 wds:Q181795-593a11ac-7cb5-46bb-8af8-6febf95d6feb a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/21> ;
     voc:film <https://swapi.co/resource/film/2> ;
     voc:person wd:Q725399 ;
     voc:role "cast member" .
@@ -1340,6 +1373,7 @@ wds:Q181795-5FBA69BE-DCA0-4A70-9E64-D648CBBB0AE2 a voc:FilmRole ;
     voc:role "composer" .
 
 wds:Q181795-5abd8e1c-2dd8-41af-9480-eade8b9da45a a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-d21695bcaca175d8> ;
     voc:film <https://swapi.co/resource/film/2> ;
     voc:person wd:Q5614101 ;
     voc:role "cast member" .
@@ -1356,6 +1390,7 @@ wds:Q181795-65CBDFCC-5C68-4842-9A88-AFED242A77E4 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181795-6B2F782D-618E-4396-A86A-E3708F151767 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-24f6e906427f994b> ;
     voc:film <https://swapi.co/resource/film/2> ;
     voc:person wd:Q374093 ;
     voc:role "cast member" .
@@ -1383,6 +1418,7 @@ wds:Q181795-7ED1FB19-89C0-480D-A3CC-49459E0430D6 a voc:AwardRecognition ;
         wd:Q539757 .
 
 wds:Q181795-82977874-F54F-461D-B371-9111623900C1 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-5706310124da654d> ;
     voc:film <https://swapi.co/resource/film/2> ;
     voc:person wd:Q5112800 ;
     voc:role "cast member" .
@@ -1394,6 +1430,7 @@ wds:Q181795-88433918-4ef0-c7f5-0724-ca1ae283d7ba a voc:FilmRole ;
     voc:role "voice actor" .
 
 wds:Q181795-88A4D495-D294-4BDD-B6BE-141BFF6DE811 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-309f3de98ba11e21> ;
     voc:film <https://swapi.co/resource/film/2> ;
     voc:person wd:Q367017 ;
     voc:role "cast member" .
@@ -1472,6 +1509,7 @@ wds:Q181795-FB13E05E-CADD-4CE3-8D78-52CA3A6A510E a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181795-a07c5023-5aa4-4a28-82ac-04ebb13b6813 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-cdde0182d756fa47> ;
     voc:film <https://swapi.co/resource/film/2> ;
     voc:person wd:Q6249578 ;
     voc:role "cast member" .
@@ -1519,6 +1557,7 @@ wds:Q181803-09EF998E-F4A5-49C4-A823-EECCBEC9AD11 a voc:AwardRecognition ;
     voc:person wd:Q816456 .
 
 wds:Q181803-0F3D4E7C-8948-4733-B9D2-B17D438D6F3D a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/11> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q192812 ;
     voc:role "cast member" .
@@ -1540,6 +1579,7 @@ wds:Q181803-1D5C8EC0-967D-4FF0-9614-59A2EA5FFE1D a voc:AwardRecognition ;
         wd:Q816456 .
 
 wds:Q181803-23E97019-1590-4389-A89A-7606F50C84E6 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-d8c020d30005bddb> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q3020806 ;
     voc:role "cast member" .
@@ -1573,11 +1613,13 @@ wds:Q181803-4439631F-7C59-4C60-9F2B-9E8E431ED5C5 a voc:AwardRecognition ;
     voc:person wd:Q131285 .
 
 wds:Q181803-446D5290-904C-4FBF-97A2-07AF3463A7A6 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-1eaacaeeb8f5456c> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q3370745 ;
     voc:role "cast member" .
 
 wds:Q181803-4D2BD48C-DE65-4689-9D19-67195395139A a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-309f3de98ba11e21> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q367017 ;
     voc:role "cast member" .
@@ -1588,6 +1630,7 @@ wds:Q181803-4EF31FE9-8EB0-4A93-BC85-DD83CA30DA9F a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181803-61B831F8-2743-4FA7-9DA3-FC934185B7A8 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-f754ef85adeef16d> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q1176702 ;
     voc:role "cast member" .
@@ -1619,6 +1662,7 @@ wds:Q181803-7B4F9267-DD27-478B-921B-9759A156675D a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181803-923C0596-D5E3-41A0-B98B-EE4FA767B9E9 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/29> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q3135696 ;
     voc:role "cast member" .
@@ -1663,6 +1707,7 @@ wds:Q181803-BB0B936F-6653-45AF-84F5-7442A87DD8DA a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181803-BF3701E1-39EB-49FE-B98B-0F5BAD42B253 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-cc9d1847edce19bc> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q5262794 ;
     voc:role "cast member" .
@@ -1673,16 +1718,19 @@ wds:Q181803-C0B7221F-AF12-406E-ABDD-9C4252A1E9F1 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181803-C402F1A3-71B9-4A39-8489-31CC2A790E95 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-7c5f2fd9aaca8455> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q323961 ;
     voc:role "cast member" .
 
 wds:Q181803-C51B0C7F-22CB-4AF0-8DAF-201558F0D6C3 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/sullustan/31> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q6848487 ;
     voc:role "cast member" .
 
 wds:Q181803-E1A5C50B-E426-4C6E-9AB5-971A64393638 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/ewok/30> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q108270 ;
     voc:role "cast member" .
@@ -1709,6 +1757,7 @@ wds:Q181803-FB185CCB-DF86-4132-A3FB-34CE10824778 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q181803-da2e01d9-cae3-4aeb-a504-4200fa19f0df a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/moncalamari/27> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q7807376 ;
     voc:role "cast member" .
@@ -2016,6 +2065,7 @@ wds:Q42051-15bd7fb7-4f1e-badf-3825-62f3bd16c12a a voc:FilmRole ;
     voc:role "composer" .
 
 wds:Q42051-1F612C64-E4E1-4CD1-A6A5-95F8762846A9 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-43e56fac9b0748a2> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q271926 ;
     voc:role "cast member" .
@@ -2031,6 +2081,7 @@ wds:Q42051-24038AFA-39DA-4BA0-A26C-426613797314 a voc:FilmRelease ;
     voc:releaseDate "2005-05-15"^^xsd:date .
 
 wds:Q42051-3673da0b-4706-f5b5-99b2-aeea42a94250 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/kaleesh/79> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q459532 ;
     voc:role "cast member" .
@@ -2051,16 +2102,19 @@ wds:Q42051-473634dc-4751-28c5-ee6f-89cfa6769cb4 a voc:FilmRelease ;
     voc:releaseDate "2005-05-19"^^xsd:date .
 
 wds:Q42051-475C81CE-37B5-4DC2-9A2D-D4FCA06FEDE8 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-d02c1291685839a2> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q3421701 ;
     voc:role "cast member" .
 
 wds:Q42051-47D46B76-D67B-4314-9AC7-C751AC404768 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/gungan/36> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q401182 ;
     voc:role "cast member" .
 
 wds:Q42051-53541C1F-1020-49CB-B2B1-E45F6BB2DAF4 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-6fd257796bdc6e5b> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q464612 ;
     voc:role "cast member" .
@@ -2076,16 +2130,19 @@ wds:Q42051-5D9A7F1C-BF05-4DCB-9C34-6DDBE0AA5239 a voc:FilmRelease ;
     voc:releaseDate "2005-05-19"^^xsd:date .
 
 wds:Q42051-5EA5F650-D7B2-4FB1-B26D-5DD3AE130C0A a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-311e3be837d51034> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q1086790 ;
     voc:role "cast member" .
 
 wds:Q42051-6B7D3F0B-8139-4AFE-B915-B53F610FF62D a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/12> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q676244 ;
     voc:role "cast member" .
 
 wds:Q42051-74739e53-4d9b-a878-6f74-ca3165b7f642 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/twilek/46> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q3614736 ;
     voc:role "cast member" .
@@ -2097,6 +2154,7 @@ wds:Q42051-75cec7a1-4e2f-8387-aac3-a9f6c906e218 a voc:FilmRelease ;
     voc:releaseDate "2005-05-19"^^xsd:date .
 
 wds:Q42051-878a8352-aac4-4865-8e85-679488900185 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/81> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q6111104 ;
     voc:role "cast member" .
@@ -2107,11 +2165,13 @@ wds:Q42051-894b1f0f-4e82-4f59-6fbb-d01a7300c070 a voc:FilmRole ;
     voc:role "film editor" .
 
 wds:Q42051-92E1CA29-94EA-40DB-8C1D-FA9130053371 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/7> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q2910306 ;
     voc:role "cast member" .
 
 wds:Q42051-98ACDFAE-40EB-4BDB-8956-F1C8062D3B86 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-5937a0816fafd8d1> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q434301 ;
     voc:role "cast member" .
@@ -2128,11 +2188,13 @@ wds:Q42051-A97B3462-9920-4795-8BB7-50F8AB2B63F4 a voc:FilmRole ;
     voc:role "production designer" .
 
 wds:Q42051-B0C4252A-CF2D-41B9-B5A1-F5CFDA30DCC8 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/28> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q438161 ;
     voc:role "cast member" .
 
 wds:Q42051-B7E611E7-A141-4733-A06F-C157453D297C a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-59981076635e9b67> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q38222 ;
     voc:role "cast member" .
@@ -2153,11 +2215,13 @@ wds:Q42051-D75EC5C3-74A0-4C00-8FEB-78540EDBEDB7 a voc:AwardRecognition ;
         wd:Q16224348 .
 
 wds:Q42051-DB744D91-943C-459B-B0DD-281C7483E96C a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-2cb34e19493c976b> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q2369237 ;
     voc:role "cast member" .
 
 wds:Q42051-E57DF7CF-2559-4FA6-802D-7F230634A298 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-cfdea44e40143ab9> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q562973 ;
     voc:role "cast member" .
@@ -2168,6 +2232,7 @@ wds:Q42051-abdcb63a-40c0-b0ab-da38-e093d2cf1188 a voc:FilmRole ;
     voc:role "film editor" .
 
 wds:Q42051-ea8f1f6b-e681-4f1e-9cc1-c7286480a0d8 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/60> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q3324210 ;
     voc:role "cast member" .
@@ -2412,6 +2477,7 @@ wds:Q6074-00f42bc6-4804-2e3e-db43-b647ff09543b a voc:FilmRole ;
     voc:role "producer" .
 
 wds:Q6074-077c215b-4392-cecb-6cf3-7b4e6d7d5ba2 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-e7de167dd5519681> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q12525054 ;
     voc:role "cast member" .
@@ -2422,6 +2488,7 @@ wds:Q6074-08A0060B-4105-4CEA-9538-D609522EF31E a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q6074-1392910b-45a1-87ef-db7c-5cad5cb8408f a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/yodasspecies/20> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q311319 ;
     voc:role "cast member" .
@@ -2432,11 +2499,13 @@ wds:Q6074-1466ACE0-7C25-43FA-A235-C7FCD15E633B a voc:FilmRelease ;
     voc:releaseDate "2015-12-18"^^xsd:date .
 
 wds:Q6074-1D2AE0EE-764E-4FE7-A97A-4ED28C90AC74 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-bdfc0686ca4c58ac> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q271177 ;
     voc:role "cast member" .
 
 wds:Q6074-1a22ad70-42d5-8817-d059-01ae8616a1ea a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-a8c6589b303ce292> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q4547 ;
     voc:role "cast member" .
@@ -2447,6 +2516,7 @@ wds:Q6074-1eaf48b3-4396-b906-d545-25bb6452cb97 a voc:FilmRole ;
     voc:role "producer" .
 
 wds:Q6074-22102e2e-4752-f3be-cfdd-02042ee8983e a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/10> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q165518 ;
     voc:role "cast member" .
@@ -2474,6 +2544,7 @@ wds:Q6074-333F21AD-04A0-41A7-8171-93BA5DA6349D a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q6074-36E45D42-93C5-4332-90A5-CE70AD28BBD6 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/droid/87> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q4886423 ;
     voc:role "cast member" .
@@ -2484,11 +2555,13 @@ wds:Q6074-395EFDDB-693E-4C45-A53D-14EFF6E23C61 a voc:FilmRole ;
     voc:role "film editor" .
 
 wds:Q6074-3C69852E-90F0-4837-8EAB-3B8E3A5AEA37 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-88a3609799df2e58> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q1387430 ;
     voc:role "cast member" .
 
 wds:Q6074-3a06a48a-47f4-e7a0-69c2-bd151a1ea0e9 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-24f3812167f3fad6> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q20974081 ;
     voc:role "cast member" .
@@ -2504,6 +2577,7 @@ wds:Q6074-407b4f22-482b-4ceb-0542-dc869c927edd a voc:AwardRecognition ;
         wd:Q3850525 .
 
 wds:Q6074-4132704A-2E49-4117-ADFC-8B5F08804277 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/5> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q108941 ;
     voc:role "cast member" .
@@ -2515,6 +2589,7 @@ wds:Q6074-42A373D8-7B48-4B47-B937-C7A9DABF4B4B a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q6074-4994E781-E4DC-48D6-A525-C33214CA34B4 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-e8f46529c3d395d4> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q456047 ;
     voc:role "cast member" .
@@ -2532,46 +2607,55 @@ wds:Q6074-4F9684E2-38D3-46B8-AA9A-6C18F4C4A043 a voc:AwardRecognition ;
         wd:Q8512 .
 
 wds:Q6074-4be14019-4759-cf86-efef-abc908600883 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-e89e504e85d41ad2> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q155124 ;
     voc:role "cast member" .
 
 wds:Q6074-50E9E754-7091-47D3-A06D-185313C5A89A a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-6c36c8f0ded08df8> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q16232660 ;
     voc:role "cast member" .
 
 wds:Q6074-54ed5288-4bdc-b2ca-4303-ce7a26dbcce8 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/moncalamari/27> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q7807376 ;
     voc:role "cast member" .
 
 wds:Q6074-567F234A-F1C2-42E3-A103-D8A14F31B515 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-fb37eb3ff860722c> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q3476863 ;
     voc:role "cast member" .
 
 wds:Q6074-5689E204-353A-49D0-8FFD-CDFD4A8DA0DD a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-7fe0362557cd6b7b> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q206922 ;
     voc:role "cast member" .
 
 wds:Q6074-59C8A0A2-AB89-4EE7-801A-0BF3D38831AD a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-edc8fad26f06b0ed> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q5374888 ;
     voc:role "cast member" .
 
 wds:Q6074-5A357B65-3AF7-41D0-8DEB-AD84B28B2C91 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/droid/2> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q441685 ;
     voc:role "cast member" .
 
 wds:Q6074-5B9C53B1-F013-43E9-B4A5-9B9FA5300D23 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-a993295d7f17ee2a> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q4678990 ;
     voc:role "cast member" .
 
 wds:Q6074-5a4ddd1a-4360-441e-87c0-e73d2f8e82a2 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-3075da6af5e0f040> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q544301 ;
     voc:role "cast member" .
@@ -2608,6 +2692,7 @@ wds:Q6074-74A02C4F-CCFE-4303-BCBF-949816F15E89 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q6074-7ceabc67-4409-7227-c889-c045b2d130b3 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/10> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q103894 ;
     voc:role "cast member" .
@@ -2633,41 +2718,49 @@ wds:Q6074-846F05BC-0BBD-47B6-8865-44129D7D48DF a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q6074-89c4f455-4606-39a0-9d47-0e5c7ecd8e09 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-0012bdd28c55e494> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q238464 ;
     voc:role "cast member" .
 
 wds:Q6074-8D8EAA77-0AC3-4026-BF87-FC8959BCB450 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-064c08477fc15fb8> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q19296437 ;
     voc:role "cast member" .
 
 wds:Q6074-969daa0c-4829-95aa-eef9-ee2a13cafe52 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-aca6bacce6d53c56> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q108270 ;
     voc:role "cast member" .
 
 wds:Q6074-97D82359-504F-4C8B-BE90-030712DC0747 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-4b60640272e37961> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q4766879 ;
     voc:role "cast member" .
 
 wds:Q6074-9F77FFBC-43D2-4D3B-85BC-53FF688EA0CE a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-b57bbaa06eaec52a> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q203215 ;
     voc:role "cast member" .
 
 wds:Q6074-9d6a8c37-8d6a-4485-9702-ddb909ee7ac6 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/sullustan/31> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q6848487 ;
     voc:role "cast member" .
 
 wds:Q6074-9db41fd4-4d07-3f9b-eff5-2ac580aad0d0 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-84941ea724622cd5> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q6187270 ;
     voc:role "cast member" .
 
 wds:Q6074-A2A81F66-1C01-455D-892D-6EE414F562CE a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-ce1564b2b8ce5836> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q20724699 ;
     voc:role "cast member" .
@@ -2685,6 +2778,7 @@ wds:Q6074-A71469D7-D403-48C6-89DA-E1C4E36F0163 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q6074-A93B5F93-1547-42AE-8A1C-9A049B9544C4 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/wookiee/13> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q16990705 ;
     voc:role "cast member" .
@@ -2700,6 +2794,7 @@ wds:Q6074-B03AF25F-7B2F-4493-8F4F-C5016897A283 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q6074-B3FE0E27-D5AA-4DA9-912C-4A7EC4405C83 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-8657de0db502a9f5> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q6175481 ;
     voc:role "cast member" .
@@ -2711,6 +2806,7 @@ wds:Q6074-BFEFE899-FE34-407E-B48C-204A60B4450E a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q6074-C0D9CD35-A4F8-4613-8014-5874DB54F966 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-e8cf7b2dcb795d4f> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q7827837 ;
     voc:role "cast member" .
@@ -2727,6 +2823,7 @@ wds:Q6074-C348303D-1462-464C-BE2F-D089A5076040 a voc:FilmRole ;
     voc:role "production designer" .
 
 wds:Q6074-C34EC283-845C-4CBD-8E11-99780A63A43A a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-5fc97ae3eb81853e> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q4491084 ;
     voc:role "cast member" .
@@ -2753,21 +2850,25 @@ wds:Q6074-D8EB8E2C-02BB-4DD8-852A-CB3DCED5FE60 a voc:FilmRole ;
     voc:role "screenwriter" .
 
 wds:Q6074-D9C4140C-86E0-407F-A55B-219409FFBA68 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/droid/87> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q14537 ;
     voc:role "cast member" .
 
 wds:Q6074-DC03FA94-389B-4BCC-9A15-41B815317C14 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-4f82c3b20a4ce06e> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q312051 ;
     voc:role "cast member" .
 
 wds:Q6074-E1315908-B6A5-45DE-9CBE-180A608D34B6 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-acb13062bb3c5253> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q3840847 ;
     voc:role "cast member" .
 
 wds:Q6074-EE0326C4-423E-4D17-9B68-67C88EC1AD9C a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/88> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q440353 ;
     voc:role "cast member" .
@@ -2778,6 +2879,7 @@ wds:Q6074-F0D9405C-FCDA-4398-99AE-DE4F06181B06 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q6074-F43A3D4F-25B2-4F0D-B989-48C5B97B5EEF a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-651e5d750c2d3369> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q312531 ;
     voc:role "cast member" .
@@ -2789,11 +2891,13 @@ wds:Q6074-F9AEBD75-86B6-4BF9-BF0D-BBF0A609F3C6 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:Q6074-b2789cf6-4e6c-6544-5ab7-207e831933ae a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-ca2c52fee0871bd4> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q17487638 ;
     voc:role "cast member" .
 
 wds:Q6074-b30c3b88-4f5b-4edc-4e20-6772b47a04e1 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-b31ef613dfa4d87d> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q709329 ;
     voc:role "cast member" .
@@ -2818,16 +2922,19 @@ wds:Q6074-cde3bdfc-4c2e-7dac-3d88-c303ae371b48 a voc:FilmRole ;
     voc:role "screenwriter" .
 
 wds:Q6074-d3c1d1a2-499d-c4a2-f3f0-a7386d2c1ee9 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-cb6accb176e4eabd> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q309592 ;
     voc:role "cast member" .
 
 wds:Q6074-d69c03ba-4b0f-9528-37df-24dbc779d621 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-f0cb86b391f4840b> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q19896733 ;
     voc:role "cast member" .
 
 wds:Q6074-e9981f10-4f92-ee03-5bd4-ae934e6db0dd a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-06c25404d3161033> ;
     voc:film <https://swapi.co/resource/film/7> ;
     voc:person wd:Q2350460 ;
     voc:role "cast member" .
@@ -2979,11 +3086,13 @@ wds:q165713-21D0C423-714C-4482-A991-0AC443D0045C a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:q165713-27C8CF69-E92F-453E-974B-88B51FC832CA a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-945b1171862ba1b8> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q313020 ;
     voc:role "cast member" .
 
 wds:q165713-2D14BF9D-0CCB-4D66-859E-647BB78FDBDE a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-f9d66c679349e923> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q42581 ;
     voc:role "cast member" .
@@ -3042,6 +3151,7 @@ wds:q165713-78EC8B03-6CE4-4F72-B680-49CA89D72F0D a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:q165713-91DC1784-EE49-430A-B3C0-AD02136D3784 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-6fd4b6b14b712b71> ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:person wd:Q193628 ;
     voc:role "cast member" .
@@ -3086,6 +3196,7 @@ wds:q165713-E14F75DB-8E1D-461B-8989-2FD52ADA0974 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:q17738-0061A404-C555-426F-B3BB-1BF324DE638B a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/12> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q309589 ;
     voc:role "cast member" .
@@ -3102,11 +3213,13 @@ wds:q17738-0B07E182-E307-4A21-A3C3-0AB208288421 a voc:FilmRole ;
     voc:role "screenwriter" .
 
 wds:q17738-1275AC31-F145-4D4F-9DAF-5E7013BF99BD a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-96cd2451644aac3c> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q367085 ;
     voc:role "cast member" .
 
 wds:q17738-14302895-6D22-477B-98F1-9D8CEA387E1B a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/5> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q108941 ;
     voc:role "cast member" .
@@ -3123,6 +3236,7 @@ wds:q17738-5621E8ED-C568-4630-A1EC-6BFBC489D962 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:q17738-6250D6F7-D8BF-4283-9AB7-7767D48341E6 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/7> ;
     voc:film <https://swapi.co/resource/film/1> ;
     voc:person wd:Q512456 ;
     voc:role "cast member" .
@@ -3219,6 +3333,7 @@ wds:q181069-48E347D0-DDBC-407F-B0D4-5B1BF3908A3F a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:q181069-5008B14D-F3AC-4084-88FF-730C8E8BCCC3 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/67> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q180338 ;
     voc:role "cast member" .
@@ -3265,6 +3380,7 @@ wds:q181069-CC60DA88-418C-4612-9180-357900B99ACA a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:q181069-CF1D953A-463E-4175-B226-93CEE0045EA0 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/68> ;
     voc:film <https://swapi.co/resource/film/5> ;
     voc:person wd:Q73416 ;
     voc:role "cast member" .
@@ -3302,6 +3418,7 @@ wds:q181795-129112B3-1B15-4A05-A1A7-01DF403D9D99 a voc:FilmRole ;
     voc:role "director of photography" .
 
 wds:q181795-1D1195F9-72F9-4423-B8AB-C5B89DA3BC89 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-87d55bb27770fac4> ;
     voc:film <https://swapi.co/resource/film/2> ;
     voc:person wd:Q499644 ;
     voc:role "cast member" .
@@ -3381,6 +3498,7 @@ wds:q181795-CFB79C1A-7F01-4544-9E1D-FE6381723FE8 a voc:FilmRole ;
     voc:role "director" .
 
 wds:q181795-D7A3DBA6-C581-4732-B3A8-CF22F3DE4920 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/5> ;
     voc:film <https://swapi.co/resource/film/2> ;
     voc:person wd:Q108941 ;
     voc:role "cast member" .
@@ -3416,11 +3534,13 @@ wds:q181803-1626A165-D128-47D2-8FD2-CC73505DFA64 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:q181803-22155FC7-C030-4DA5-98D8-AE16E688CE74 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/11> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q532184 ;
     voc:role "cast member" .
 
 wds:q181803-2820D60E-5F63-47A7-B30E-58733B88D10D a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/5> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q108941 ;
     voc:role "cast member" .
@@ -3459,6 +3579,7 @@ wds:q181803-8E23DADC-5AC9-41D2-ACC3-6B9DC025BF50 a voc:FilmRole ;
     voc:role "director" .
 
 wds:q181803-9B938CBD-6344-4E36-89F0-8EBEBF29E1B1 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-448999f317968276> ;
     voc:film <https://swapi.co/resource/film/3> ;
     voc:person wd:Q3742364 ;
     voc:role "cast member" .
@@ -3545,6 +3666,7 @@ wds:q42051-5B7831AA-77ED-4504-9ACB-B20EB622B974 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:q42051-6A7227F8-D673-433E-A80A-4C123496186B a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/67> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q180338 ;
     voc:role "cast member" .
@@ -3561,6 +3683,7 @@ wds:q42051-6E71DA9B-9534-4B75-A2B9-B091EB3349EB a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:q42051-74FB8C2D-B1EF-4213-90DF-D34A305BF203 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/human/68> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q73416 ;
     voc:role "cast member" .
@@ -3583,6 +3706,7 @@ wds:q42051-A741416B-A535-44F8-BE68-9297315347EF a voc:FilmRole ;
     voc:role "producer" .
 
 wds:q42051-BF687523-BB43-49A0-A7E3-88DE040EB711 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-9ec761ec0d38af99> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q529851 ;
     voc:role "cast member" .
@@ -3594,6 +3718,7 @@ wds:q42051-C39EDA0E-6E77-4B44-A9F0-4046F4B23F87 a voc:FilmRole ;
     voc:role "cast member" .
 
 wds:q42051-E11B6504-C779-4320-B302-FEE35883BAE1 a voc:FilmRole ;
+    voc:character <https://swapi.co/resource/character/extended-a877c2d03373655b> ;
     voc:film <https://swapi.co/resource/film/6> ;
     voc:person wd:Q466150 ;
     voc:role "cast member" .
@@ -3973,8 +4098,7 @@ wd:Q16224348 a voc:Person ;
 
 wd:Q16232660 a voc:Person ;
     rdfs:label "Hannah John-Kamen"@en ;
-    voc:birthDate "1989-09-06"^^xsd:date,
-        "1989-09-07"^^xsd:date ;
+    voc:birthDate "1989-09-07"^^xsd:date ;
     voc:birthPlace wd:Q4766131 ;
     voc:citizenOf wd:Q145 ;
     voc:desc "British actress"@en ;
@@ -4065,8 +4189,7 @@ wd:Q1699385 a voc:Person ;
 
 wd:Q1700477 a voc:Person ;
     rdfs:label "John Hollis"@en ;
-    voc:birthDate "1927-11-12"^^xsd:date,
-        "1931-01-24"^^xsd:date ;
+    voc:birthDate "1927-11-12"^^xsd:date ;
     voc:birthPlace wd:Q23092 ;
     voc:citizenOf wd:Q145 ;
     voc:desc "British actor"@en ;
@@ -7129,25 +7252,285 @@ wd:Q993164 a voc:Location ;
     rdfs:label "Epsom"@en ;
     voc:country wd:Q145 .
 
-<https://swapi.co/resource/human/42> a voc:Character,
-        voc:Human ;
-    rdfs:label "Quarsh Panaka" ;
-    voc:birthYear "62BBY" ;
-    voc:eyeColor "brown" ;
-    voc:film <https://swapi.co/resource/film/4> ;
-    voc:gender "male" ;
-    voc:hairColor "black" ;
-    voc:height 183.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/8> ;
-    voc:skinColor "dark" .
+<https://swapi.co/resource/character/extended-0012bdd28c55e494> a voc:Character ;
+    rdfs:label "Unkar Plutt"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
 
-<https://swapi.co/resource/human/88> a voc:Character,
-        voc:Human ;
-    rdfs:label "Captain Phasma" ;
-    voc:desc "Captain Phasma is a fictional character in the Star Wars franchise, portrayed by Gwendoline Christie. Introduced in Star Wars: The Force Awakens (2015), the first film in the Star Wars sequel trilogy, Phasma is the commander of the First Orders force of stormtroopers. Christie confirmed that the character would reappear in the next of the trilogys films, Star Wars: The Last Jedi. The character also made an additional appearance in Before the Awakening, an anthology book set before the events of The Force Awakens. J. J. Abrams created Phasma from an armor design originally developed for Kylo Ren and named her after the 1979 horror film Phantasm. The character was originally conceived as male before being changed to female. Phasma appeared prominently in promotion and marketing for The Force Awakens, but the characters ultimately minor role in the film was the subject of criticism. Nonetheless, merchandise featuring the character found success and her figure was the bestselling of all Force Awakens action figures on Amazon.co.uk." ;
-    voc:film <https://swapi.co/resource/film/7> ;
-    voc:gender "female" ;
-    voc:homeworld <https://swapi.co/resource/planet/28> .
+<https://swapi.co/resource/character/extended-042df0f905c0eb11> a voc:Character ;
+    rdfs:label "General Dodonna"@en ;
+    voc:film <https://swapi.co/resource/film/1> .
+
+<https://swapi.co/resource/character/extended-064c08477fc15fb8> a voc:Character ;
+    rdfs:label "Bar Patron"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-06c25404d3161033> a voc:Character ;
+    rdfs:label "Razoo Qin-Fee"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-1eaacaeeb8f5456c> a voc:Character ;
+    rdfs:label "Malakili"@en ;
+    voc:film <https://swapi.co/resource/film/3> .
+
+<https://swapi.co/resource/character/extended-24f3812167f3fad6> a voc:Character ;
+    rdfs:label "Min Sakul"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-24f6e906427f994b> a voc:Character ;
+    rdfs:label "Major Derlin"@en ;
+    voc:film <https://swapi.co/resource/film/2> .
+
+<https://swapi.co/resource/character/extended-2cb34e19493c976b> a voc:Character ;
+    rdfs:label "Captain Colton"@en ;
+    voc:film <https://swapi.co/resource/film/6> .
+
+<https://swapi.co/resource/character/extended-3075da6af5e0f040> a voc:Character ;
+    rdfs:label "Stormtrooper"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-311e3be837d51034> a voc:Character ;
+    rdfs:label "Giddean Danu"@en ;
+    voc:film <https://swapi.co/resource/film/6> .
+
+<https://swapi.co/resource/character/extended-423b5779137465cf> a voc:Character ;
+    rdfs:label "TC-14"@en ;
+    voc:film <https://swapi.co/resource/film/4> .
+
+<https://swapi.co/resource/character/extended-43e56fac9b0748a2> a voc:Character ;
+    rdfs:label "Sola Naberrie"@en ;
+    voc:film <https://swapi.co/resource/film/6> .
+
+<https://swapi.co/resource/character/extended-448999f317968276> a voc:Character ;
+    rdfs:label "Oola"@en ;
+    voc:film <https://swapi.co/resource/film/3> .
+
+<https://swapi.co/resource/character/extended-4b60640272e37961> a voc:Character ;
+    rdfs:label "Bazine Netal"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-4f82c3b20a4ce06e> a voc:Character ;
+    rdfs:label "Admiral Statura"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-5706310124da654d> a voc:Character ;
+    rdfs:label "Zev Senesca"@en ;
+    voc:film <https://swapi.co/resource/film/2> .
+
+<https://swapi.co/resource/character/extended-5937a0816fafd8d1> a voc:Character ;
+    rdfs:label "Nee Alavar"@en ;
+    voc:film <https://swapi.co/resource/film/6> .
+
+<https://swapi.co/resource/character/extended-59981076635e9b67> a voc:Character ;
+    rdfs:label "Baron Papanoida"@en ;
+    voc:film <https://swapi.co/resource/film/6> .
+
+<https://swapi.co/resource/character/extended-5b77b67b0eece2f1> a voc:Character ;
+    rdfs:label "Republic Cruiser Captain"@en ;
+    voc:film <https://swapi.co/resource/film/4> .
+
+<https://swapi.co/resource/character/extended-5fc97ae3eb81853e> a voc:Character ;
+    rdfs:label "First Order Officer"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-651e5d750c2d3369> a voc:Character ;
+    rdfs:label "First Order Officer"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-6c36c8f0ded08df8> a voc:Character ;
+    rdfs:label "First Order Officer"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-6fd257796bdc6e5b> a voc:Character ;
+    rdfs:label "Bana Breemu"@en ;
+    voc:film <https://swapi.co/resource/film/6> .
+
+<https://swapi.co/resource/character/extended-6fd4b6b14b712b71> a voc:Character ;
+    rdfs:label "Saché"@en ;
+    voc:film <https://swapi.co/resource/film/4> .
+
+<https://swapi.co/resource/character/extended-7c5f2fd9aaca8455> a voc:Character ;
+    rdfs:label "Ewok"@en ;
+    voc:film <https://swapi.co/resource/film/3> .
+
+<https://swapi.co/resource/character/extended-7d0a3ae7b6bb0a3d> a voc:Character ;
+    rdfs:label "Naboo Fighter Pilot"@en ;
+    voc:film <https://swapi.co/resource/film/4> .
+
+<https://swapi.co/resource/character/extended-7eef97f07f0a2f40> a voc:Character ;
+    rdfs:label "Fighter Pilot"@en ;
+    voc:film <https://swapi.co/resource/film/4> .
+
+<https://swapi.co/resource/character/extended-7fe0362557cd6b7b> a voc:Character ;
+    rdfs:label "Snoke"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-83efbacb2d4a405a> a voc:Character ;
+    rdfs:label "Elan Sleazebaggano"@en ;
+    voc:film <https://swapi.co/resource/film/5> .
+
+<https://swapi.co/resource/character/extended-84941ea724622cd5> a voc:Character ;
+    rdfs:label "Jess Pava"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-8657de0db502a9f5> a voc:Character ;
+    rdfs:label "First Order Officer"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-87d55bb27770fac4> a voc:Character ;
+    rdfs:label "General Veers"@en ;
+    voc:film <https://swapi.co/resource/film/2> .
+
+<https://swapi.co/resource/character/extended-88a3609799df2e58> a voc:Character ;
+    rdfs:label "Colonel Kaplan"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-8b9b0b3f792de8a6> a voc:Character ;
+    rdfs:label "Jira"@en ;
+    voc:film <https://swapi.co/resource/film/4> .
+
+<https://swapi.co/resource/character/extended-8ffadc5dbafff27f> a voc:Character ;
+    rdfs:label "InCom Engineer"@en ;
+    voc:film <https://swapi.co/resource/film/1> .
+
+<https://swapi.co/resource/character/extended-945b1171862ba1b8> a voc:Character ;
+    rdfs:label "Palace Guard"@en ;
+    voc:film <https://swapi.co/resource/film/4> .
+
+<https://swapi.co/resource/character/extended-96cd2451644aac3c> a voc:Character ;
+    rdfs:label "Admiral Motti"@en ;
+    voc:film <https://swapi.co/resource/film/1> .
+
+<https://swapi.co/resource/character/extended-9ec761ec0d38af99> a voc:Character ;
+    rdfs:label "Clone Trooper"@en ;
+    voc:film <https://swapi.co/resource/film/6> .
+
+<https://swapi.co/resource/character/extended-a1e57a08efa0ab2d> a voc:Character ;
+    rdfs:label "COO-2180"@en ;
+    voc:film <https://swapi.co/resource/film/5> .
+
+<https://swapi.co/resource/character/extended-a3f7651f76c0c43d> a voc:Character ;
+    rdfs:label "Fode"@en ;
+    voc:film <https://swapi.co/resource/film/4> .
+
+<https://swapi.co/resource/character/extended-a6eecbaad1e77d1d> a voc:Character ;
+    rdfs:label "Gold Leader"@en ;
+    voc:film <https://swapi.co/resource/film/1> .
+
+<https://swapi.co/resource/character/extended-a877c2d03373655b> a voc:Character ;
+    rdfs:label "Queen Apailana"@en ;
+    voc:film <https://swapi.co/resource/film/6> .
+
+<https://swapi.co/resource/character/extended-a8c6589b303ce292> a voc:Character ;
+    rdfs:label "Stormtrooper"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-a993295d7f17ee2a> a voc:Character ;
+    rdfs:label "Kylo Ren"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-aca6bacce6d53c56> a voc:Character ;
+    rdfs:label "Wollivan"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-acb13062bb3c5253> a voc:Character ;
+    rdfs:label "Maz Kanata"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-b31ef613dfa4d87d> a voc:Character ;
+    rdfs:label "Teedo"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-b57bbaa06eaec52a> a voc:Character ;
+    rdfs:label "Lor San Tekka"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-bdfc0686ca4c58ac> a voc:Character ;
+    rdfs:label "Doctor Kalonia"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-ca2c52fee0871bd4> a voc:Character ;
+    rdfs:label "Kaydel Ko Connix"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-cad1dafa8fe5e24a> a voc:Character ;
+    rdfs:label "Wald"@en ;
+    voc:film <https://swapi.co/resource/film/4> .
+
+<https://swapi.co/resource/character/extended-cb6accb176e4eabd> a voc:Character ;
+    rdfs:label "Snap Wexley"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-cc9d1847edce19bc> a voc:Character ;
+    rdfs:label "General Madine"@en ;
+    voc:film <https://swapi.co/resource/film/3> .
+
+<https://swapi.co/resource/character/extended-cdde0182d756fa47> a voc:Character ;
+    rdfs:label "Dak Ralter"@en ;
+    voc:film <https://swapi.co/resource/film/2> .
+
+<https://swapi.co/resource/character/extended-ce1564b2b8ce5836> a voc:Character ;
+    rdfs:label "Knight of Ren"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-d02c1291685839a2> a voc:Character ;
+    rdfs:label "Queen Breha Organa"@en ;
+    voc:film <https://swapi.co/resource/film/6> .
+
+<https://swapi.co/resource/character/extended-d21695bcaca175d8> a voc:Character ;
+    rdfs:label "Captain Needa"@en ;
+    voc:film <https://swapi.co/resource/film/2> .
+
+<https://swapi.co/resource/character/extended-d8c020d30005bddb> a voc:Character ;
+    rdfs:label "Romba"@en ;
+    voc:film <https://swapi.co/resource/film/3> .
+
+<https://swapi.co/resource/character/extended-dbc06dcda239508a> a voc:Character ;
+    rdfs:label "Admiral Ozzel"@en ;
+    voc:film <https://swapi.co/resource/film/2> .
+
+<https://swapi.co/resource/character/extended-e7de167dd5519681> a voc:Character ;
+    rdfs:label "Tasu Leech"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-e89e504e85d41ad2> a voc:Character ;
+    rdfs:label "Stormtrooper"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-e8cf7b2dcb795d4f> a voc:Character ;
+    rdfs:label "Bastian"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-e8f46529c3d395d4> a voc:Character ;
+    rdfs:label "General Hux"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-ec67f3b42834f0f0> a voc:Character ;
+    rdfs:label "General Willard"@en ;
+    voc:film <https://swapi.co/resource/film/1> .
+
+<https://swapi.co/resource/character/extended-edc8fad26f06b0ed> a voc:Character ;
+    rdfs:label "Brance"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-f0cb86b391f4840b> a voc:Character ;
+    rdfs:label "Korr Sella"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
+
+<https://swapi.co/resource/character/extended-f1c658db2c25831a> a voc:Character ;
+    rdfs:label "Hermione Bagwa"@en ;
+    voc:film <https://swapi.co/resource/film/5> .
+
+<https://swapi.co/resource/character/extended-f754ef85adeef16d> a voc:Character ;
+    rdfs:label "Moff Jerjerrod"@en ;
+    voc:film <https://swapi.co/resource/film/3> .
+
+<https://swapi.co/resource/character/extended-f9d66c679349e923> a voc:Character ;
+    rdfs:label "Sabé"@en ;
+    voc:film <https://swapi.co/resource/film/4> .
+
+<https://swapi.co/resource/character/extended-fb37eb3ff860722c> a voc:Character ;
+    rdfs:label "Lieutenant Mitaka"@en ;
+    voc:film <https://swapi.co/resource/film/7> .
 
 <https://swapi.co/resource/planet/22> a voc:Planet ;
     rdfs:label "Corellia" ;
@@ -8124,83 +8507,25 @@ wd:Q96 a voc:Country ;
     voc:skinColor "red",
         "white" .
 
-<https://swapi.co/resource/droid/87> a voc:Character,
-        voc:Droid ;
-    rdfs:label "BB8" ;
-    voc:degree "Astromech droid"^^xsd:string ;
-    voc:desc "BB-8 (or Beebee-Ate) is a droid character in the Star Wars franchise, first appearing in the 2015 film Star Wars: The Force Awakens. Spherical with a free-moving domed head, BB-8 is portrayed by both a rod puppet and a remote-controlled robotic unit." ;
-    voc:eyeColor "black" ;
-    voc:film <https://swapi.co/resource/film/7> ;
-    voc:homeworld <https://swapi.co/resource/planet/28> .
-
-<https://swapi.co/resource/dug/41> a voc:Character,
-        voc:Dug ;
-    rdfs:label "Sebulba" ;
-    voc:eyeColor "orange" ;
-    voc:film <https://swapi.co/resource/film/4> ;
-    voc:gender "male" ;
-    voc:height 112.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/35> ;
-    voc:mass 40.0 ;
-    voc:skinColor "grey",
-        "red" .
-
-<https://swapi.co/resource/ewok/30> a voc:Character,
-        voc:Ewok ;
-    rdfs:label "Wicket Systri Warrick" ;
-    voc:birthYear "8BBY" ;
-    voc:eyeColor "brown" ;
-    voc:film <https://swapi.co/resource/film/3> ;
-    voc:gender "male" ;
-    voc:hairColor "brown" ;
-    voc:height 88.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/7> ;
-    voc:mass 20.0 ;
-    voc:skinColor "brown" .
-
-<https://swapi.co/resource/gungan/37> a voc:Character,
-        voc:Gungan ;
-    rdfs:label "Roos Tarpals" ;
-    voc:eyeColor "orange" ;
-    voc:film <https://swapi.co/resource/film/4> ;
-    voc:gender "male" ;
-    voc:height 224.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/8> ;
-    voc:mass 82.0 ;
-    voc:skinColor "grey" .
-
-<https://swapi.co/resource/gungan/38> a voc:Character,
-        voc:Gungan ;
-    rdfs:label "Rugor Nass" ;
-    voc:eyeColor "orange" ;
-    voc:film <https://swapi.co/resource/film/4> ;
-    voc:gender "male" ;
-    voc:height 206.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/8> ;
-    voc:skinColor "green" .
-
-<https://swapi.co/resource/human/39> a voc:Character,
+<https://swapi.co/resource/human/42> a voc:Character,
         voc:Human ;
-    rdfs:label "Ric Olié" ;
-    voc:eyeColor "blue" ;
+    rdfs:label "Quarsh Panaka" ;
+    voc:birthYear "62BBY" ;
+    voc:eyeColor "brown" ;
     voc:film <https://swapi.co/resource/film/4> ;
     voc:gender "male" ;
-    voc:hairColor "brown" ;
+    voc:hairColor "black" ;
     voc:height 183.0 ;
     voc:homeworld <https://swapi.co/resource/planet/8> ;
-    voc:skinColor "fair" ;
-    voc:starship <https://swapi.co/resource/starship/40> .
+    voc:skinColor "dark" .
 
-<https://swapi.co/resource/human/61> a voc:Character,
+<https://swapi.co/resource/human/88> a voc:Character,
         voc:Human ;
-    rdfs:label "Cordé" ;
-    voc:eyeColor "brown" ;
-    voc:film <https://swapi.co/resource/film/5> ;
+    rdfs:label "Captain Phasma" ;
+    voc:desc "Captain Phasma is a fictional character in the Star Wars franchise, portrayed by Gwendoline Christie. Introduced in Star Wars: The Force Awakens (2015), the first film in the Star Wars sequel trilogy, Phasma is the commander of the First Orders force of stormtroopers. Christie confirmed that the character would reappear in the next of the trilogys films, Star Wars: The Last Jedi. The character also made an additional appearance in Before the Awakening, an anthology book set before the events of The Force Awakens. J. J. Abrams created Phasma from an armor design originally developed for Kylo Ren and named her after the 1979 horror film Phantasm. The character was originally conceived as male before being changed to female. Phasma appeared prominently in promotion and marketing for The Force Awakens, but the characters ultimately minor role in the film was the subject of criticism. Nonetheless, merchandise featuring the character found success and her figure was the bestselling of all Force Awakens action figures on Amazon.co.uk." ;
+    voc:film <https://swapi.co/resource/film/7> ;
     voc:gender "female" ;
-    voc:hairColor "brown" ;
-    voc:height 157.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/8> ;
-    voc:skinColor "light" .
+    voc:homeworld <https://swapi.co/resource/planet/28> .
 
 <https://swapi.co/resource/kaminoan/72> a voc:Character,
         voc:Kaminoan ;
@@ -8750,33 +9075,56 @@ wd:Q948 a voc:Country ;
     voc:homeworld <https://swapi.co/resource/planet/50> ;
     voc:skinColor "blue" .
 
-<https://swapi.co/resource/human/12> a voc:Character,
-        voc:Human ;
-    rdfs:label "Wilhuff Tarkin" ;
-    voc:birthYear "64BBY" ;
-    voc:desc "Governor Wilhuff \"Grand Moff\" Tarkin, is a fictional character in the Star Wars franchise, first portrayed by Peter Cushing in the 1977 film Star Wars. He is the commander of the Death Star, the Galactic Empire\\s dwarf planet-sized super weapon. The character has been called \"one of the most formidable villains in Star Wars history.\"" ;
-    voc:eyeColor "blue" ;
-    voc:film <https://swapi.co/resource/film/1>,
-        <https://swapi.co/resource/film/6> ;
-    voc:gender "male" ;
-    voc:hairColor "auburn",
-        "grey" ;
-    voc:height 180.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/21> ;
-    voc:skinColor "fair" .
+<https://swapi.co/resource/character/extended-309f3de98ba11e21> a voc:Character ;
+    rdfs:label "Admiral Piett"@en ;
+    voc:film <https://swapi.co/resource/film/2>,
+        <https://swapi.co/resource/film/3> .
 
-<https://swapi.co/resource/human/19> a voc:Character,
-        voc:Human ;
-    rdfs:label "Jek Tono Porkins" ;
-    voc:eyeColor "blue" ;
-    voc:film <https://swapi.co/resource/film/1> ;
+<https://swapi.co/resource/dug/41> a voc:Character,
+        voc:Dug ;
+    rdfs:label "Sebulba" ;
+    voc:eyeColor "orange" ;
+    voc:film <https://swapi.co/resource/film/4> ;
+    voc:gender "male" ;
+    voc:height 112.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/35> ;
+    voc:mass 40.0 ;
+    voc:skinColor "grey",
+        "red" .
+
+<https://swapi.co/resource/ewok/30> a voc:Character,
+        voc:Ewok ;
+    rdfs:label "Wicket Systri Warrick" ;
+    voc:birthYear "8BBY" ;
+    voc:eyeColor "brown" ;
+    voc:film <https://swapi.co/resource/film/3> ;
     voc:gender "male" ;
     voc:hairColor "brown" ;
-    voc:height 180.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/26> ;
-    voc:mass 110.0 ;
-    voc:skinColor "fair" ;
-    voc:starship <https://swapi.co/resource/starship/12> .
+    voc:height 88.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/7> ;
+    voc:mass 20.0 ;
+    voc:skinColor "brown" .
+
+<https://swapi.co/resource/gungan/37> a voc:Character,
+        voc:Gungan ;
+    rdfs:label "Roos Tarpals" ;
+    voc:eyeColor "orange" ;
+    voc:film <https://swapi.co/resource/film/4> ;
+    voc:gender "male" ;
+    voc:height 224.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/8> ;
+    voc:mass 82.0 ;
+    voc:skinColor "grey" .
+
+<https://swapi.co/resource/gungan/38> a voc:Character,
+        voc:Gungan ;
+    rdfs:label "Rugor Nass" ;
+    voc:eyeColor "orange" ;
+    voc:film <https://swapi.co/resource/film/4> ;
+    voc:gender "male" ;
+    voc:height 206.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/8> ;
+    voc:skinColor "green" .
 
 <https://swapi.co/resource/human/26> a voc:Character,
         voc:Human ;
@@ -8791,30 +9139,6 @@ wd:Q948 a voc:Country ;
     voc:mass 79.0 ;
     voc:skinColor "light" .
 
-<https://swapi.co/resource/human/28> a voc:Character,
-        voc:Human ;
-    rdfs:label "Mon Mothma" ;
-    voc:birthYear "48BBY" ;
-    voc:desc "Star Wars character"@en ;
-    voc:eyeColor "blue" ;
-    voc:film <https://swapi.co/resource/film/3> ;
-    voc:gender "female" ;
-    voc:hairColor "auburn" ;
-    voc:height 150.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/32> ;
-    voc:skinColor "fair" .
-
-<https://swapi.co/resource/human/29> a voc:Character,
-        voc:Human ;
-    rdfs:label "Arvel Crynyd" ;
-    voc:eyeColor "brown" ;
-    voc:film <https://swapi.co/resource/film/3> ;
-    voc:gender "male" ;
-    voc:hairColor "brown" ;
-    voc:homeworld <https://swapi.co/resource/planet/28> ;
-    voc:skinColor "fair" ;
-    voc:starship <https://swapi.co/resource/starship/28> .
-
 <https://swapi.co/resource/human/34> a voc:Character,
         voc:Human ;
     rdfs:label "Finis Valorum" ;
@@ -8828,18 +9152,28 @@ wd:Q948 a voc:Country ;
     voc:homeworld <https://swapi.co/resource/planet/9> ;
     voc:skinColor "fair" .
 
-<https://swapi.co/resource/human/60> a voc:Character,
+<https://swapi.co/resource/human/39> a voc:Character,
         voc:Human ;
-    rdfs:label "Gregar Typho" ;
+    rdfs:label "Ric Olié" ;
+    voc:eyeColor "blue" ;
+    voc:film <https://swapi.co/resource/film/4> ;
+    voc:gender "male" ;
+    voc:hairColor "brown" ;
+    voc:height 183.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/8> ;
+    voc:skinColor "fair" ;
+    voc:starship <https://swapi.co/resource/starship/40> .
+
+<https://swapi.co/resource/human/61> a voc:Character,
+        voc:Human ;
+    rdfs:label "Cordé" ;
     voc:eyeColor "brown" ;
     voc:film <https://swapi.co/resource/film/5> ;
-    voc:gender "male" ;
-    voc:hairColor "black" ;
-    voc:height 185.0 ;
+    voc:gender "female" ;
+    voc:hairColor "brown" ;
+    voc:height 157.0 ;
     voc:homeworld <https://swapi.co/resource/planet/8> ;
-    voc:mass 85.0 ;
-    voc:skinColor "dark" ;
-    voc:starship <https://swapi.co/resource/starship/39> .
+    voc:skinColor "light" .
 
 <https://swapi.co/resource/human/62> a voc:Character,
         voc:Human ;
@@ -8865,20 +9199,6 @@ wd:Q948 a voc:Country ;
     voc:height 165.0 ;
     voc:homeworld <https://swapi.co/resource/planet/8> ;
     voc:skinColor "light" .
-
-<https://swapi.co/resource/human/68> a voc:Character,
-        voc:Human ;
-    rdfs:label "Bail Prestor Organa" ;
-    voc:birthYear "67BBY" ;
-    voc:desc "Senator Bail Prestor Organa of Alderaan, is a fictional character in the Star Wars franchise, portrayed by actor Jimmy Smits in Attack of the Clones (2002), Revenge of the Sith (2005), and Rogue One (2016). He is the senator from the planet Alderaan, one of the founding members of the Rebel Alliance, and the adoptive father of Leia Organa, a main character in the franchise." ;
-    voc:eyeColor "brown" ;
-    voc:film <https://swapi.co/resource/film/5>,
-        <https://swapi.co/resource/film/6> ;
-    voc:gender "male" ;
-    voc:hairColor "black" ;
-    voc:height 191.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/2> ;
-    voc:skinColor "tan" .
 
 <https://swapi.co/resource/human/69> a voc:Character,
         voc:Human ;
@@ -8906,19 +9226,6 @@ wd:Q948 a voc:Country ;
     voc:homeworld <https://swapi.co/resource/planet/9> ;
     voc:skinColor "fair" .
 
-<https://swapi.co/resource/human/81> a voc:Character,
-        voc:Human ;
-    rdfs:label "Raymus Antilles" ;
-    voc:eyeColor "brown" ;
-    voc:film <https://swapi.co/resource/film/1>,
-        <https://swapi.co/resource/film/6> ;
-    voc:gender "male" ;
-    voc:hairColor "brown" ;
-    voc:height 188.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/2> ;
-    voc:mass 79.0 ;
-    voc:skinColor "light" .
-
 <https://swapi.co/resource/human/84> a voc:Character,
         voc:Human ;
     rdfs:label "Finn" ;
@@ -8941,21 +9248,6 @@ wd:Q948 a voc:Country ;
     voc:homeworld <https://swapi.co/resource/planet/28> ;
     voc:skinColor "light" .
 
-<https://swapi.co/resource/human/9> a voc:Character,
-        voc:Human ;
-    rdfs:label "Biggs Darklighter" ;
-    voc:birthYear "24BBY" ;
-    voc:desc "Rogue Squadron is a starfighter squadron in the Star Wars franchise. Many surviving members of Red Squadron, the X-wing attack force that Luke Skywalker joins during the Battle of Yavin in Star Wars Episode IV: A New Hope (1977), later join Rogue Squadron. The squadron appears in The Empire Strikes Back (1980) as Rogue Group. In the 2016 film Rogue One, Rebel fighters on a suicide mission to steal the plans for the Death Star self-identify as \"Rogue One\", a possible precursor to Rogue Squadron.1, Rogue Squadron is prominently featured in the comic book series Star Wars: X-wing, the ten-volume novel series Star Wars: X-wing, and the video game series Star Wars: Rogue Squadron. The unit is depicted as consisting of \"the best pilots and the best fighters\"." ;
-    voc:eyeColor "brown" ;
-    voc:film <https://swapi.co/resource/film/1> ;
-    voc:gender "male" ;
-    voc:hairColor "black" ;
-    voc:height 183.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/1> ;
-    voc:mass 84.0 ;
-    voc:skinColor "light" ;
-    voc:starship <https://swapi.co/resource/starship/12> .
-
 <https://swapi.co/resource/iktotchi/56> a voc:Character,
         voc:Iktotchi ;
     rdfs:label "Saesee Tiin" ;
@@ -8966,17 +9258,6 @@ wd:Q948 a voc:Country ;
     voc:height 188.0 ;
     voc:homeworld <https://swapi.co/resource/planet/47> ;
     voc:skinColor "pale" .
-
-<https://swapi.co/resource/kaminoan/73> a voc:Character,
-        voc:Kaminoan ;
-    rdfs:label "Taun We" ;
-    voc:desc "Star Wars character"@en ;
-    voc:eyeColor "black" ;
-    voc:film <https://swapi.co/resource/film/5> ;
-    voc:gender "female" ;
-    voc:height 213.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/10> ;
-    voc:skinColor "grey" .
 
 <https://swapi.co/resource/mirialan/64> a voc:Character,
         voc:Mirialan ;
@@ -8991,19 +9272,6 @@ wd:Q948 a voc:Country ;
     voc:homeworld <https://swapi.co/resource/planet/51> ;
     voc:mass 56.2 ;
     voc:skinColor "yellow" .
-
-<https://swapi.co/resource/moncalamari/27> a voc:Character,
-        voc:Moncalamari ;
-    rdfs:label "Ackbar" ;
-    voc:birthYear "41BBY" ;
-    voc:eyeColor "orange" ;
-    voc:film <https://swapi.co/resource/film/3>,
-        <https://swapi.co/resource/film/7> ;
-    voc:gender "male" ;
-    voc:height 180.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/31> ;
-    voc:mass 83.0 ;
-    voc:skinColor "brown mottle" .
 
 <https://swapi.co/resource/pauan/83> a voc:Character,
         voc:Pauan ;
@@ -9062,19 +9330,6 @@ wd:Q948 a voc:Country ;
     voc:pilot <https://swapi.co/resource/human/10>,
         <https://swapi.co/resource/keldor/58> ;
     voc:starshipClass "Starfighter" .
-
-<https://swapi.co/resource/sullustan/31> a voc:Character,
-        voc:Sullustan ;
-    rdfs:label "Nien Nunb" ;
-    voc:desc "Nien Nunb is a fictional character in the Star Wars franchise. Introduced in the 1983 film Return of the Jedi, he was brought to life both as a puppet and a costumed actor during the film. Nunb was puppeteered by Mike Quinn and was portrayed by Richard Bonehill in wide shots. The character was voiced by Kipsang Rotich, a Kenyan student who spoke in his native Kalenjin language, as well as in the Kikuyu language. Quinn and Rotich returned to the role for the 2015 film Star Wars: The Force Awakens, with the former confirmed for the 2017 film Star Wars: The Last Jedi. Within the fictional Star Wars universe, Nien Nunb was an arms dealer of the Sullustan species who joined the Alliance to Restore the Republic during the Galactic Civil War. Three decades later, Nunb was a starfighter pilot in the Resistance. He fought in the First Order–Resistance conflict, including the Battle of Starkiller Base." ;
-    voc:eyeColor "black" ;
-    voc:film <https://swapi.co/resource/film/3> ;
-    voc:gender "male" ;
-    voc:height 160.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/33> ;
-    voc:mass 68.0 ;
-    voc:skinColor "grey" ;
-    voc:starship <https://swapi.co/resource/starship/10> .
 
 <https://swapi.co/resource/tholothian/55> a voc:Character,
         voc:Tholothian ;
@@ -9189,64 +9444,50 @@ wd:Q81328 a voc:Person ;
         "yellow" ;
     voc:vehicle <https://swapi.co/resource/vehicle/45> .
 
-<https://swapi.co/resource/geonosian/63> a voc:Character,
-        voc:Geonosian ;
-    rdfs:label "Poggle the Lesser" ;
-    voc:desc "character of Star Wars"@en ;
-    voc:eyeColor "yellow" ;
-    voc:film <https://swapi.co/resource/film/5>,
-        <https://swapi.co/resource/film/6> ;
-    voc:gender "male" ;
-    voc:height 183.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/11> ;
-    voc:mass 80.0 ;
-    voc:skinColor "green" .
+<https://swapi.co/resource/droid/87> a voc:Character,
+        voc:Droid ;
+    rdfs:label "BB8" ;
+    voc:degree "Astromech droid"^^xsd:string ;
+    voc:desc "BB-8 (or Beebee-Ate) is a droid character in the Star Wars franchise, first appearing in the 2015 film Star Wars: The Force Awakens. Spherical with a free-moving domed head, BB-8 is portrayed by both a rod puppet and a remote-controlled robotic unit." ;
+    voc:eyeColor "black" ;
+    voc:film <https://swapi.co/resource/film/7> ;
+    voc:homeworld <https://swapi.co/resource/planet/28> .
 
-<https://swapi.co/resource/human/32> a voc:Character,
+<https://swapi.co/resource/human/19> a voc:Character,
         voc:Human ;
-    rdfs:label "Qui-Gon Jinn" ;
-    voc:birthYear "92BBY" ;
-    voc:desc "Qui-Gon Jinn is a fictional character in the Star Wars franchise, portrayed by Liam Neeson as the main protagonist of the 1999 film Star Wars: Episode I – The Phantom Menace.",
-        "Gobernador municipal de Chihuahua"@en ;
+    rdfs:label "Jek Tono Porkins" ;
     voc:eyeColor "blue" ;
-    voc:film <https://swapi.co/resource/film/4> ;
+    voc:film <https://swapi.co/resource/film/1> ;
     voc:gender "male" ;
     voc:hairColor "brown" ;
-    voc:height 193.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/28> ;
-    voc:mass 89.0 ;
+    voc:height 180.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/26> ;
+    voc:mass 110.0 ;
     voc:skinColor "fair" ;
-    voc:vehicle <https://swapi.co/resource/vehicle/38> .
+    voc:starship <https://swapi.co/resource/starship/12> .
 
-<https://swapi.co/resource/human/67> a voc:Character,
+<https://swapi.co/resource/human/29> a voc:Character,
         voc:Human ;
-    rdfs:label "Dooku" ;
-    voc:birthYear "102BBY" ;
-    voc:desc "Count Dooku is a fictional character from the Star Wars franchise, appearing in Star Wars: Episode II – Attack of the Clones and Star Wars: Episode III – Revenge of the Sith (portrayed by Christopher Lee). He was also voiced by Corey Burton in the animated series Star Wars: The Clone Wars and Star Wars: Clone Wars. Once a respected Jedi Master, he falls to the dark side of the Force after the death of his former Padawan, Qui-Gon Jinn, and becomes Darth Sidious second apprentice under the name Darth Tyranus. As the founder of the Confederacy of Independent Systems, he is instrumental in the Clone Wars. Dooku was trained by Yoda as a Padawan learner." ;
+    rdfs:label "Arvel Crynyd" ;
     voc:eyeColor "brown" ;
-    voc:film <https://swapi.co/resource/film/5>,
+    voc:film <https://swapi.co/resource/film/3> ;
+    voc:gender "male" ;
+    voc:hairColor "brown" ;
+    voc:homeworld <https://swapi.co/resource/planet/28> ;
+    voc:skinColor "fair" ;
+    voc:starship <https://swapi.co/resource/starship/28> .
+
+<https://swapi.co/resource/human/81> a voc:Character,
+        voc:Human ;
+    rdfs:label "Raymus Antilles" ;
+    voc:eyeColor "brown" ;
+    voc:film <https://swapi.co/resource/film/1>,
         <https://swapi.co/resource/film/6> ;
     voc:gender "male" ;
-    voc:hairColor "white" ;
-    voc:height 193.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/52> ;
-    voc:mass 80.0 ;
-    voc:skinColor "fair" ;
-    voc:vehicle <https://swapi.co/resource/vehicle/55> .
-
-<https://swapi.co/resource/human/7> a voc:Character,
-        voc:Human ;
-    rdfs:label "Beru Whitesun lars" ;
-    voc:birthYear "47BBY" ;
-    voc:eyeColor "blue" ;
-    voc:film <https://swapi.co/resource/film/1>,
-        <https://swapi.co/resource/film/5>,
-        <https://swapi.co/resource/film/6> ;
-    voc:gender "female" ;
     voc:hairColor "brown" ;
-    voc:height 165.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/1> ;
-    voc:mass 75.0 ;
+    voc:height 188.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/2> ;
+    voc:mass 79.0 ;
     voc:skinColor "light" .
 
 <https://swapi.co/resource/human/86> a voc:Character,
@@ -9260,6 +9501,21 @@ wd:Q81328 a voc:Person ;
     voc:homeworld <https://swapi.co/resource/planet/28> ;
     voc:skinColor "light" ;
     voc:starship <https://swapi.co/resource/starship/77> .
+
+<https://swapi.co/resource/human/9> a voc:Character,
+        voc:Human ;
+    rdfs:label "Biggs Darklighter" ;
+    voc:birthYear "24BBY" ;
+    voc:desc "Rogue Squadron is a starfighter squadron in the Star Wars franchise. Many surviving members of Red Squadron, the X-wing attack force that Luke Skywalker joins during the Battle of Yavin in Star Wars Episode IV: A New Hope (1977), later join Rogue Squadron. The squadron appears in The Empire Strikes Back (1980) as Rogue Group. In the 2016 film Rogue One, Rebel fighters on a suicide mission to steal the plans for the Death Star self-identify as \"Rogue One\", a possible precursor to Rogue Squadron.1, Rogue Squadron is prominently featured in the comic book series Star Wars: X-wing, the ten-volume novel series Star Wars: X-wing, and the video game series Star Wars: Rogue Squadron. The unit is depicted as consisting of \"the best pilots and the best fighters\"." ;
+    voc:eyeColor "brown" ;
+    voc:film <https://swapi.co/resource/film/1> ;
+    voc:gender "male" ;
+    voc:hairColor "black" ;
+    voc:height 183.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/1> ;
+    voc:mass 84.0 ;
+    voc:skinColor "light" ;
+    voc:starship <https://swapi.co/resource/starship/12> .
 
 <https://swapi.co/resource/hutt/16> a voc:Character,
         voc:Hutt ;
@@ -9277,21 +9533,16 @@ wd:Q81328 a voc:Person ;
     voc:skinColor "brown",
         "green-tan" .
 
-<https://swapi.co/resource/kaleesh/79> a voc:Character,
-        voc:Kaleesh ;
-    rdfs:label "Grievous" ;
-    voc:desc "General Grievous is a fictional character in the Star Wars franchise. A former Kaleesh warlord named Qymaen jai Sheelal, he is the Supreme Commander of the Confederacy of Independent Systems during the Clone Wars against the Galactic Republic and is trained in all lightsaber combat forms to ensure the Jedis destruction. The character was originally introduced in 2004 in the animated series Star Wars: Clone Wars, before being part of the film Star Wars: Episode III – Revenge of the Sith." ;
-    voc:eyeColor "green",
-        "yellow" ;
-    voc:film <https://swapi.co/resource/film/6> ;
-    voc:gender "male" ;
-    voc:height 216.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/59> ;
-    voc:mass 159.0 ;
-    voc:skinColor "brown",
-        "white" ;
-    voc:starship <https://swapi.co/resource/starship/74> ;
-    voc:vehicle <https://swapi.co/resource/vehicle/60> .
+<https://swapi.co/resource/kaminoan/73> a voc:Character,
+        voc:Kaminoan ;
+    rdfs:label "Taun We" ;
+    voc:desc "Star Wars character"@en ;
+    voc:eyeColor "black" ;
+    voc:film <https://swapi.co/resource/film/5> ;
+    voc:gender "female" ;
+    voc:height 213.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/10> ;
+    voc:skinColor "grey" .
 
 <https://swapi.co/resource/nautolan/53> a voc:Character,
         voc:Nautolan ;
@@ -9377,20 +9628,6 @@ wd:Q81328 a voc:Person ;
         <https://swapi.co/resource/human/60> ;
     voc:starshipClass "Starfighter" .
 
-<https://swapi.co/resource/twilek/46> a voc:Character,
-        voc:Twilek ;
-    rdfs:label "Ayla Secura" ;
-    voc:birthYear "48BBY" ;
-    voc:eyeColor "hazel" ;
-    voc:film <https://swapi.co/resource/film/4>,
-        <https://swapi.co/resource/film/5>,
-        <https://swapi.co/resource/film/6> ;
-    voc:gender "female" ;
-    voc:height 178.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/37> ;
-    voc:mass 55.0 ;
-    voc:skinColor "blue" .
-
 wd:Q103618 a voc:Award ;
     rdfs:label "Academy Award for Best Actress"@en .
 
@@ -9435,19 +9672,53 @@ wd:Q542167 a voc:Person ;
     voc:desc "American Film Editor"@en ;
     voc:gender "male" .
 
-<https://swapi.co/resource/gungan/36> a voc:Character,
-        voc:Gungan ;
-    rdfs:label "Jar Jar Binks" ;
-    voc:birthYear "52BBY" ;
-    voc:desc "Jar Jar Binks is a fictional character from the Star Wars saga created by George Lucas. A major character in Star Wars: Episode I – The Phantom Menace, he also has a smaller role in Episode II: Attack of the Clones, and a one-line cameo in Episode III: Revenge of the Sith, as well as a role in the television series Star Wars: The Clone Wars. The first lead computer generated character of the franchise, he has been portrayed by Ahmed Best in most of his appearances. Jar Jars primary role in Episode I was to provide comic relief for the audience. Upon the movies release, he was met with an overwhelmingly negative reception from both critics and audiences, and is today considered one of the most hated characters in the history of film." ;
-    voc:eyeColor "orange" ;
+<https://swapi.co/resource/character/extended-cfdea44e40143ab9> a voc:Character ;
+    rdfs:label "Sio Bibble"@en ;
     voc:film <https://swapi.co/resource/film/4>,
-        <https://swapi.co/resource/film/5> ;
+        <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6> .
+
+<https://swapi.co/resource/geonosian/63> a voc:Character,
+        voc:Geonosian ;
+    rdfs:label "Poggle the Lesser" ;
+    voc:desc "character of Star Wars"@en ;
+    voc:eyeColor "yellow" ;
+    voc:film <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6> ;
     voc:gender "male" ;
-    voc:height 196.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/8> ;
-    voc:mass 66.0 ;
-    voc:skinColor "orange" .
+    voc:height 183.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/11> ;
+    voc:mass 80.0 ;
+    voc:skinColor "green" .
+
+<https://swapi.co/resource/human/12> a voc:Character,
+        voc:Human ;
+    rdfs:label "Wilhuff Tarkin" ;
+    voc:birthYear "64BBY" ;
+    voc:desc "Governor Wilhuff \"Grand Moff\" Tarkin, is a fictional character in the Star Wars franchise, first portrayed by Peter Cushing in the 1977 film Star Wars. He is the commander of the Death Star, the Galactic Empire\\s dwarf planet-sized super weapon. The character has been called \"one of the most formidable villains in Star Wars history.\"" ;
+    voc:eyeColor "blue" ;
+    voc:film <https://swapi.co/resource/film/1>,
+        <https://swapi.co/resource/film/6> ;
+    voc:gender "male" ;
+    voc:hairColor "auburn",
+        "grey" ;
+    voc:height 180.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/21> ;
+    voc:skinColor "fair" .
+
+<https://swapi.co/resource/human/28> a voc:Character,
+        voc:Human ;
+    rdfs:label "Mon Mothma" ;
+    voc:birthYear "48BBY" ;
+    voc:desc "Star Wars character"@en ;
+    voc:eyeColor "blue" ;
+    voc:film <https://swapi.co/resource/film/3>,
+        <https://swapi.co/resource/film/6> ;
+    voc:gender "female" ;
+    voc:hairColor "auburn" ;
+    voc:height 150.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/32> ;
+    voc:skinColor "fair" .
 
 <https://swapi.co/resource/human/43> a voc:Character,
         voc:Human ;
@@ -9462,6 +9733,36 @@ wd:Q542167 a voc:Person ;
     voc:height 163.0 ;
     voc:homeworld <https://swapi.co/resource/planet/1> ;
     voc:skinColor "fair" .
+
+<https://swapi.co/resource/human/68> a voc:Character,
+        voc:Human ;
+    rdfs:label "Bail Prestor Organa" ;
+    voc:birthYear "67BBY" ;
+    voc:desc "Senator Bail Prestor Organa of Alderaan, is a fictional character in the Star Wars franchise, portrayed by actor Jimmy Smits in Attack of the Clones (2002), Revenge of the Sith (2005), and Rogue One (2016). He is the senator from the planet Alderaan, one of the founding members of the Rebel Alliance, and the adoptive father of Leia Organa, a main character in the franchise." ;
+    voc:eyeColor "brown" ;
+    voc:film <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6> ;
+    voc:gender "male" ;
+    voc:hairColor "black" ;
+    voc:height 191.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/2> ;
+    voc:skinColor "tan" .
+
+<https://swapi.co/resource/kaleesh/79> a voc:Character,
+        voc:Kaleesh ;
+    rdfs:label "Grievous" ;
+    voc:desc "General Grievous is a fictional character in the Star Wars franchise. A former Kaleesh warlord named Qymaen jai Sheelal, he is the Supreme Commander of the Confederacy of Independent Systems during the Clone Wars against the Galactic Republic and is trained in all lightsaber combat forms to ensure the Jedis destruction. The character was originally introduced in 2004 in the animated series Star Wars: Clone Wars, before being part of the film Star Wars: Episode III – Revenge of the Sith." ;
+    voc:eyeColor "green",
+        "yellow" ;
+    voc:film <https://swapi.co/resource/film/6> ;
+    voc:gender "male" ;
+    voc:height 216.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/59> ;
+    voc:mass 159.0 ;
+    voc:skinColor "brown",
+        "white" ;
+    voc:starship <https://swapi.co/resource/starship/74> ;
+    voc:vehicle <https://swapi.co/resource/vehicle/60> .
 
 <https://swapi.co/resource/keldor/58> a voc:Character,
         voc:Keldor ;
@@ -9478,6 +9779,19 @@ wd:Q542167 a voc:Person ;
     voc:skinColor "orange" ;
     voc:starship <https://swapi.co/resource/starship/48> .
 
+<https://swapi.co/resource/moncalamari/27> a voc:Character,
+        voc:Moncalamari ;
+    rdfs:label "Ackbar" ;
+    voc:birthYear "41BBY" ;
+    voc:eyeColor "orange" ;
+    voc:film <https://swapi.co/resource/film/3>,
+        <https://swapi.co/resource/film/7> ;
+    voc:gender "male" ;
+    voc:height 180.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/31> ;
+    voc:mass 83.0 ;
+    voc:skinColor "brown mottle" .
+
 <https://swapi.co/resource/toydarian/40> a voc:Character,
         voc:Toydarian ;
     rdfs:label "Watto" ;
@@ -9491,6 +9805,20 @@ wd:Q542167 a voc:Person ;
     voc:homeworld <https://swapi.co/resource/planet/34> ;
     voc:skinColor "blue",
         "grey" .
+
+<https://swapi.co/resource/twilek/46> a voc:Character,
+        voc:Twilek ;
+    rdfs:label "Ayla Secura" ;
+    voc:birthYear "48BBY" ;
+    voc:eyeColor "hazel" ;
+    voc:film <https://swapi.co/resource/film/4>,
+        <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6> ;
+    voc:gender "female" ;
+    voc:height 178.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/37> ;
+    voc:mass 55.0 ;
+    voc:skinColor "blue" .
 
 voc:Droid a voc:Species ;
     rdfs:label "Droid" ;
@@ -9569,8 +9897,7 @@ wd:Q454081 a voc:Person ;
 
 wd:Q506268 a voc:Person ;
     rdfs:label "Rick Carter"@en ;
-    voc:birthDate "1950-03-24"^^xsd:date,
-        "1952-01-01"^^xsd:date ;
+    voc:birthDate "1950-03-24"^^xsd:date ;
     voc:birthPlace wd:Q65 ;
     voc:citizenOf wd:Q30 ;
     voc:desc "American production designer and art director"@en ;
@@ -9608,6 +9935,53 @@ wd:Q506268 a voc:Person ;
     voc:skinColor "dark" ;
     voc:starship <https://swapi.co/resource/starship/10> .
 
+<https://swapi.co/resource/human/32> a voc:Character,
+        voc:Human ;
+    rdfs:label "Qui-Gon Jinn" ;
+    voc:birthYear "92BBY" ;
+    voc:desc "Qui-Gon Jinn is a fictional character in the Star Wars franchise, portrayed by Liam Neeson as the main protagonist of the 1999 film Star Wars: Episode I – The Phantom Menace.",
+        "Gobernador municipal de Chihuahua"@en ;
+    voc:eyeColor "blue" ;
+    voc:film <https://swapi.co/resource/film/4>,
+        <https://swapi.co/resource/film/5> ;
+    voc:gender "male" ;
+    voc:hairColor "brown" ;
+    voc:height 193.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/28> ;
+    voc:mass 89.0 ;
+    voc:skinColor "fair" ;
+    voc:vehicle <https://swapi.co/resource/vehicle/38> .
+
+<https://swapi.co/resource/human/60> a voc:Character,
+        voc:Human ;
+    rdfs:label "Gregar Typho" ;
+    voc:eyeColor "brown" ;
+    voc:film <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6> ;
+    voc:gender "male" ;
+    voc:hairColor "black" ;
+    voc:height 185.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/8> ;
+    voc:mass 85.0 ;
+    voc:skinColor "dark" ;
+    voc:starship <https://swapi.co/resource/starship/39> .
+
+<https://swapi.co/resource/human/67> a voc:Character,
+        voc:Human ;
+    rdfs:label "Dooku" ;
+    voc:birthYear "102BBY" ;
+    voc:desc "Count Dooku is a fictional character from the Star Wars franchise, appearing in Star Wars: Episode II – Attack of the Clones and Star Wars: Episode III – Revenge of the Sith (portrayed by Christopher Lee). He was also voiced by Corey Burton in the animated series Star Wars: The Clone Wars and Star Wars: Clone Wars. Once a respected Jedi Master, he falls to the dark side of the Force after the death of his former Padawan, Qui-Gon Jinn, and becomes Darth Sidious second apprentice under the name Darth Tyranus. As the founder of the Confederacy of Independent Systems, he is instrumental in the Clone Wars. Dooku was trained by Yoda as a Padawan learner." ;
+    voc:eyeColor "brown" ;
+    voc:film <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6> ;
+    voc:gender "male" ;
+    voc:hairColor "white" ;
+    voc:height 193.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/52> ;
+    voc:mass 80.0 ;
+    voc:skinColor "fair" ;
+    voc:vehicle <https://swapi.co/resource/vehicle/55> .
+
 <https://swapi.co/resource/starship/12> a voc:Starship ;
     rdfs:label "X-wing" ;
     voc:cargoCapacity 110 ;
@@ -9630,6 +10004,20 @@ wd:Q506268 a voc:Person ;
         <https://swapi.co/resource/human/19>,
         <https://swapi.co/resource/human/9> ;
     voc:starshipClass "Starfighter" .
+
+<https://swapi.co/resource/sullustan/31> a voc:Character,
+        voc:Sullustan ;
+    rdfs:label "Nien Nunb" ;
+    voc:desc "Nien Nunb is a fictional character in the Star Wars franchise. Introduced in the 1983 film Return of the Jedi, he was brought to life both as a puppet and a costumed actor during the film. Nunb was puppeteered by Mike Quinn and was portrayed by Richard Bonehill in wide shots. The character was voiced by Kipsang Rotich, a Kenyan student who spoke in his native Kalenjin language, as well as in the Kikuyu language. Quinn and Rotich returned to the role for the 2015 film Star Wars: The Force Awakens, with the former confirmed for the 2017 film Star Wars: The Last Jedi. Within the fictional Star Wars universe, Nien Nunb was an arms dealer of the Sullustan species who joined the Alliance to Restore the Republic during the Galactic Civil War. Three decades later, Nunb was a starfighter pilot in the Resistance. He fought in the First Order–Resistance conflict, including the Battle of Starkiller Base." ;
+    voc:eyeColor "black" ;
+    voc:film <https://swapi.co/resource/film/3>,
+        <https://swapi.co/resource/film/7> ;
+    voc:gender "male" ;
+    voc:height 160.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/33> ;
+    voc:mass 68.0 ;
+    voc:skinColor "grey" ;
+    voc:starship <https://swapi.co/resource/starship/10> .
 
 <https://swapi.co/resource/zabrak/44> a voc:Character,
         voc:Zabrak ;
@@ -9680,31 +10068,26 @@ wd:Q60 a voc:Location ;
 
 wd:Q683785 a voc:Person ;
     rdfs:label "Rick McCallum"@en ;
-    voc:birthDate "1950-08-22"^^xsd:date,
-        "1952-08-23"^^xsd:date ;
+    voc:birthDate "1952-08-23"^^xsd:date ;
     voc:birthPlace wd:Q2966 ;
     voc:citizenOf wd:Q30 ;
     voc:desc "American film producer"@en ;
     voc:gender "male" .
 
-<https://swapi.co/resource/human/5> a voc:Character,
-        voc:Human ;
-    rdfs:label "Leia Organa" ;
-    voc:birthYear "19BBY" ;
-    voc:desc "Princess Leia Organa of Alderaan (also Senator Leia Organa or General Leia Organa) is a fictional character in the Star Wars franchise, portrayed in films by Carrie Fisher. Introduced in the original Star Wars film in 1977, Leia is princess of the planet Alderaan, a member of the Imperial Senate and an agent of the Rebel Alliance. She thwarts the sinister Sith Lord Darth Vader and helps bring about the destruction of the Empires cataclysmic superweapon, the Death Star. In The Empire Strikes Back (1980), Leia commands a Rebel base and evades Vader as she falls in love with the smuggler, Han Solo. In Return of the Jedi (1983), Leia leads the operation to rescue Han from the crime lord Jabba the Hutt, and is revealed to be Vaders daughter and the twin sister of Luke Skywalker. The prequel film Revenge of the Sith (2005) establishes that the twins mother is Senator (and former queen) Padmé Amidala of Naboo, who dies after childbirth. Leia is adopted by Senator Bail and Queen Breha Organa of Alderaan. In The Force Awakens (2015), Leia is the founder and General of the Resistance against the First Order and has a son with Han named Ben, who goes by the name Kylo Ren. In the original Star Wars expanded universe (1977–2014) of novels, comics and video games, which are set in an alternate continuity, Leia continues her adventures with Han and Luke after Return of the Jedi, fighting Imperial resurgences and new threats to the galaxy. She becomes the Chief of State of the New Republic and a Jedi Master, and is the mother to three children by Han: Jaina, Jacen and Anakin Solo. One of the more popular Star Wars characters, Leia has been called a 1980s icon, a feminist hero and model for other adventure heroines. She has appeared in many derivative works and merchandising, and has been referenced or parodied in several TV shows and films. Her \"cinnamon buns\" hairstyle from Star Wars (1977) and metal bikini from Return of the Jedi have become cultural icons." ;
-    voc:eyeColor "brown" ;
-    voc:film <https://swapi.co/resource/film/1>,
-        <https://swapi.co/resource/film/2>,
-        <https://swapi.co/resource/film/3>,
-        <https://swapi.co/resource/film/6>,
-        <https://swapi.co/resource/film/7> ;
-    voc:gender "female" ;
-    voc:hairColor "brown" ;
-    voc:height 150.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/2> ;
-    voc:mass 49.0 ;
-    voc:skinColor "light" ;
-    voc:vehicle <https://swapi.co/resource/vehicle/30> .
+<https://swapi.co/resource/gungan/36> a voc:Character,
+        voc:Gungan ;
+    rdfs:label "Jar Jar Binks" ;
+    voc:birthYear "52BBY" ;
+    voc:desc "Jar Jar Binks is a fictional character from the Star Wars saga created by George Lucas. A major character in Star Wars: Episode I – The Phantom Menace, he also has a smaller role in Episode II: Attack of the Clones, and a one-line cameo in Episode III: Revenge of the Sith, as well as a role in the television series Star Wars: The Clone Wars. The first lead computer generated character of the franchise, he has been portrayed by Ahmed Best in most of his appearances. Jar Jars primary role in Episode I was to provide comic relief for the audience. Upon the movies release, he was met with an overwhelmingly negative reception from both critics and audiences, and is today considered one of the most hated characters in the history of film." ;
+    voc:eyeColor "orange" ;
+    voc:film <https://swapi.co/resource/film/4>,
+        <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6> ;
+    voc:gender "male" ;
+    voc:height 196.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/8> ;
+    voc:mass 66.0 ;
+    voc:skinColor "orange" .
 
 <https://swapi.co/resource/human/51> a voc:Character,
         voc:Human ;
@@ -9736,6 +10119,21 @@ wd:Q683785 a voc:Person ;
     voc:height 178.0 ;
     voc:homeworld <https://swapi.co/resource/planet/1> ;
     voc:mass 120.0 ;
+    voc:skinColor "light" .
+
+<https://swapi.co/resource/human/7> a voc:Character,
+        voc:Human ;
+    rdfs:label "Beru Whitesun lars" ;
+    voc:birthYear "47BBY" ;
+    voc:eyeColor "blue" ;
+    voc:film <https://swapi.co/resource/film/1>,
+        <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6> ;
+    voc:gender "female" ;
+    voc:hairColor "brown" ;
+    voc:height 165.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/1> ;
+    voc:mass 75.0 ;
     voc:skinColor "light" .
 
 <https://swapi.co/resource/neimodian/33> a voc:Character,
@@ -9934,33 +10332,30 @@ wd:Q103894 a voc:Person ;
     voc:starship <https://swapi.co/resource/starship/10>,
         <https://swapi.co/resource/starship/22> .
 
+<https://swapi.co/resource/human/5> a voc:Character,
+        voc:Human ;
+    rdfs:label "Leia Organa" ;
+    voc:birthYear "19BBY" ;
+    voc:desc "Princess Leia Organa of Alderaan (also Senator Leia Organa or General Leia Organa) is a fictional character in the Star Wars franchise, portrayed in films by Carrie Fisher. Introduced in the original Star Wars film in 1977, Leia is princess of the planet Alderaan, a member of the Imperial Senate and an agent of the Rebel Alliance. She thwarts the sinister Sith Lord Darth Vader and helps bring about the destruction of the Empires cataclysmic superweapon, the Death Star. In The Empire Strikes Back (1980), Leia commands a Rebel base and evades Vader as she falls in love with the smuggler, Han Solo. In Return of the Jedi (1983), Leia leads the operation to rescue Han from the crime lord Jabba the Hutt, and is revealed to be Vaders daughter and the twin sister of Luke Skywalker. The prequel film Revenge of the Sith (2005) establishes that the twins mother is Senator (and former queen) Padmé Amidala of Naboo, who dies after childbirth. Leia is adopted by Senator Bail and Queen Breha Organa of Alderaan. In The Force Awakens (2015), Leia is the founder and General of the Resistance against the First Order and has a son with Han named Ben, who goes by the name Kylo Ren. In the original Star Wars expanded universe (1977–2014) of novels, comics and video games, which are set in an alternate continuity, Leia continues her adventures with Han and Luke after Return of the Jedi, fighting Imperial resurgences and new threats to the galaxy. She becomes the Chief of State of the New Republic and a Jedi Master, and is the mother to three children by Han: Jaina, Jacen and Anakin Solo. One of the more popular Star Wars characters, Leia has been called a 1980s icon, a feminist hero and model for other adventure heroines. She has appeared in many derivative works and merchandising, and has been referenced or parodied in several TV shows and films. Her \"cinnamon buns\" hairstyle from Star Wars (1977) and metal bikini from Return of the Jedi have become cultural icons." ;
+    voc:eyeColor "brown" ;
+    voc:film <https://swapi.co/resource/film/1>,
+        <https://swapi.co/resource/film/2>,
+        <https://swapi.co/resource/film/3>,
+        <https://swapi.co/resource/film/6>,
+        <https://swapi.co/resource/film/7> ;
+    voc:gender "female" ;
+    voc:hairColor "brown" ;
+    voc:height 150.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/2> ;
+    voc:mass 49.0 ;
+    voc:skinColor "light" ;
+    voc:vehicle <https://swapi.co/resource/vehicle/30> .
+
 wd:Q102427 a voc:Award ;
     rdfs:label "Academy Award for Best Picture"@en .
 
 wd:Q393686 a voc:Award ;
     rdfs:label "Academy Award for Best Visual Effects"@en .
-
-<https://swapi.co/resource/human/11> a voc:Character,
-        voc:Human ;
-    rdfs:label "Anakin Skywalker" ;
-    voc:birthYear "41.9BBY" ;
-    voc:cybernetics "Cybernetic right arm"^^xsd:string ;
-    voc:desc "Darth Vader, also known by his birth name Anakin Skywalker, is a fictional character in the Star Wars franchise. Vader appears in the original film trilogy as a pivotal antagonist whose actions drive the plot, while his past as Anakin Skywalker and the story of his corruption are central to the narrative of the prequel trilogy. The character was created by George Lucas and has been portrayed by numerous actors. His appearances span the first six Star Wars films, as well as Rogue One, and his character is heavily referenced in Star Wars: The Force Awakens. He is also an important character in the Star Wars expanded universe of television series, video games, novels, literature and comic books. Originally a Jedi prophesied to bring balance to the Force, he falls to the dark side of the Force and serves the evil Galactic Empire at the right hand of his Sith master, Emperor Palpatine (also known as Darth Sidious). He is also the father of Luke Skywalker and Princess Leia Organa, secret husband of Padmé Amidala and grandfather of Kylo Ren. Darth Vader has become one of the most iconic villains in popular culture, and has been listed among the greatest villains and fictional characters ever. The American Film Institute listed him as the third greatest movie villain in cinema history on 100 Years... 100 Heroes and Villains, behind Hannibal Lecter and Norman Bates. However, other critics consider him a tragic hero, citing his original motivations for the greater good before his fall to the dark side." ;
-    voc:eyeColor "blue" ;
-    voc:film <https://swapi.co/resource/film/4>,
-        <https://swapi.co/resource/film/5>,
-        <https://swapi.co/resource/film/6> ;
-    voc:gender "male" ;
-    voc:hairColor "blond" ;
-    voc:height 188.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/1> ;
-    voc:mass 84.0 ;
-    voc:skinColor "fair" ;
-    voc:starship <https://swapi.co/resource/starship/39>,
-        <https://swapi.co/resource/starship/59>,
-        <https://swapi.co/resource/starship/65> ;
-    voc:vehicle <https://swapi.co/resource/vehicle/44>,
-        <https://swapi.co/resource/vehicle/46> .
 
 wd:Q281939 a voc:Award ;
     rdfs:label "Academy Award for Best Film Editing"@en .
@@ -9972,61 +10367,6 @@ wd:Q503480 a voc:Person ;
     voc:citizenOf wd:Q145 ;
     voc:desc "British film designer"@en ;
     voc:gender "male" .
-
-<https://swapi.co/resource/droid/2> a voc:Character,
-        voc:Droid ;
-    rdfs:label "C-3PO" ;
-    voc:birthYear "112BBY" ;
-    voc:degree "Class Three"^^xsd:string ;
-    voc:desc "C-3PO (/siːˈθriːpi.oʊ/) or See-Threepio is a humanoid robot character from the Star Wars franchise who appears in the original trilogy, the prequel trilogy and the sequel trilogy. Built by Anakin Skywalker, C-3PO was designed as a protocol droid intended to assist in etiquette, customs, and translation, boasting that he is \"fluent in over six million forms of communication\". Along with his astromech droid counterpart and friend R2-D2, C-3PO provides comic relief within the narrative structure of the films, and serves as a foil. Anthony Daniels has portrayed the character in all nine Star Wars cinematic films released to date, including Rogue One and the animated The Clone Wars; C-3PO and R2-D2 are the only characters to appear in every film. Despite his oblivious nature, C-3PO has played a pivotal role in the Galaxys history, appearing under the service of Shmi Skywalker, the Lars homestead, Padmé Amidala, Raymus Antilles, Luke Skywalker, and Leia Organa. In the majority of depictions, C-3POs physical appearance is primarily a polished gold plating, although his appearance varies throughout the films; including the absence of metal coverings in The Phantom Menace, a dull copper plating in Attack of the Clones, a silver lower right leg introduced in A New Hope, and a red left arm in The Force Awakens. C-3PO also appears frequently in the Star Wars Canon and Star Wars Legends continuities of novels, comic books, and video games, and was the protagonist in the ABC television show Droids.",
-        "robot character from the Star Wars universe"@en ;
-    voc:eyeColor "yellow" ;
-    voc:film <https://swapi.co/resource/film/1>,
-        <https://swapi.co/resource/film/2>,
-        <https://swapi.co/resource/film/3>,
-        <https://swapi.co/resource/film/4>,
-        <https://swapi.co/resource/film/5>,
-        <https://swapi.co/resource/film/6> ;
-    voc:height 167.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/1> ;
-    voc:mass 75.0 ;
-    voc:skinColor "gold" .
-
-<https://swapi.co/resource/human/21> a voc:Character,
-        voc:Human ;
-    rdfs:label "Palpatine" ;
-    voc:birthYear "82BBY" ;
-    voc:desc "Sheev Palpatine3, also known as Darth Sidious and The Emperor, is a fictional character and one of the primary antagonists of the Star Wars franchise, mainly portrayed by Ian McDiarmid. In the original trilogy, he is depicted as the aged, pale-faced and cloaked Emperor of the Galactic Empire and the master of Darth Vader. In the prequel trilogy, he is portrayed as a charismatic Senator from Naboo who uses deception and political manipulation to rise to the position of Supreme Chancellor of the Galactic Republic, and then reorganizes the Republic into the Galactic Empire, with himself as Emperor. Though outwardly appearing to be a well-intentioned public servant and supporter of democracy prior to becoming Emperor, he is actually Darth Sidious, the Dark Lord of the Sith – a cult of practitioners of the dark side of the Force previously thought to have been extinct in the Star Wars galaxy for a millennium. As Sidious, he instigates the Clone Wars, nearly destroys the Jedi, and transforms the Republic into the Empire. He also manipulates Jedi Knight Anakin Skywalker into turning to the dark side and serving at his side as Darth Vader. Palpatines reign is brought to an end when Vader kills him to save his son, Luke Skywalker. Since the initial theatrical run of Return of the Jedi, Palpatine has become a widely recognized popular culture symbol of evil, sinister deception, dictatorship, tyranny, and the subversion of democracy." ;
-    voc:eyeColor "yellow" ;
-    voc:film <https://swapi.co/resource/film/2>,
-        <https://swapi.co/resource/film/3>,
-        <https://swapi.co/resource/film/4>,
-        <https://swapi.co/resource/film/5>,
-        <https://swapi.co/resource/film/6> ;
-    voc:gender "male" ;
-    voc:hairColor "grey" ;
-    voc:height 170.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/8> ;
-    voc:mass 75.0 ;
-    voc:skinColor "pale" .
-
-<https://swapi.co/resource/yodasspecies/20> a voc:Character,
-        voc:Yodasspecies ;
-    rdfs:label "Yoda" ;
-    voc:birthYear "896BBY" ;
-    voc:desc "Yoda is a fictional character in the Star Wars franchise created by George Lucas, first appearing in the 1980 film The Empire Strikes Back. In the original films, he trains Luke Skywalker to fight against the Galactic Empire. In the prequel films, he serves as the Grand Master of the Jedi Order and as a high-ranking general of Clone Troopers in the Clone Wars. Following his death in Return of the Jedi at the age of 900, Yoda was the oldest living character in the Star Wars franchise in canon, until the introduction of Maz Kanata in Star Wars: The Force Awakens." ;
-    voc:eyeColor "brown" ;
-    voc:film <https://swapi.co/resource/film/2>,
-        <https://swapi.co/resource/film/3>,
-        <https://swapi.co/resource/film/4>,
-        <https://swapi.co/resource/film/5>,
-        <https://swapi.co/resource/film/6> ;
-    voc:gender "male" ;
-    voc:hairColor "white" ;
-    voc:height 66.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/28> ;
-    voc:mass 17.0 ;
-    voc:skinColor "green" .
 
 wd:Q65 a voc:Location ;
     rdfs:label "Los Angeles"@en ;
@@ -10055,6 +10395,24 @@ wd:Q65 a voc:Location ;
     voc:vehicle <https://swapi.co/resource/vehicle/14>,
         <https://swapi.co/resource/vehicle/30> .
 
+<https://swapi.co/resource/human/21> a voc:Character,
+        voc:Human ;
+    rdfs:label "Palpatine" ;
+    voc:birthYear "82BBY" ;
+    voc:desc "Sheev Palpatine3, also known as Darth Sidious and The Emperor, is a fictional character and one of the primary antagonists of the Star Wars franchise, mainly portrayed by Ian McDiarmid. In the original trilogy, he is depicted as the aged, pale-faced and cloaked Emperor of the Galactic Empire and the master of Darth Vader. In the prequel trilogy, he is portrayed as a charismatic Senator from Naboo who uses deception and political manipulation to rise to the position of Supreme Chancellor of the Galactic Republic, and then reorganizes the Republic into the Galactic Empire, with himself as Emperor. Though outwardly appearing to be a well-intentioned public servant and supporter of democracy prior to becoming Emperor, he is actually Darth Sidious, the Dark Lord of the Sith – a cult of practitioners of the dark side of the Force previously thought to have been extinct in the Star Wars galaxy for a millennium. As Sidious, he instigates the Clone Wars, nearly destroys the Jedi, and transforms the Republic into the Empire. He also manipulates Jedi Knight Anakin Skywalker into turning to the dark side and serving at his side as Darth Vader. Palpatines reign is brought to an end when Vader kills him to save his son, Luke Skywalker. Since the initial theatrical run of Return of the Jedi, Palpatine has become a widely recognized popular culture symbol of evil, sinister deception, dictatorship, tyranny, and the subversion of democracy." ;
+    voc:eyeColor "yellow" ;
+    voc:film <https://swapi.co/resource/film/2>,
+        <https://swapi.co/resource/film/3>,
+        <https://swapi.co/resource/film/4>,
+        <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6> ;
+    voc:gender "male" ;
+    voc:hairColor "grey" ;
+    voc:height 170.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/8> ;
+    voc:mass 75.0 ;
+    voc:skinColor "pale" .
+
 <https://swapi.co/resource/planet/1> a voc:Planet ;
     rdfs:label "Tatooine" ;
     voc:climate "arid" ;
@@ -10082,32 +10440,32 @@ wd:Q65 a voc:Location ;
     voc:surfaceWater 1 ;
     voc:terrain "desert" .
 
-<https://swapi.co/resource/wookiee/13> a voc:Character,
-        voc:Wookiee ;
-    rdfs:label "Chewbacca" ;
-    voc:birthYear "200BBY" ;
-    voc:desc "Chewbacca (/tʃuːˈbɑːkə/), nicknamed \"Chewie\", is a fictional character in the Star Wars franchise. He is a Wookiee, a tall, hirsute biped and intelligent species from the planet Kashyyyk. Chewbacca is the loyal friend and first mate of Han Solo, and serves as co-pilot on Solo\\s spaceship, the Millennium Falcon. Within the films of the main saga, Chewbacca is portrayed by Peter Mayhew in the Star Wars on Episodes from III to VIII (Mayhew shares the role with his body double Joonas Suotamo on Episode VII and VIII). Suotamo took over the role alone in Solo: A Star Wars Story. The character has also appeared on television, books, comics, and video games." ;
-    voc:eyeColor "blue" ;
-    voc:film <https://swapi.co/resource/film/1>,
-        <https://swapi.co/resource/film/2>,
-        <https://swapi.co/resource/film/3>,
-        <https://swapi.co/resource/film/6>,
-        <https://swapi.co/resource/film/7> ;
-    voc:gender "male" ;
-    voc:hairColor "brown" ;
-    voc:height 228.0 ;
-    voc:homeworld <https://swapi.co/resource/planet/14> ;
-    voc:mass 112.0 ;
-    voc:starship <https://swapi.co/resource/starship/10>,
-        <https://swapi.co/resource/starship/22> ;
-    voc:vehicle <https://swapi.co/resource/vehicle/19> .
-
 wd:Q488645 a voc:Award ;
     rdfs:label "Academy Award for Best Sound Editing"@en .
 
 wd:Q664 a voc:Country ;
     rdfs:label "New Zealand"@en ;
     voc:country wd:Q664 .
+
+<https://swapi.co/resource/droid/2> a voc:Character,
+        voc:Droid ;
+    rdfs:label "C-3PO" ;
+    voc:birthYear "112BBY" ;
+    voc:degree "Class Three"^^xsd:string ;
+    voc:desc "C-3PO (/siːˈθriːpi.oʊ/) or See-Threepio is a humanoid robot character from the Star Wars franchise who appears in the original trilogy, the prequel trilogy and the sequel trilogy. Built by Anakin Skywalker, C-3PO was designed as a protocol droid intended to assist in etiquette, customs, and translation, boasting that he is \"fluent in over six million forms of communication\". Along with his astromech droid counterpart and friend R2-D2, C-3PO provides comic relief within the narrative structure of the films, and serves as a foil. Anthony Daniels has portrayed the character in all nine Star Wars cinematic films released to date, including Rogue One and the animated The Clone Wars; C-3PO and R2-D2 are the only characters to appear in every film. Despite his oblivious nature, C-3PO has played a pivotal role in the Galaxys history, appearing under the service of Shmi Skywalker, the Lars homestead, Padmé Amidala, Raymus Antilles, Luke Skywalker, and Leia Organa. In the majority of depictions, C-3POs physical appearance is primarily a polished gold plating, although his appearance varies throughout the films; including the absence of metal coverings in The Phantom Menace, a dull copper plating in Attack of the Clones, a silver lower right leg introduced in A New Hope, and a red left arm in The Force Awakens. C-3PO also appears frequently in the Star Wars Canon and Star Wars Legends continuities of novels, comic books, and video games, and was the protagonist in the ABC television show Droids.",
+        "robot character from the Star Wars universe"@en ;
+    voc:eyeColor "yellow" ;
+    voc:film <https://swapi.co/resource/film/1>,
+        <https://swapi.co/resource/film/2>,
+        <https://swapi.co/resource/film/3>,
+        <https://swapi.co/resource/film/4>,
+        <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6>,
+        <https://swapi.co/resource/film/7> ;
+    voc:height 167.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/1> ;
+    voc:mass 75.0 ;
+    voc:skinColor "gold" .
 
 <https://swapi.co/resource/droid/3> a voc:Character,
         voc:Droid ;
@@ -10129,26 +10487,28 @@ wd:Q664 a voc:Country ;
     voc:skinColor "blue",
         "white" .
 
-<https://swapi.co/resource/human/4> a voc:Character,
+<https://swapi.co/resource/human/11> a voc:Character,
         voc:Human ;
-    rdfs:label "Darth Vader" ;
+    rdfs:label "Anakin Skywalker" ;
     voc:birthYear "41.9BBY" ;
-    voc:cybernetics "Cybernetic right arm",
-        "life-support system",
-        "prosthetic arms and legs" ;
-    voc:desc "Darth Vader, also known by his birth name Anakin Skywalker, is a fictional character in the Star Wars franchise. Vader appears in the original film trilogy as a pivotal antagonist whose actions drive the plot, while his past as Anakin Skywalker and the story of his corruption are central to the narrative of the prequel trilogy. The character was created by George Lucas and has been portrayed by numerous actors. His appearances span the first six Star Wars films, as well as Rogue One, and his character is heavily referenced in Star Wars: The Force Awakens. He is also an important character in the Star Wars expanded universe of television series, video games, novels, literature and comic books. Originally a Jedi prophesied to bring balance to the Force, he falls to the dark side of the Force and serves the evil Galactic Empire at the right hand of his Sith master, Emperor Palpatine (also known as Darth Sidious). He is also the father of Luke Skywalker and Princess Leia Organa, secret husband of Padmé Amidala and grandfather of Kylo Ren. Darth Vader has become one of the most iconic villains in popular culture, and has been listed among the greatest villains and fictional characters ever. The American Film Institute listed him as the third greatest movie villain in cinema history on 100 Years... 100 Heroes and Villains, behind Hannibal Lecter and Norman Bates. However, other critics consider him a tragic hero, citing his original motivations for the greater good before his fall to the dark side.",
-        "main villain of the Star Wars Trilogy"@en ;
-    voc:eyeColor "yellow" ;
-    voc:film <https://swapi.co/resource/film/1>,
-        <https://swapi.co/resource/film/2>,
-        <https://swapi.co/resource/film/3>,
+    voc:cybernetics "Cybernetic right arm"^^xsd:string ;
+    voc:desc "Darth Vader, also known by his birth name Anakin Skywalker, is a fictional character in the Star Wars franchise. Vader appears in the original film trilogy as a pivotal antagonist whose actions drive the plot, while his past as Anakin Skywalker and the story of his corruption are central to the narrative of the prequel trilogy. The character was created by George Lucas and has been portrayed by numerous actors. His appearances span the first six Star Wars films, as well as Rogue One, and his character is heavily referenced in Star Wars: The Force Awakens. He is also an important character in the Star Wars expanded universe of television series, video games, novels, literature and comic books. Originally a Jedi prophesied to bring balance to the Force, he falls to the dark side of the Force and serves the evil Galactic Empire at the right hand of his Sith master, Emperor Palpatine (also known as Darth Sidious). He is also the father of Luke Skywalker and Princess Leia Organa, secret husband of Padmé Amidala and grandfather of Kylo Ren. Darth Vader has become one of the most iconic villains in popular culture, and has been listed among the greatest villains and fictional characters ever. The American Film Institute listed him as the third greatest movie villain in cinema history on 100 Years... 100 Heroes and Villains, behind Hannibal Lecter and Norman Bates. However, other critics consider him a tragic hero, citing his original motivations for the greater good before his fall to the dark side." ;
+    voc:eyeColor "blue" ;
+    voc:film <https://swapi.co/resource/film/3>,
+        <https://swapi.co/resource/film/4>,
+        <https://swapi.co/resource/film/5>,
         <https://swapi.co/resource/film/6> ;
     voc:gender "male" ;
-    voc:height 202.0 ;
+    voc:hairColor "blond" ;
+    voc:height 188.0 ;
     voc:homeworld <https://swapi.co/resource/planet/1> ;
-    voc:mass 136.0 ;
-    voc:skinColor "white" ;
-    voc:starship <https://swapi.co/resource/starship/13> .
+    voc:mass 84.0 ;
+    voc:skinColor "fair" ;
+    voc:starship <https://swapi.co/resource/starship/39>,
+        <https://swapi.co/resource/starship/59>,
+        <https://swapi.co/resource/starship/65> ;
+    voc:vehicle <https://swapi.co/resource/vehicle/44>,
+        <https://swapi.co/resource/vehicle/46> .
 
 <https://swapi.co/resource/planet/8> a voc:Planet ;
     rdfs:label "Naboo" ;
@@ -10177,8 +10537,76 @@ wd:Q664 a voc:Country ;
     voc:surfaceWater 12 ;
     voc:terrain "grassy hills, swamps, forests, mountains" .
 
+<https://swapi.co/resource/wookiee/13> a voc:Character,
+        voc:Wookiee ;
+    rdfs:label "Chewbacca" ;
+    voc:birthYear "200BBY" ;
+    voc:desc "Chewbacca (/tʃuːˈbɑːkə/), nicknamed \"Chewie\", is a fictional character in the Star Wars franchise. He is a Wookiee, a tall, hirsute biped and intelligent species from the planet Kashyyyk. Chewbacca is the loyal friend and first mate of Han Solo, and serves as co-pilot on Solo\\s spaceship, the Millennium Falcon. Within the films of the main saga, Chewbacca is portrayed by Peter Mayhew in the Star Wars on Episodes from III to VIII (Mayhew shares the role with his body double Joonas Suotamo on Episode VII and VIII). Suotamo took over the role alone in Solo: A Star Wars Story. The character has also appeared on television, books, comics, and video games." ;
+    voc:eyeColor "blue" ;
+    voc:film <https://swapi.co/resource/film/1>,
+        <https://swapi.co/resource/film/2>,
+        <https://swapi.co/resource/film/3>,
+        <https://swapi.co/resource/film/6>,
+        <https://swapi.co/resource/film/7> ;
+    voc:gender "male" ;
+    voc:hairColor "brown" ;
+    voc:height 228.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/14> ;
+    voc:mass 112.0 ;
+    voc:starship <https://swapi.co/resource/starship/10>,
+        <https://swapi.co/resource/starship/22> ;
+    voc:vehicle <https://swapi.co/resource/vehicle/19> .
+
+<https://swapi.co/resource/human/4> a voc:Character,
+        voc:Human ;
+    rdfs:label "Darth Vader" ;
+    voc:birthYear "41.9BBY" ;
+    voc:cybernetics "Cybernetic right arm",
+        "life-support system",
+        "prosthetic arms and legs" ;
+    voc:desc "Darth Vader, also known by his birth name Anakin Skywalker, is a fictional character in the Star Wars franchise. Vader appears in the original film trilogy as a pivotal antagonist whose actions drive the plot, while his past as Anakin Skywalker and the story of his corruption are central to the narrative of the prequel trilogy. The character was created by George Lucas and has been portrayed by numerous actors. His appearances span the first six Star Wars films, as well as Rogue One, and his character is heavily referenced in Star Wars: The Force Awakens. He is also an important character in the Star Wars expanded universe of television series, video games, novels, literature and comic books. Originally a Jedi prophesied to bring balance to the Force, he falls to the dark side of the Force and serves the evil Galactic Empire at the right hand of his Sith master, Emperor Palpatine (also known as Darth Sidious). He is also the father of Luke Skywalker and Princess Leia Organa, secret husband of Padmé Amidala and grandfather of Kylo Ren. Darth Vader has become one of the most iconic villains in popular culture, and has been listed among the greatest villains and fictional characters ever. The American Film Institute listed him as the third greatest movie villain in cinema history on 100 Years... 100 Heroes and Villains, behind Hannibal Lecter and Norman Bates. However, other critics consider him a tragic hero, citing his original motivations for the greater good before his fall to the dark side.",
+        "main villain of the Star Wars Trilogy"@en ;
+    voc:eyeColor "yellow" ;
+    voc:film <https://swapi.co/resource/film/1>,
+        <https://swapi.co/resource/film/2>,
+        <https://swapi.co/resource/film/3>,
+        <https://swapi.co/resource/film/6> ;
+    voc:gender "male" ;
+    voc:height 202.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/1> ;
+    voc:mass 136.0 ;
+    voc:skinColor "white" ;
+    voc:starship <https://swapi.co/resource/starship/13> .
+
+<https://swapi.co/resource/yodasspecies/20> a voc:Character,
+        voc:Yodasspecies ;
+    rdfs:label "Yoda" ;
+    voc:birthYear "896BBY" ;
+    voc:desc "Yoda is a fictional character in the Star Wars franchise created by George Lucas, first appearing in the 1980 film The Empire Strikes Back. In the original films, he trains Luke Skywalker to fight against the Galactic Empire. In the prequel films, he serves as the Grand Master of the Jedi Order and as a high-ranking general of Clone Troopers in the Clone Wars. Following his death in Return of the Jedi at the age of 900, Yoda was the oldest living character in the Star Wars franchise in canon, until the introduction of Maz Kanata in Star Wars: The Force Awakens." ;
+    voc:eyeColor "brown" ;
+    voc:film <https://swapi.co/resource/film/2>,
+        <https://swapi.co/resource/film/3>,
+        <https://swapi.co/resource/film/4>,
+        <https://swapi.co/resource/film/5>,
+        <https://swapi.co/resource/film/6>,
+        <https://swapi.co/resource/film/7> ;
+    voc:gender "male" ;
+    voc:hairColor "white" ;
+    voc:height 66.0 ;
+    voc:homeworld <https://swapi.co/resource/planet/28> ;
+    voc:mass 17.0 ;
+    voc:skinColor "green" .
+
 wd:Q277751 a voc:Award ;
     rdfs:label "Academy Award for Best Production Design"@en .
+
+wd:Q816456 a voc:Person ;
+    rdfs:label "Ben Burtt"@en ;
+    voc:birthDate "1948-07-12"^^xsd:date ;
+    voc:birthPlace wd:Q6146281 ;
+    voc:citizenOf wd:Q30 ;
+    voc:desc "American sound designer and film director"@en ;
+    voc:gender "male" .
 
 <https://swapi.co/resource/human/10> a voc:Character,
         voc:Human ;
@@ -10191,7 +10619,8 @@ wd:Q277751 a voc:Award ;
         <https://swapi.co/resource/film/3>,
         <https://swapi.co/resource/film/4>,
         <https://swapi.co/resource/film/5>,
-        <https://swapi.co/resource/film/6> ;
+        <https://swapi.co/resource/film/6>,
+        <https://swapi.co/resource/film/7> ;
     voc:gender "male" ;
     voc:hairColor "auburn",
         "white" ;
@@ -10205,14 +10634,6 @@ wd:Q277751 a voc:Award ;
         <https://swapi.co/resource/starship/65>,
         <https://swapi.co/resource/starship/74> ;
     voc:vehicle <https://swapi.co/resource/vehicle/38> .
-
-wd:Q816456 a voc:Person ;
-    rdfs:label "Ben Burtt"@en ;
-    voc:birthDate "1948-07-12"^^xsd:date ;
-    voc:birthPlace wd:Q6146281 ;
-    voc:citizenOf wd:Q30 ;
-    voc:desc "American sound designer and film director"@en ;
-    voc:gender "male" .
 
 wd:Q38222 a voc:Person ;
     rdfs:label "George Lucas"@en ;
@@ -10311,7 +10732,14 @@ wd:Q131285 a voc:Person ;
 <https://swapi.co/resource/film/2> a voc:Film ;
     rdfs:label "The Empire Strikes Back" ;
     voc:boxOffice 547879454.0 ;
-    voc:character <https://swapi.co/resource/droid/2>,
+    voc:character <https://swapi.co/resource/character/extended-24f6e906427f994b>,
+        <https://swapi.co/resource/character/extended-309f3de98ba11e21>,
+        <https://swapi.co/resource/character/extended-5706310124da654d>,
+        <https://swapi.co/resource/character/extended-87d55bb27770fac4>,
+        <https://swapi.co/resource/character/extended-cdde0182d756fa47>,
+        <https://swapi.co/resource/character/extended-d21695bcaca175d8>,
+        <https://swapi.co/resource/character/extended-dbc06dcda239508a>,
+        <https://swapi.co/resource/droid/2>,
         <https://swapi.co/resource/droid/23>,
         <https://swapi.co/resource/droid/3>,
         <https://swapi.co/resource/human/1>,
@@ -10374,78 +10802,96 @@ the far reaches of space....""" ;
         <https://swapi.co/resource/vehicle/20>,
         <https://swapi.co/resource/vehicle/8> .
 
-<https://swapi.co/resource/film/7> a voc:Film ;
-    rdfs:label "The Force Awakens",
-        "Star Wars: The Force Awakens"@en ;
-    voc:boxOffice 88527046.0,
-        123017325.0,
-        936662225.0,
-        2068223624.0 ;
-    voc:character <https://swapi.co/resource/droid/3>,
-        <https://swapi.co/resource/droid/87>,
+<https://swapi.co/resource/film/1> a voc:Film ;
+    rdfs:label "A New Hope",
+        "Star Wars"@en ;
+    voc:boxOffice 775512064.0 ;
+    voc:character <https://swapi.co/resource/character/extended-042df0f905c0eb11>,
+        <https://swapi.co/resource/character/extended-8ffadc5dbafff27f>,
+        <https://swapi.co/resource/character/extended-96cd2451644aac3c>,
+        <https://swapi.co/resource/character/extended-a6eecbaad1e77d1d>,
+        <https://swapi.co/resource/character/extended-ec67f3b42834f0f0>,
+        <https://swapi.co/resource/droid/2>,
+        <https://swapi.co/resource/droid/3>,
+        <https://swapi.co/resource/droid/8>,
         <https://swapi.co/resource/human/1>,
+        <https://swapi.co/resource/human/10>,
+        <https://swapi.co/resource/human/12>,
         <https://swapi.co/resource/human/14>,
+        <https://swapi.co/resource/human/18>,
+        <https://swapi.co/resource/human/19>,
+        <https://swapi.co/resource/human/4>,
         <https://swapi.co/resource/human/5>,
-        <https://swapi.co/resource/human/84>,
-        <https://swapi.co/resource/human/85>,
-        <https://swapi.co/resource/human/86>,
-        <https://swapi.co/resource/human/88>,
-        <https://swapi.co/resource/moncalamari/27>,
+        <https://swapi.co/resource/human/6>,
+        <https://swapi.co/resource/human/7>,
+        <https://swapi.co/resource/human/81>,
+        <https://swapi.co/resource/human/9>,
+        <https://swapi.co/resource/hutt/16>,
+        <https://swapi.co/resource/rodian/15>,
         <https://swapi.co/resource/wookiee/13> ;
-    voc:cost 215000000.0,
-        245000000.0 ;
-    voc:desc "Star Wars: The Force Awakens (also known as Star Wars: Episode VII – The Force Awakens) is a 2015 American epic space opera film co-written, co-produced and directed by J. J. Abrams. The sequel to 1983s Return of the Jedi, The Force Awakens is the first installment of the Star Wars sequel trilogy. It stars Harrison Ford, Mark Hamill, Carrie Fisher, Adam Driver, Daisy Ridley, John Boyega, Oscar Isaac, Lupita Nyongo, Andy Serkis, Domhnall Gleeson, Anthony Daniels, Peter Mayhew, and Max von Sydow. Produced by Lucasfilm Ltd. and Abrams production company Bad Robot Productions and distributed worldwide by Walt Disney Studios Motion Pictures, The Force Awakens was the first Star Wars film not produced by franchise creator George Lucas. Set 30 years after Return of the Jedi, it follows Rey, Finn and Poe Damerons search for Luke Skywalker and their fight alongside the Resistance, led by veterans of the Rebel Alliance, against Kylo Ren and the First Order, a successor to the Galactic Empire. The Force Awakens was announced after The Walt Disney Companys acquisition of Lucasfilm in October 2012. It was produced by Abrams, his longtime collaborator Bryan Burk, and Lucasfilm president Kathleen Kennedy. Abrams and Lawrence Kasdan, co-writer of the original trilogy films The Empire Strikes Back (1980) and Return of the Jedi (1983), rewrote an initial script by Michael Arndt. John Williams, composer for the previous six films, returned to compose the films score. Lucas served as creative consultant during the films early production. Filming began in April 2014 in Abu Dhabi and Iceland, with principal photography also taking place in Ireland and Pinewood Studios in the United Kingdom, and concluded in November 2014. It is the first live-action Star Wars film since Revenge of the Sith (2005). Star Wars: The Force Awakens was widely anticipated, and Disney backed the film with extensive marketing campaigns. It premiered in Los Angeles on December 14, 2015, four days before its wide release. The film received positive reviews, with its ensemble cast, direction, musical score, visual effects, and action sequences receiving particular praise, though it received some criticism for being derivative of the original trilogy. The film broke various box office records and became, unadjusted for inflation, the highest-grossing installment in the franchise, the highest-grossing film in North America, and the third-highest-grossing film of all time, with a worldwide gross of over $2 billion and a net profit of over $780 million. It received five Academy Award nominations and four British Academy Film Award nominations, where it won Best Special Visual Effects. Two sequels, The Last Jedi and Episode IX, are scheduled for release in 2017 and 2019, respectively.",
-        "2015 American epic space opera film directed by J. J. Abrams"@en ;
-    voc:episodeId 7 ;
-    voc:location wd:Q184469,
-        wd:Q189,
-        wd:Q23220,
-        wd:Q23229,
-        wd:Q27,
-        wd:Q661896,
-        wd:Q878 ;
-    voc:openingCrawl """Luke Skywalker has vanished.\r\r
-In his absence, the sinister\r\r
-FIRST ORDER has risen from\r\r
-the ashes of the Empire\r\r
-and will not rest until\r\r
-Skywalker, the last Jedi,\r\r
-has been destroyed.\r\r
- \r\r
-With the support of the\r\r
-REPUBLIC, General Leia Organa\r\r
-leads a brave RESISTANCE.\r\r
-She is desperate to find her\r\r
-brother Luke and gain his\r\r
-help in restoring peace and\r\r
-justice to the galaxy.\r\r
- \r\r
-Leia has sent her most daring\r\r
-pilot on a secret mission\r\r
-to Jakku, where an old ally\r\r
-has discovered a clue to\r\r
-Luke's whereabouts....""" ;
-    voc:planet <https://swapi.co/resource/planet/61> ;
-    voc:releaseDate "2015-12-16"^^xsd:date ;
-    voc:returnOnInvestment 0.36133488163265306122,
-        0.41175370232558139535,
-        0.50211153061224489796,
-        0.5721736046511627907,
-        3.82311112244897959184,
-        4.35656848837209302326,
-        8.44172907755102040816,
-        9.61964476279069767442 ;
+    voc:cost 11000000.0 ;
+    voc:desc "Star Wars (later retitled Star Wars: Episode IV – A New Hope) is a 1977 American epic space opera film written and directed by George Lucas. It is the first film in the original Star Wars trilogy, the first Star Wars movie in general, and the beginning of the Star Wars franchise. Starring Mark Hamill, Harrison Ford, Carrie Fisher, Peter Cushing, Alec Guinness, David Prowse, James Earl Jones, Anthony Daniels, Kenny Baker, and Peter Mayhew, the films plot focuses on the Rebel Alliance, led by Princess Leia (Fisher), and its attempt to destroy the Galactic Empires space station, the Death Star. This conflict disrupts the isolated life of farmhand Luke Skywalker (Hamill), who inadvertently acquires a pair of droids that possess stolen architectural plans for the Death Star. When the Empire begins a destructive search for the missing droids, Skywalker accompanies Jedi Master Obi-Wan Kenobi (Guinness) on a mission to return the plans to the Rebel Alliance and rescue Leia from her imprisonment by the Empire. Star Wars was released in theatres in the United States on May 25, 1977. It earned $461 million in the U.S. and $314 million overseas, totaling $775 million ($3.132 billion in 2017 dollars, adjusted for inflation). It surpassed Jaws (1975) to become the highest-grossing film of all time until the release of E.T. the Extra-Terrestrial (1982). When adjusted for inflation, Star Wars is the second-highest-grossing film in North America, and the third-highest-grossing film in the world. It received ten Academy Award nominations (including Best Picture), winning seven. It was among the first films to be selected as part of the U.S. Library of Congress\\ National Film Registry as being \"culturally, historically, or aesthetically significant\". At the time, it was the most recent film on the registry and the only one chosen from the 1970s. Its soundtrack was added to the U.S. National Recording Registry in 2004. Today, it is often regarded as one of the most important films in the history of motion pictures. It launched an industry of tie-in products, including TV series spinoffs, novels, comic books, and video games, and merchandise including toys, games and clothing. The films success led to two critically and commercially successful sequels, The Empire Strikes Back in 1980 and Return of the Jedi in 1983. Star Wars was reissued multiple times at Lucas behest, incorporating many changes including modified computer-generated effects, altered dialogue, re-edited shots, remixed soundtracks, and added scenes. A prequel trilogy was released beginning with The Phantom Menace in 1999, continuing with Attack of the Clones in 2002, and concluding with Revenge of the Sith in 2005. The film was followed by a sequel trilogy beginning with The Force Awakens in 2015. A direct prequel, Rogue One, was released in 2016. The films fourth sequel, The Last Jedi, will be released in December 2017.",
+        "1977 American epic space opera film directed by George Lucas"@en ;
+    voc:episodeId 4 ;
+    voc:location wd:Q774,
+        wd:Q816,
+        wd:Q817149,
+        wd:Q99 ;
+    voc:openingCrawl """It is a period of civil war.\r\r
+Rebel spaceships, striking\r\r
+from a hidden base, have won\r\r
+their first victory against\r\r
+the evil Galactic Empire.\r\r
+\r\r
+During the battle, Rebel\r\r
+spies managed to steal secret\r\r
+plans to the Empire's\r\r
+ultimate weapon, the DEATH\r\r
+STAR, an armored space\r\r
+station with enough power\r\r
+to destroy an entire planet.\r\r
+\r\r
+Pursued by the Empire's\r\r
+sinister agents, Princess\r\r
+Leia races home aboard her\r\r
+starship, custodian of the\r\r
+stolen plans that can save her\r\r
+people and restore\r\r
+freedom to the galaxy....""" ;
+    voc:planet <https://swapi.co/resource/planet/1>,
+        <https://swapi.co/resource/planet/2>,
+        <https://swapi.co/resource/planet/3> ;
+    voc:releaseDate "1977-05-25"^^xsd:date ;
+    voc:returnOnInvestment 70.50109672727272727273 ;
     voc:starship <https://swapi.co/resource/starship/10>,
-        <https://swapi.co/resource/starship/77> .
+        <https://swapi.co/resource/starship/11>,
+        <https://swapi.co/resource/starship/12>,
+        <https://swapi.co/resource/starship/13>,
+        <https://swapi.co/resource/starship/2>,
+        <https://swapi.co/resource/starship/3>,
+        <https://swapi.co/resource/starship/5>,
+        <https://swapi.co/resource/starship/9> ;
+    voc:vehicle <https://swapi.co/resource/vehicle/4>,
+        <https://swapi.co/resource/vehicle/6>,
+        <https://swapi.co/resource/vehicle/7>,
+        <https://swapi.co/resource/vehicle/8> .
 
 <https://swapi.co/resource/film/3> a voc:Film ;
     rdfs:label "Return of the Jedi" ;
     voc:boxOffice 475100000.0 ;
-    voc:character <https://swapi.co/resource/droid/2>,
+    voc:character <https://swapi.co/resource/character/extended-1eaacaeeb8f5456c>,
+        <https://swapi.co/resource/character/extended-309f3de98ba11e21>,
+        <https://swapi.co/resource/character/extended-448999f317968276>,
+        <https://swapi.co/resource/character/extended-7c5f2fd9aaca8455>,
+        <https://swapi.co/resource/character/extended-cc9d1847edce19bc>,
+        <https://swapi.co/resource/character/extended-d8c020d30005bddb>,
+        <https://swapi.co/resource/character/extended-f754ef85adeef16d>,
+        <https://swapi.co/resource/droid/2>,
         <https://swapi.co/resource/droid/3>,
         <https://swapi.co/resource/ewok/30>,
         <https://swapi.co/resource/human/1>,
         <https://swapi.co/resource/human/10>,
+        <https://swapi.co/resource/human/11>,
         <https://swapi.co/resource/human/14>,
         <https://swapi.co/resource/human/18>,
         <https://swapi.co/resource/human/21>,
@@ -10513,158 +10959,6 @@ to the galaxy...""" ;
         <https://swapi.co/resource/vehicle/30>,
         <https://swapi.co/resource/vehicle/8> .
 
-<https://swapi.co/resource/film/1> a voc:Film ;
-    rdfs:label "A New Hope",
-        "Star Wars"@en ;
-    voc:boxOffice 775512064.0 ;
-    voc:character <https://swapi.co/resource/droid/2>,
-        <https://swapi.co/resource/droid/3>,
-        <https://swapi.co/resource/droid/8>,
-        <https://swapi.co/resource/human/1>,
-        <https://swapi.co/resource/human/10>,
-        <https://swapi.co/resource/human/12>,
-        <https://swapi.co/resource/human/14>,
-        <https://swapi.co/resource/human/18>,
-        <https://swapi.co/resource/human/19>,
-        <https://swapi.co/resource/human/4>,
-        <https://swapi.co/resource/human/5>,
-        <https://swapi.co/resource/human/6>,
-        <https://swapi.co/resource/human/7>,
-        <https://swapi.co/resource/human/81>,
-        <https://swapi.co/resource/human/9>,
-        <https://swapi.co/resource/hutt/16>,
-        <https://swapi.co/resource/rodian/15>,
-        <https://swapi.co/resource/wookiee/13> ;
-    voc:cost 11000000.0 ;
-    voc:desc "Star Wars (later retitled Star Wars: Episode IV – A New Hope) is a 1977 American epic space opera film written and directed by George Lucas. It is the first film in the original Star Wars trilogy, the first Star Wars movie in general, and the beginning of the Star Wars franchise. Starring Mark Hamill, Harrison Ford, Carrie Fisher, Peter Cushing, Alec Guinness, David Prowse, James Earl Jones, Anthony Daniels, Kenny Baker, and Peter Mayhew, the films plot focuses on the Rebel Alliance, led by Princess Leia (Fisher), and its attempt to destroy the Galactic Empires space station, the Death Star. This conflict disrupts the isolated life of farmhand Luke Skywalker (Hamill), who inadvertently acquires a pair of droids that possess stolen architectural plans for the Death Star. When the Empire begins a destructive search for the missing droids, Skywalker accompanies Jedi Master Obi-Wan Kenobi (Guinness) on a mission to return the plans to the Rebel Alliance and rescue Leia from her imprisonment by the Empire. Star Wars was released in theatres in the United States on May 25, 1977. It earned $461 million in the U.S. and $314 million overseas, totaling $775 million ($3.132 billion in 2017 dollars, adjusted for inflation). It surpassed Jaws (1975) to become the highest-grossing film of all time until the release of E.T. the Extra-Terrestrial (1982). When adjusted for inflation, Star Wars is the second-highest-grossing film in North America, and the third-highest-grossing film in the world. It received ten Academy Award nominations (including Best Picture), winning seven. It was among the first films to be selected as part of the U.S. Library of Congress\\ National Film Registry as being \"culturally, historically, or aesthetically significant\". At the time, it was the most recent film on the registry and the only one chosen from the 1970s. Its soundtrack was added to the U.S. National Recording Registry in 2004. Today, it is often regarded as one of the most important films in the history of motion pictures. It launched an industry of tie-in products, including TV series spinoffs, novels, comic books, and video games, and merchandise including toys, games and clothing. The films success led to two critically and commercially successful sequels, The Empire Strikes Back in 1980 and Return of the Jedi in 1983. Star Wars was reissued multiple times at Lucas behest, incorporating many changes including modified computer-generated effects, altered dialogue, re-edited shots, remixed soundtracks, and added scenes. A prequel trilogy was released beginning with The Phantom Menace in 1999, continuing with Attack of the Clones in 2002, and concluding with Revenge of the Sith in 2005. The film was followed by a sequel trilogy beginning with The Force Awakens in 2015. A direct prequel, Rogue One, was released in 2016. The films fourth sequel, The Last Jedi, will be released in December 2017.",
-        "1977 American epic space opera film directed by George Lucas"@en ;
-    voc:episodeId 4 ;
-    voc:location wd:Q774,
-        wd:Q816,
-        wd:Q817149,
-        wd:Q99 ;
-    voc:openingCrawl """It is a period of civil war.\r\r
-Rebel spaceships, striking\r\r
-from a hidden base, have won\r\r
-their first victory against\r\r
-the evil Galactic Empire.\r\r
-\r\r
-During the battle, Rebel\r\r
-spies managed to steal secret\r\r
-plans to the Empire's\r\r
-ultimate weapon, the DEATH\r\r
-STAR, an armored space\r\r
-station with enough power\r\r
-to destroy an entire planet.\r\r
-\r\r
-Pursued by the Empire's\r\r
-sinister agents, Princess\r\r
-Leia races home aboard her\r\r
-starship, custodian of the\r\r
-stolen plans that can save her\r\r
-people and restore\r\r
-freedom to the galaxy....""" ;
-    voc:planet <https://swapi.co/resource/planet/1>,
-        <https://swapi.co/resource/planet/2>,
-        <https://swapi.co/resource/planet/3> ;
-    voc:releaseDate "1977-05-25"^^xsd:date ;
-    voc:returnOnInvestment 70.50109672727272727273 ;
-    voc:starship <https://swapi.co/resource/starship/10>,
-        <https://swapi.co/resource/starship/11>,
-        <https://swapi.co/resource/starship/12>,
-        <https://swapi.co/resource/starship/13>,
-        <https://swapi.co/resource/starship/2>,
-        <https://swapi.co/resource/starship/3>,
-        <https://swapi.co/resource/starship/5>,
-        <https://swapi.co/resource/starship/9> ;
-    voc:vehicle <https://swapi.co/resource/vehicle/4>,
-        <https://swapi.co/resource/vehicle/6>,
-        <https://swapi.co/resource/vehicle/7>,
-        <https://swapi.co/resource/vehicle/8> .
-
-<https://swapi.co/resource/film/4> a voc:Film ;
-    rdfs:label "The Phantom Menace",
-        "Star Wars: Episode I – The Phantom Menace"@en ;
-    voc:boxOffice 1027082707.0 ;
-    voc:character <https://swapi.co/resource/aleena/47>,
-        <https://swapi.co/resource/cerean/52>,
-        <https://swapi.co/resource/chagrian/59>,
-        <https://swapi.co/resource/droid/2>,
-        <https://swapi.co/resource/droid/3>,
-        <https://swapi.co/resource/dug/41>,
-        <https://swapi.co/resource/gungan/36>,
-        <https://swapi.co/resource/gungan/37>,
-        <https://swapi.co/resource/gungan/38>,
-        <https://swapi.co/resource/human/10>,
-        <https://swapi.co/resource/human/11>,
-        <https://swapi.co/resource/human/21>,
-        <https://swapi.co/resource/human/32>,
-        <https://swapi.co/resource/human/34>,
-        <https://swapi.co/resource/human/35>,
-        <https://swapi.co/resource/human/39>,
-        <https://swapi.co/resource/human/42>,
-        <https://swapi.co/resource/human/43>,
-        <https://swapi.co/resource/human/51>,
-        <https://swapi.co/resource/hutt/16>,
-        <https://swapi.co/resource/iktotchi/56>,
-        <https://swapi.co/resource/keldor/58>,
-        <https://swapi.co/resource/nautolan/53>,
-        <https://swapi.co/resource/neimodian/33>,
-        <https://swapi.co/resource/quermian/57>,
-        <https://swapi.co/resource/tholothian/55>,
-        <https://swapi.co/resource/toong/50>,
-        <https://swapi.co/resource/toydarian/40>,
-        <https://swapi.co/resource/twilek/46>,
-        <https://swapi.co/resource/vulptereen/48>,
-        <https://swapi.co/resource/xexto/49>,
-        <https://swapi.co/resource/yodasspecies/20>,
-        <https://swapi.co/resource/zabrak/44>,
-        <https://swapi.co/resource/zabrak/54> ;
-    voc:cost 115000000.0 ;
-    voc:desc "1999 American epic space opera film directed by George Lucas"@en ;
-    voc:episodeId 1 ;
-    voc:location wd:Q19835,
-        wd:Q327983,
-        wd:Q5049457,
-        wd:Q948 ;
-    voc:openingCrawl """Turmoil has engulfed the\r\r
-Galactic Republic. The taxation\r\r
-of trade routes to outlying star\r\r
-systems is in dispute.\r\r
-\r\r
-Hoping to resolve the matter\r\r
-with a blockade of deadly\r\r
-battleships, the greedy Trade\r\r
-Federation has stopped all\r\r
-shipping to the small planet\r\r
-of Naboo.\r\r
-\r\r
-While the Congress of the\r\r
-Republic endlessly debates\r\r
-this alarming chain of events,\r\r
-the Supreme Chancellor has\r\r
-secretly dispatched two Jedi\r\r
-Knights, the guardians of\r\r
-peace and justice in the\r\r
-galaxy, to settle the conflict....""" ;
-    voc:planet <https://swapi.co/resource/planet/1>,
-        <https://swapi.co/resource/planet/8>,
-        <https://swapi.co/resource/planet/9> ;
-    voc:releaseDate "1999-05-19"^^xsd:date ;
-    voc:returnOnInvestment 8.93115397391304347826 ;
-    voc:starship <https://swapi.co/resource/starship/31>,
-        <https://swapi.co/resource/starship/32>,
-        <https://swapi.co/resource/starship/39>,
-        <https://swapi.co/resource/starship/40>,
-        <https://swapi.co/resource/starship/41> ;
-    voc:vehicle <https://swapi.co/resource/vehicle/33>,
-        <https://swapi.co/resource/vehicle/34>,
-        <https://swapi.co/resource/vehicle/35>,
-        <https://swapi.co/resource/vehicle/36>,
-        <https://swapi.co/resource/vehicle/37>,
-        <https://swapi.co/resource/vehicle/38>,
-        <https://swapi.co/resource/vehicle/42> .
-
 <https://swapi.co/resource/film/5> a voc:Film ;
     rdfs:label "Attack of the Clones",
         "Star Wars: Episode II – Attack of the Clones"@en ;
@@ -10672,6 +10966,10 @@ galaxy, to settle the conflict....""" ;
     voc:character <https://swapi.co/resource/besalisk/71>,
         <https://swapi.co/resource/cerean/52>,
         <https://swapi.co/resource/chagrian/59>,
+        <https://swapi.co/resource/character/extended-83efbacb2d4a405a>,
+        <https://swapi.co/resource/character/extended-a1e57a08efa0ab2d>,
+        <https://swapi.co/resource/character/extended-cfdea44e40143ab9>,
+        <https://swapi.co/resource/character/extended-f1c658db2c25831a>,
         <https://swapi.co/resource/clawdite/70>,
         <https://swapi.co/resource/droid/2>,
         <https://swapi.co/resource/droid/3>,
@@ -10682,6 +10980,7 @@ galaxy, to settle the conflict....""" ;
         <https://swapi.co/resource/human/11>,
         <https://swapi.co/resource/human/21>,
         <https://swapi.co/resource/human/22>,
+        <https://swapi.co/resource/human/32>,
         <https://swapi.co/resource/human/35>,
         <https://swapi.co/resource/human/43>,
         <https://swapi.co/resource/human/51>,
@@ -10768,25 +11067,231 @@ Jedi....""" ;
         <https://swapi.co/resource/vehicle/56>,
         <https://swapi.co/resource/vehicle/57> .
 
+<https://swapi.co/resource/film/4> a voc:Film ;
+    rdfs:label "The Phantom Menace",
+        "Star Wars: Episode I – The Phantom Menace"@en ;
+    voc:boxOffice 1027082707.0 ;
+    voc:character <https://swapi.co/resource/aleena/47>,
+        <https://swapi.co/resource/cerean/52>,
+        <https://swapi.co/resource/chagrian/59>,
+        <https://swapi.co/resource/character/extended-423b5779137465cf>,
+        <https://swapi.co/resource/character/extended-5b77b67b0eece2f1>,
+        <https://swapi.co/resource/character/extended-6fd4b6b14b712b71>,
+        <https://swapi.co/resource/character/extended-7d0a3ae7b6bb0a3d>,
+        <https://swapi.co/resource/character/extended-7eef97f07f0a2f40>,
+        <https://swapi.co/resource/character/extended-8b9b0b3f792de8a6>,
+        <https://swapi.co/resource/character/extended-945b1171862ba1b8>,
+        <https://swapi.co/resource/character/extended-a3f7651f76c0c43d>,
+        <https://swapi.co/resource/character/extended-cad1dafa8fe5e24a>,
+        <https://swapi.co/resource/character/extended-cfdea44e40143ab9>,
+        <https://swapi.co/resource/character/extended-f9d66c679349e923>,
+        <https://swapi.co/resource/droid/2>,
+        <https://swapi.co/resource/droid/3>,
+        <https://swapi.co/resource/dug/41>,
+        <https://swapi.co/resource/gungan/36>,
+        <https://swapi.co/resource/gungan/37>,
+        <https://swapi.co/resource/gungan/38>,
+        <https://swapi.co/resource/human/10>,
+        <https://swapi.co/resource/human/11>,
+        <https://swapi.co/resource/human/21>,
+        <https://swapi.co/resource/human/32>,
+        <https://swapi.co/resource/human/34>,
+        <https://swapi.co/resource/human/35>,
+        <https://swapi.co/resource/human/39>,
+        <https://swapi.co/resource/human/42>,
+        <https://swapi.co/resource/human/43>,
+        <https://swapi.co/resource/human/51>,
+        <https://swapi.co/resource/hutt/16>,
+        <https://swapi.co/resource/iktotchi/56>,
+        <https://swapi.co/resource/keldor/58>,
+        <https://swapi.co/resource/nautolan/53>,
+        <https://swapi.co/resource/neimodian/33>,
+        <https://swapi.co/resource/quermian/57>,
+        <https://swapi.co/resource/tholothian/55>,
+        <https://swapi.co/resource/toong/50>,
+        <https://swapi.co/resource/toydarian/40>,
+        <https://swapi.co/resource/twilek/46>,
+        <https://swapi.co/resource/vulptereen/48>,
+        <https://swapi.co/resource/xexto/49>,
+        <https://swapi.co/resource/yodasspecies/20>,
+        <https://swapi.co/resource/zabrak/44>,
+        <https://swapi.co/resource/zabrak/54> ;
+    voc:cost 115000000.0 ;
+    voc:desc "1999 American epic space opera film directed by George Lucas"@en ;
+    voc:episodeId 1 ;
+    voc:location wd:Q19835,
+        wd:Q327983,
+        wd:Q5049457,
+        wd:Q948 ;
+    voc:openingCrawl """Turmoil has engulfed the\r\r
+Galactic Republic. The taxation\r\r
+of trade routes to outlying star\r\r
+systems is in dispute.\r\r
+\r\r
+Hoping to resolve the matter\r\r
+with a blockade of deadly\r\r
+battleships, the greedy Trade\r\r
+Federation has stopped all\r\r
+shipping to the small planet\r\r
+of Naboo.\r\r
+\r\r
+While the Congress of the\r\r
+Republic endlessly debates\r\r
+this alarming chain of events,\r\r
+the Supreme Chancellor has\r\r
+secretly dispatched two Jedi\r\r
+Knights, the guardians of\r\r
+peace and justice in the\r\r
+galaxy, to settle the conflict....""" ;
+    voc:planet <https://swapi.co/resource/planet/1>,
+        <https://swapi.co/resource/planet/8>,
+        <https://swapi.co/resource/planet/9> ;
+    voc:releaseDate "1999-05-19"^^xsd:date ;
+    voc:returnOnInvestment 8.93115397391304347826 ;
+    voc:starship <https://swapi.co/resource/starship/31>,
+        <https://swapi.co/resource/starship/32>,
+        <https://swapi.co/resource/starship/39>,
+        <https://swapi.co/resource/starship/40>,
+        <https://swapi.co/resource/starship/41> ;
+    voc:vehicle <https://swapi.co/resource/vehicle/33>,
+        <https://swapi.co/resource/vehicle/34>,
+        <https://swapi.co/resource/vehicle/35>,
+        <https://swapi.co/resource/vehicle/36>,
+        <https://swapi.co/resource/vehicle/37>,
+        <https://swapi.co/resource/vehicle/38>,
+        <https://swapi.co/resource/vehicle/42> .
+
+<https://swapi.co/resource/film/7> a voc:Film ;
+    rdfs:label "The Force Awakens",
+        "Star Wars: The Force Awakens"@en ;
+    voc:boxOffice 88527046.0,
+        123017325.0,
+        936662225.0,
+        2068223624.0 ;
+    voc:character <https://swapi.co/resource/character/extended-0012bdd28c55e494>,
+        <https://swapi.co/resource/character/extended-064c08477fc15fb8>,
+        <https://swapi.co/resource/character/extended-06c25404d3161033>,
+        <https://swapi.co/resource/character/extended-24f3812167f3fad6>,
+        <https://swapi.co/resource/character/extended-3075da6af5e0f040>,
+        <https://swapi.co/resource/character/extended-4b60640272e37961>,
+        <https://swapi.co/resource/character/extended-4f82c3b20a4ce06e>,
+        <https://swapi.co/resource/character/extended-5fc97ae3eb81853e>,
+        <https://swapi.co/resource/character/extended-651e5d750c2d3369>,
+        <https://swapi.co/resource/character/extended-6c36c8f0ded08df8>,
+        <https://swapi.co/resource/character/extended-7fe0362557cd6b7b>,
+        <https://swapi.co/resource/character/extended-84941ea724622cd5>,
+        <https://swapi.co/resource/character/extended-8657de0db502a9f5>,
+        <https://swapi.co/resource/character/extended-88a3609799df2e58>,
+        <https://swapi.co/resource/character/extended-a8c6589b303ce292>,
+        <https://swapi.co/resource/character/extended-a993295d7f17ee2a>,
+        <https://swapi.co/resource/character/extended-aca6bacce6d53c56>,
+        <https://swapi.co/resource/character/extended-acb13062bb3c5253>,
+        <https://swapi.co/resource/character/extended-b31ef613dfa4d87d>,
+        <https://swapi.co/resource/character/extended-b57bbaa06eaec52a>,
+        <https://swapi.co/resource/character/extended-bdfc0686ca4c58ac>,
+        <https://swapi.co/resource/character/extended-ca2c52fee0871bd4>,
+        <https://swapi.co/resource/character/extended-cb6accb176e4eabd>,
+        <https://swapi.co/resource/character/extended-ce1564b2b8ce5836>,
+        <https://swapi.co/resource/character/extended-e7de167dd5519681>,
+        <https://swapi.co/resource/character/extended-e89e504e85d41ad2>,
+        <https://swapi.co/resource/character/extended-e8cf7b2dcb795d4f>,
+        <https://swapi.co/resource/character/extended-e8f46529c3d395d4>,
+        <https://swapi.co/resource/character/extended-edc8fad26f06b0ed>,
+        <https://swapi.co/resource/character/extended-f0cb86b391f4840b>,
+        <https://swapi.co/resource/character/extended-fb37eb3ff860722c>,
+        <https://swapi.co/resource/droid/2>,
+        <https://swapi.co/resource/droid/3>,
+        <https://swapi.co/resource/droid/87>,
+        <https://swapi.co/resource/human/1>,
+        <https://swapi.co/resource/human/10>,
+        <https://swapi.co/resource/human/14>,
+        <https://swapi.co/resource/human/5>,
+        <https://swapi.co/resource/human/84>,
+        <https://swapi.co/resource/human/85>,
+        <https://swapi.co/resource/human/86>,
+        <https://swapi.co/resource/human/88>,
+        <https://swapi.co/resource/moncalamari/27>,
+        <https://swapi.co/resource/sullustan/31>,
+        <https://swapi.co/resource/wookiee/13>,
+        <https://swapi.co/resource/yodasspecies/20> ;
+    voc:cost 215000000.0,
+        245000000.0 ;
+    voc:desc "Star Wars: The Force Awakens (also known as Star Wars: Episode VII – The Force Awakens) is a 2015 American epic space opera film co-written, co-produced and directed by J. J. Abrams. The sequel to 1983s Return of the Jedi, The Force Awakens is the first installment of the Star Wars sequel trilogy. It stars Harrison Ford, Mark Hamill, Carrie Fisher, Adam Driver, Daisy Ridley, John Boyega, Oscar Isaac, Lupita Nyongo, Andy Serkis, Domhnall Gleeson, Anthony Daniels, Peter Mayhew, and Max von Sydow. Produced by Lucasfilm Ltd. and Abrams production company Bad Robot Productions and distributed worldwide by Walt Disney Studios Motion Pictures, The Force Awakens was the first Star Wars film not produced by franchise creator George Lucas. Set 30 years after Return of the Jedi, it follows Rey, Finn and Poe Damerons search for Luke Skywalker and their fight alongside the Resistance, led by veterans of the Rebel Alliance, against Kylo Ren and the First Order, a successor to the Galactic Empire. The Force Awakens was announced after The Walt Disney Companys acquisition of Lucasfilm in October 2012. It was produced by Abrams, his longtime collaborator Bryan Burk, and Lucasfilm president Kathleen Kennedy. Abrams and Lawrence Kasdan, co-writer of the original trilogy films The Empire Strikes Back (1980) and Return of the Jedi (1983), rewrote an initial script by Michael Arndt. John Williams, composer for the previous six films, returned to compose the films score. Lucas served as creative consultant during the films early production. Filming began in April 2014 in Abu Dhabi and Iceland, with principal photography also taking place in Ireland and Pinewood Studios in the United Kingdom, and concluded in November 2014. It is the first live-action Star Wars film since Revenge of the Sith (2005). Star Wars: The Force Awakens was widely anticipated, and Disney backed the film with extensive marketing campaigns. It premiered in Los Angeles on December 14, 2015, four days before its wide release. The film received positive reviews, with its ensemble cast, direction, musical score, visual effects, and action sequences receiving particular praise, though it received some criticism for being derivative of the original trilogy. The film broke various box office records and became, unadjusted for inflation, the highest-grossing installment in the franchise, the highest-grossing film in North America, and the third-highest-grossing film of all time, with a worldwide gross of over $2 billion and a net profit of over $780 million. It received five Academy Award nominations and four British Academy Film Award nominations, where it won Best Special Visual Effects. Two sequels, The Last Jedi and Episode IX, are scheduled for release in 2017 and 2019, respectively.",
+        "2015 American epic space opera film directed by J. J. Abrams"@en ;
+    voc:episodeId 7 ;
+    voc:location wd:Q184469,
+        wd:Q189,
+        wd:Q23220,
+        wd:Q23229,
+        wd:Q27,
+        wd:Q661896,
+        wd:Q878 ;
+    voc:openingCrawl """Luke Skywalker has vanished.\r\r
+In his absence, the sinister\r\r
+FIRST ORDER has risen from\r\r
+the ashes of the Empire\r\r
+and will not rest until\r\r
+Skywalker, the last Jedi,\r\r
+has been destroyed.\r\r
+ \r\r
+With the support of the\r\r
+REPUBLIC, General Leia Organa\r\r
+leads a brave RESISTANCE.\r\r
+She is desperate to find her\r\r
+brother Luke and gain his\r\r
+help in restoring peace and\r\r
+justice to the galaxy.\r\r
+ \r\r
+Leia has sent her most daring\r\r
+pilot on a secret mission\r\r
+to Jakku, where an old ally\r\r
+has discovered a clue to\r\r
+Luke's whereabouts....""" ;
+    voc:planet <https://swapi.co/resource/planet/61> ;
+    voc:releaseDate "2015-12-16"^^xsd:date ;
+    voc:returnOnInvestment 0.36133488163265306122,
+        0.41175370232558139535,
+        0.50211153061224489796,
+        0.5721736046511627907,
+        3.82311112244897959184,
+        4.35656848837209302326,
+        8.44172907755102040816,
+        9.61964476279069767442 ;
+    voc:starship <https://swapi.co/resource/starship/10>,
+        <https://swapi.co/resource/starship/77> .
+
 <https://swapi.co/resource/film/6> a voc:Film ;
     rdfs:label "Revenge of the Sith",
         "Star Wars: Episode III – Revenge of the Sith"@en ;
     voc:boxOffice 850035635.0 ;
     voc:character <https://swapi.co/resource/cerean/52>,
+        <https://swapi.co/resource/character/extended-2cb34e19493c976b>,
+        <https://swapi.co/resource/character/extended-311e3be837d51034>,
+        <https://swapi.co/resource/character/extended-43e56fac9b0748a2>,
+        <https://swapi.co/resource/character/extended-5937a0816fafd8d1>,
+        <https://swapi.co/resource/character/extended-59981076635e9b67>,
+        <https://swapi.co/resource/character/extended-6fd257796bdc6e5b>,
+        <https://swapi.co/resource/character/extended-9ec761ec0d38af99>,
+        <https://swapi.co/resource/character/extended-a877c2d03373655b>,
+        <https://swapi.co/resource/character/extended-cfdea44e40143ab9>,
+        <https://swapi.co/resource/character/extended-d02c1291685839a2>,
         <https://swapi.co/resource/droid/2>,
         <https://swapi.co/resource/droid/3>,
         <https://swapi.co/resource/droid/75>,
         <https://swapi.co/resource/geonosian/63>,
+        <https://swapi.co/resource/gungan/36>,
         <https://swapi.co/resource/human/1>,
         <https://swapi.co/resource/human/10>,
         <https://swapi.co/resource/human/11>,
         <https://swapi.co/resource/human/12>,
         <https://swapi.co/resource/human/21>,
+        <https://swapi.co/resource/human/28>,
         <https://swapi.co/resource/human/35>,
         <https://swapi.co/resource/human/4>,
         <https://swapi.co/resource/human/5>,
         <https://swapi.co/resource/human/51>,
         <https://swapi.co/resource/human/6>,
+        <https://swapi.co/resource/human/60>,
         <https://swapi.co/resource/human/67>,
         <https://swapi.co/resource/human/68>,
         <https://swapi.co/resource/human/7>,

@@ -880,6 +880,7 @@ Expand Relations - double click on node",
     }
 
     fn display_graph_with_fit(&mut self, ui: &mut egui::Ui, node_browse: &mut NodeAction, fit_selection: Option<bool>) {
+        self.ui_state.screenshot_content_rect = Some(ui.available_rect_before_wrap().intersect(ui.clip_rect()));
         if let Some(selection) = fit_selection.or(self.graph_state.pending_fit_selection.take()) {
             if selection {
                 self.fit_selection(ui.available_size_before_wrap());

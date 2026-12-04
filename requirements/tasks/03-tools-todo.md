@@ -55,7 +55,10 @@ include_data_properties: boolen (default True)
 
 state: implemented
 
-parameter: target_file_localtion
+parameters: target_file_location, content_only (optional, defaults to false)
+
+When content_only is true, capture only the visible main content of the current
+view, excluding menus and controls. An unavailable content area returns an error.
 
 # tool: reset_data
 
@@ -115,15 +118,26 @@ It correspond already to existing functionality in system
 
 ## tool: wg_remove_nodes
 
-state: not implemented
+state: implemented
 
-arguments
+arguments:
 
-nodes_to_remove: list of node's iris
-nodes_to_leave: list of node's iris
+- `nodes_to_remove`: list of node IRIs to remove
+- `nodes_to_keep`: list of node IRIs to keep
+- `types_to_remove`: remove nodes matching any listed type
+- `types_to_keep`: keep nodes matching any listed type
+- `clusters_to_remove`: remove nodes in any listed cluster
+- `clusters_to_keep`: keep nodes in any listed cluster
 
-The same as interface as wg_add_nodes but remove the nodes from working graph or remove all not specified nodes.
-Only one of the list can be filled otherwise return error
+Keep lists retain only nodes matching one of the entries in the selected list
+and remove all other nodes. Only one of the six lists may be non-empty per call;
+reject calls that populate more than one list. If a `*_to_remove` list is
+populated, remove the matching nodes. Cluster IDs refer to the current cluster
+assignments in the working graph. If all lists are empty, remove nothing.
+
+result:
+- number of removed nodes
+
 
 ## tool: wg_info
 
@@ -204,6 +218,23 @@ no_found_list: string[]
 
 test if the list of nodes are currently in working graph
 
+## tool: find_shortest_type_paths
+
+state: implemented
+
+Find shortest directed paths between two type IRIs through reference links
+derived from observed instance data. It does not use RDFS/OWL domain or range.
+
+parameters:
+- `source_type`: source type IRI
+- `target_type`: target type IRI
+- `max_paths`: maximum paths to return (default 100, maximum 1000)
+
+Returns `reachable`, shortest length in type-reference edges, and `paths` with
+ordered type IRIs and predicate-labelled steps. Only shortest paths are
+returned. `paths_truncated` is true if more equally short paths exist than
+`max_paths` allows.
+
 ## tool: wg_find_shortest_connection
 
 state: not_implemented
@@ -233,6 +264,8 @@ A-B-C
 A-D-C
 
 ## tool: wg_layout
+
+state: implemented
 
 argument: layout algorithm
 
@@ -286,41 +319,39 @@ state: implemented
 
 # tool: wg_get_nodes
 
-state: not implemented
+state: implemented
 
 Listet Arbeitsgraphknoten paginiert mit IRI, Label und Typen; optional nach Typ und Auswahl gefiltert. Ermöglicht die vollständige Inspektion eines expandierten Graphen.
 
 # tool: wg_get_edges
 
+state: implemented
+
 Listet Arbeitsgraphkanten paginiert als Quell-IRI, Prädikat und Ziel-IRI. Unterstützt Knoten-/Prädikatfilter und optional versteckte Kanten mit Sichtbarkeitskennzeichen.
 
 # tool: wg_undo
 
-state: not implemented
+state: implemented
 
 Macht die letzte unterstützte Arbeitsgraphänderung rückgängig beziehungsweise stellt sie wieder her. Liefert Graphgröße und Verfügbarkeit weiterer Undo-/Redo-Schritte; kein allgemeines Dataset-Undo versprechen.
 
 # tool: wg_redo
 
-state: not implemented
+state: implemented
 
 Macht die letzte unterstützte Arbeitsgraphänderung rückgängig beziehungsweise stellt sie wieder her. Liefert Graphgröße und Verfügbarkeit weiterer Undo-/Redo-Schritte; kein allgemeines Dataset-Undo versprechen.
 
 # tool: wg_export_svg
 
-state: not implemented
-
-# tool: wg_export_svg
-
-state: not implemented
+state: implemented
 
 # tool: wg_export_nodes
 
-state: not implemented
+state: implemented
 
 # tool: wg_export_edges
 
-state: not implemented
+state: implemented
 
 
 ## tool: statistics_info
@@ -386,7 +417,7 @@ state: not implemented
 
 ## tool: get_app_status
 
-state: not defined
+state: not implemented
 
 result
 
@@ -400,6 +431,28 @@ Run a Visual Query from an agent by passing a JSON query structure corresponding
 to `TableQuery`. Use prefixed IRIs only. The tools also expose the result range,
 selected columns, and CSV export.
 
+## tool: find_shortest_type_paths
+
+state: implemented
+
+argument: types (list of 2 type iris)
+
+It should traversal meta relation graph (so TypeIndex, TypeData)
+and find relations between 2 types so it can be used to build visual query
+in next step
+
+So if we have Types. Person, FilmRole, Film
+An Relations
+FilmRole-[person]->Person
+FilmRole-[film]->Film
+
+It should return the path for Person, Filem
+
+Person<-[person]-FilmRole-[film]->Film
+
+The path contain n-nodes with object property and direction
+If there are n possible connections all should be returned (but do not visit same type twice)
+Only shortes connection should be returned (Probably too limited?)
 
 ## tool: query_run
 
@@ -411,6 +464,16 @@ The TableQuery need to be checked if all types and predicates (for the type so u
 If errors are found the error message should describe the exact reason
 
 returns `row_count` and `columns` (tuples of type and predicate).
+
+Each query node accepts optional `instance_iris` with prefixed IRIs to match any
+listed node. Omitted or null means no IRI filter; an empty list matches nothing.
+The list is AND-combined with other filters and applied before aggregation.
+Unknown prefixes and full IRIs are rejected.
+
+Each reference accepts `not_exists` (default false). When true, the parent is
+retained only if the entire nested query has no match. Negated subtrees do not
+produce columns and cannot contain sorting or aggregations. Missing relations
+are evaluated against the loaded dataset.
 
 Each query node accepts the same `degree_filters` as `show_type_instances`,
 AND-combined with its data-property filters and evaluated before aggregation.

@@ -223,6 +223,10 @@ impl RdfGlanceApp {
             .size(egui_extras::Size::exact(20.0)) // Two resizable panels with equal initial width
             .horizontal(|mut strip| {
                 strip.cell(|ui| {
+                    if self.visual_query.query.root_table.is_some() {
+                        self.ui_state.screenshot_content_rect =
+                            Some(ui.available_rect_before_wrap().intersect(ui.clip_rect()));
+                    }
                     self.show_query_result(ui, &mut node_action);
                 });
                 strip.cell(|ui| {
@@ -1039,9 +1043,14 @@ fn show_query_table(table_query: &mut TableQuery, show_context: &mut QueryTableS
                     &show_context.label_context,
                     &show_context.rdf_data.node_data.indexers,
                 );
+                let predicate_label = if reference.not_exists {
+                    format!("NOT EXISTS {}", predicate_str.as_str())
+                } else {
+                    predicate_str.as_str().to_string()
+                };
                 draw_node_label(
                     &painter,
-                    predicate_str.as_str(),
+                    &predicate_label,
                     &node_style,
                     middle_pos,
                     false,
@@ -1071,15 +1080,16 @@ pub fn show_query_table_details(
     structure_updated: &mut bool,
 ) {
     if let Some(selected_table) = selected_table {
+        let has_output = root_table.iter_tables().any(|table| table.id == selected_table);
         if let Some(table_query) = root_table.table_by_id_mut(selected_table) {
             let table_view = table_views.get_mut(&table_query.id).unwrap();
             ui.horizontal(|ui| {
-                if ui.button("hide all").clicked() {
+                if ui.add_enabled(has_output, egui::Button::new("hide all")).clicked() {
                     for column_desc in table_view.visible_predicates.iter_mut() {
                         column_desc.visible = false;
                     }
                 }
-                if ui.button("show all").clicked() {
+                if ui.add_enabled(has_output, egui::Button::new("show all")).clicked() {
                     for column_desc in table_view.visible_predicates.iter_mut() {
                         column_desc.visible = true;
                     }
@@ -1094,7 +1104,10 @@ pub fn show_query_table_details(
                     &rdf_data.node_data.indexers,
                 );
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut column_desc.visible, predicate_str.as_str());
+                    ui.add_enabled(
+                        has_output,
+                        egui::Checkbox::new(&mut column_desc.visible, predicate_str.as_str()),
+                    );
                     if !table_query
                         .predicate_filters
                         .iter()
@@ -1104,7 +1117,10 @@ pub fn show_query_table_details(
                             add_filter = Some(column_desc.predicate_index);
                         }
                     }
-                    if ui.button("Add Aggregation").clicked() {
+                    if ui
+                        .add_enabled(has_output, egui::Button::new("Add Aggregation"))
+                        .clicked()
+                    {
                         add_aggregation = Some(column_desc.predicate_index);
                     }
                 });

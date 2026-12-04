@@ -44,6 +44,7 @@ pub struct UIState {
     pub last_visited_selection: LastVisitedSelection,
     pub menu_action: Option<NodeContextAction>,
     pub visual_query: VisualQueryUIState,
+    pub screenshot_content_rect: Option<Rect>,
 }
 
 impl Default for UIState {
@@ -75,6 +76,7 @@ impl Default for UIState {
             selection_start_rect: None,
             translate_drag: None,
             visual_query: VisualQueryUIState::default(),
+            screenshot_content_rect: None,
         }
     }
 }

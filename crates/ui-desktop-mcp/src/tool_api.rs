@@ -311,8 +311,14 @@ pub struct Filter {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct VisualQuerySpec {
     pub type_iri: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Optional list of prefixed instance IRIs; matches any listed node. An empty list matches nothing."
+    )]
+    pub instance_iris: Option<Vec<String>>,
     #[serde(default)]
     pub visible_predicates: Vec<String>,
     #[serde(default)]
@@ -356,6 +362,9 @@ pub struct VisualQueryReference {
     pub table_query: Box<VisualQuerySpec>,
     #[serde(default = "default_outgoing")]
     pub is_outgoing: bool,
+    #[serde(default)]
+    #[schemars(description = "Keep the parent only when no related node matches the entire nested query.")]
+    pub not_exists: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
@@ -500,6 +509,30 @@ mod tests {
         assert_eq!(
             parameters.query.aggregations[0].aggregation_type,
             AggregationType::Count
+        );
+    }
+
+    #[test]
+    fn visual_query_instance_lists_and_not_exists_schema() {
+        let query = serde_json::json!({
+            "type_iri": "dbo:Person",
+            "instance_iris": ["dbr:Niklaus_Wirth", "dbr:Dennis_Ritchie"],
+            "references": [{"predicate": "dbo:designer", "table_query": {"type_iri": "dbo:ProgrammingLanguage"}}]
+        });
+        let parsed: VisualQuerySpec = serde_json::from_value(query).unwrap();
+        assert_eq!(parsed.instance_iris.as_ref().unwrap().len(), 2);
+        assert!(!parsed.references[0].not_exists);
+        assert!(
+            serde_json::from_value::<VisualQuerySpec>(serde_json::json!({
+                "type_iri": "dbo:Person", "instance_iri": "dbr:Niklaus_Wirth"
+            }))
+            .is_err()
+        );
+        assert!(
+            serde_json::from_value::<VisualQuerySpec>(serde_json::json!({
+                "type_iri": "dbo:Person", "instance_iris": "dbr:Niklaus_Wirth"
+            }))
+            .is_err()
         );
     }
 

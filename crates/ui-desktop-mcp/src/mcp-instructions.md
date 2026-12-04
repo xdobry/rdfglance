@@ -44,6 +44,13 @@ Rules:
 - wg_info reports graph counts, selected node IRIs, highlight_selected, and semantic
 	zoom state. semantic_zoom_available mirrors whether the UI offers zoom;
 	semantic_zoom_level is the stored level from 1 to 10 and applies only when available.
+- wg_get_nodes and wg_get_edges provide paginated graph contents with optional
+	filters; hidden edges are excluded unless include_hidden is true.
+- wg_layout applies the UI layout algorithms; force runs in the background.
+- wg_undo and wg_redo operate on working graph history and report whether an action
+	was applied and whether further undo or redo is available.
+- wg_export_svg, wg_export_nodes, and wg_export_edges write UI-format exports to
+	file_name, overwriting an existing file; edge CSV excludes hidden predicates.
 - wg_set_view switches to the graph and sets selection, highlighting, semantic zoom,
 	and viewport. Omitted or null selected_nodes keeps the selection; [] clears it.
 	semantic_zoom requires availability and a level from 1 to 10. viewport is keep,
@@ -79,6 +86,13 @@ Rules:
 	`dbo:ProgrammingLanguage` and `rdfs:label`); never send full IRIs.
 - query_run validates and runs a Visual Query, then opens the visual_query view.
     It is capable to create linked table between multiple types using object properties (normal and reverse) and also compute aggregations like COUNT, MAX, SUM on types and specific data properties.
+	Each query node may set instance_iris to a list of prefixed instance IRIs;
+	any listed IRI matches, an empty list matches none, and an omitted list does
+	not filter. It is AND-combined with other filters before aggregation.
+	A reference may set not_exists (default false) to keep only parent nodes for
+	which its entire nested query has no match. Negated subtrees have no output
+	columns and cannot contain sorting or aggregations. Absence means only that
+	the loaded dataset contains no matching path.
 	Each query node may use degree_filters with the same fields and dataset-wide
 	semantics as show_type_instances; filters are combined with predicate_filters.
 	Each node's sorting accepts ordered [predicate, is_ascending] pairs or objects
