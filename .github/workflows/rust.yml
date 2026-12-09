@@ -23,4 +23,4 @@ jobs:
     - name: Install wasm target
       run: rustup target add wasm32-unknown-unknown
     - name: Build wasm
-      run: cargo build --workspace --target wasm32-unknown-unknown --verbose
+      run: cargo build -p rdf-glance-wasm --target wasm32-unknown-unknown --verbose
