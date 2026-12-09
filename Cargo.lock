@@ -4717,7 +4717,7 @@ dependencies = [
 
 [[package]]
 name = "rdf-glance"
-version = "0.2.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "atomic_float",

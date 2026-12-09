@@ -1,6 +1,6 @@
 [package]
 name = "rdf-glance"
-version = "0.2.0"
+version = "0.16.0"
 edition = "2024"
 autobins = false
 

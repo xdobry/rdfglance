@@ -32,7 +32,7 @@ mod tests {
                 rdf_data
                     .node_data
                     .get_type(**t_index)
-                    .is_some_and(|type_iri| type_iri.ends_with("#track"))
+                    .is_some_and(|type_iri| type_iri.ends_with(":track"))
             })
             .unwrap();
         let predicate = rdf_data
@@ -52,7 +52,7 @@ mod tests {
                 rdf_data
                     .node_data
                     .get_type(**t_index)
-                    .is_some_and(|type_iri| type_iri.ends_with("#album"))
+                    .is_some_and(|type_iri| type_iri.ends_with(":album"))
             })
             .unwrap();
 
