@@ -206,7 +206,7 @@ Prepare wasm compilation
   ```
 
   ```sh
-  cargo build --workspace --target wasm32-unknown-unknown
+  cargo build -p rdf-glance-wasm --target wasm32-unknown-unknown
   ```
 
 Run the browser client from its crate directory:
