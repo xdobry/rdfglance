@@ -90,17 +90,13 @@
           }
       }
   </style>
-  <link rel="modulepreload" href="/rdfglance/rdf-glance-4429db2e32b2cfaa.js" crossorigin="anonymous" integrity="sha384-iSuesdA7cchoUSWzuN/lQ6qfMmhpbl7FOG9xDAqYA7NBGUw39mZVcPMKlLGLo9Zy"><link rel="preload" href="/rdfglance/rdf-glance-4429db2e32b2cfaa_bg.wasm" crossorigin="anonymous" integrity="sha384-aUfPFVsrzuyfN2hM6yinHTm/P9RYeHZiCPkl0UWLFoHYKcNCZpmUJ68nNVg7E/rQ" as="fetch" type="application/wasm"></head>
+  <link rel="modulepreload" href="/rdfglance/rdf-glance-wasm-1fead7a36cf07132.js" crossorigin="anonymous" integrity="sha384-dpZd8n6HCKp0mrZ2FEAqtqSGzyvKInkj6+eFllGJR1zEUQ2zN9GhZ2iwRPp/wGKf"><link rel="preload" href="/rdfglance/rdf-glance-wasm-1fead7a36cf07132_bg.wasm" crossorigin="anonymous" integrity="sha384-rEOiTLXwQdpDMjJ0WyxExuQPaZo8Za0cwYv+G5JvpBAfOoVmVtK0lf4PygLaY1pI" as="fetch" type="application/wasm"></head>
   <body>
     <canvas id="the_canvas"></canvas>
-    <script type="module">
-      import init from "./egui_web_app.js";
-      init();
-    </script>
   
 <script type="module">
-import init, * as bindings from '/rdfglance/rdf-glance-4429db2e32b2cfaa.js';
-const wasm = await init({ module_or_path: '/rdfglance/rdf-glance-4429db2e32b2cfaa_bg.wasm' });
+import init, * as bindings from '/rdfglance/rdf-glance-wasm-1fead7a36cf07132.js';
+const wasm = await init({ module_or_path: '/rdfglance/rdf-glance-wasm-1fead7a36cf07132_bg.wasm' });
 
 
 window.wasmBindings = bindings;
