@@ -1,0 +1,8 @@
+chat:
+  - user: load dataset form sample-rdf-data/programming_languages.ttl
+    expected_tool: load_data
+  - user: what is the data about
+  - user: what are central programming languages. Show it in visual graph
+    take_screen_shot: true
+  - user: who has designed the most programming languages
+  - user: what is most central dynamic language

@@ -1,0 +1,55 @@
+info:
+  name: query_run
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{mcp}}"
+  headers:
+    - name: Accept
+      value: application/json, text/event-stream
+    - name: mcp-session-id
+      value: "{{sessionId}}"
+  body:
+    type: json
+    data: |
+      {
+        "jsonrpc": "2.0",
+        "method": "tools/call",
+        "id": 4,
+        "params": {
+          "name": "query_run",
+          "arguments": {
+        "query": {
+          "type_iri": "dbo:Person",
+          "visible_predicates": ["rdfs:label"],
+          "predicate_filters": [
+            {
+              "predicate_iri": "rdfs:label",
+              "filter_type": "Equals",
+              "filter_value": "Niklaus Wirth"
+            }
+          ],
+          "references": [
+            {
+              "predicate": "dbo:designer",
+              "is_outgoing": false,
+              "table_query": {
+                "type_iri": "dbo:ProgrammingLanguage",
+                "visible_predicates": ["rdfs:label"]
+              }
+            }
+          ]
+        }
+          }
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

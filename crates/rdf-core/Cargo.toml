@@ -1,0 +1,13 @@
+[package]
+name = "rdf-core"
+version = "0.2.0"
+edition = "2024"
+
+[dependencies]
+bimap = { workspace = true }
+bitflags = { workspace = true }
+indexmap = { workspace = true }
+oxrdf = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+string-interner = { workspace = true }
+tracing = { workspace = true }

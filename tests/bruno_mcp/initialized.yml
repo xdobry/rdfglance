@@ -1,0 +1,28 @@
+info:
+  name: initialized
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{mcp}}"
+  headers:
+    - name: Accept
+      value: application/json, text/event-stream
+    - name: mcp-session-id
+      value: "{{sessionId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,6 @@
+- compute type profile
+  - data_set, reference, owl
+- compute reference profile
+  - recursive (dependency)
+  - reference
+  - relations

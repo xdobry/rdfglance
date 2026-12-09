@@ -1,0 +1,29 @@
+[package]
+name = "rdf-analytics"
+version = "0.2.0"
+edition = "2024"
+
+[dependencies]
+nalgebra = { workspace = true }
+rand = { workspace = true }
+rayon = { workspace = true }
+indexmap = { workspace = true, features = ["rayon"] }
+rdf-core = { workspace = true }
+strum = { workspace = true }
+strum_macros = { workspace = true }
+ordered-float = { workspace = true }
+tracing = { workspace = true }
+string-interner = { workspace = true }
+oxrdf = { workspace = true }
+csv = { workspace = true }
+percent-encoding = { workspace = true }
+slug = { workspace = true }
+xxhash-rust = { workspace = true, features = ["xxh3"] }
+base62 = { workspace = true }
+json-event-parser = { workspace = true }
+serde_json = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+schemars = { workspace = true }
+
+[dev-dependencies]
+oxttl = "0.2.5"

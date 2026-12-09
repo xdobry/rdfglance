@@ -1,0 +1,6 @@
+name: mcp
+variables:
+  - name: mcp
+    value: http://localhost:8080/mcp
+  - name: sessionId
+    value: 34563b3d-5317-40c9-a10b-ea2a615d14e3

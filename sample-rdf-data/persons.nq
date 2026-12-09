@@ -1,0 +1,9 @@
+<http://example.org/person/alex-rivera> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://xmlns.com/foaf/0.1/Person> <http://example.org/graph/test> .
+<http://example.org/person/alex-rivera> <http://xmlns.com/foaf/0.1/name> "Alex Rivera" <http://example.org/graph/test> .
+<http://example.org/person/alex-rivera> <http://example.org/vocab/age> "29"^^<http://www.w3.org/2001/XMLSchema#integer> <http://example.org/graph/test> .
+<http://example.org/person/jamie-chen> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://xmlns.com/foaf/0.1/Person> <http://example.org/graph/test> .
+<http://example.org/person/jamie-chen> <http://xmlns.com/foaf/0.1/name> "Jamie Chen" <http://example.org/graph/test> .
+<http://example.org/person/jamie-chen> <http://example.org/vocab/age> "34"^^<http://www.w3.org/2001/XMLSchema#integer> <http://example.org/graph/test> .
+<http://example.org/person/sam-patel> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://xmlns.com/foaf/0.1/Person> <http://example.org/graph/test> .
+<http://example.org/person/sam-patel> <http://xmlns.com/foaf/0.1/name> "Sam Patel" <http://example.org/graph/test> .
+<http://example.org/person/sam-patel> <http://example.org/vocab/age> "41"^^<http://www.w3.org/2001/XMLSchema#integer> <http://example.org/graph/test> .
