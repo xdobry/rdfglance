@@ -1,0 +1,26 @@
+- compute type profile
+  - data_set, reference, owl
+- compute reference profile
+  - recursive (dependency)
+  - reference
+  - relations
+- Bessere Visualisierung
+  - Umschalten auf Kasten oder Punkt automatisch 
+  - Property basiertes Layout 
+  - Referenz Knoten bassiertes Layout
+  - Informationen aus Properties einblenden (Gewicht, usw)
+  - Listen einblenden (dann wäre so was wie uml möglich)
+    - Klassenproperties
+    - Film Releases usw
+- Query Gruppierung, Having 
+  - Es sollte auf dem Ergebnis noch eine Gruppierung gemacht werden, rein wie bei Tabellen
+- Unterstützung von Property Graph und Star*
+  - Jede Relation kann ein Verweis auf Instanz haben (dadurch Property Graph möglich)
+  - Auch Attribute Properties können verweise auf nodes haben.
+  - Soll es default sein (oder compile time abhängig, also ein feature flag)
+  - Unstersützung von PG Formats
+  - Authomatische Import von CSV Basierten graph daten wie bei neo4j
+  - Wie soll man es vermarkten (es ist nicht mehr RDF-Glance sondern Data-Something-Glance)
+  - Nehme die Daten von neo4j beispielen und setze in RDF/TTL um, teste damit
+
+   
