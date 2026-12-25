@@ -11,6 +11,14 @@ pub const IRI_WIDTH: f32 = 300.0;
 pub const REF_COUNT_WIDTH: f32 = 80.0;
 const UNTYPED_TYPE_INDEX: IriIndex = 0;
 
+pub(super) fn indexed_node_types(node: &NObject) -> &[IriIndex] {
+    if node.types.is_empty() && node.has_subject {
+        &[UNTYPED_TYPE_INDEX]
+    } else {
+        &node.types
+    }
+}
+
 pub struct TypeInstanceIndex {
     pub nodes: usize,
     pub unique_predicates: usize,
@@ -257,12 +265,13 @@ fn count_type_references(
     for (predicate_index, ref_index) in references {
         let ref_node = node_data.get_node_by_index(*ref_index);
         if let Some((_str, ref_node)) = ref_node {
+            let ref_types = indexed_node_types(ref_node);
             let mut found = false;
             for (predicate_count_index, predicate_count, types) in ref_counts.iter_mut() {
                 if *predicate_count_index == *predicate_index {
                     *predicate_count += 1;
                     found = true;
-                    for type_index in &ref_node.types {
+                    for type_index in ref_types {
                         if !types.contains(type_index) {
                             types.push(*type_index);
                         }
@@ -271,7 +280,7 @@ fn count_type_references(
                 }
             }
             if !found {
-                ref_counts.push((*predicate_index, 1, ref_node.types.clone()));
+                ref_counts.push((*predicate_index, 1, ref_types.to_vec()));
             }
         }
     }
@@ -342,12 +351,7 @@ impl TypesWorkload {
         if node.is_blank_node {
             self.blank_nodes += 1;
         }
-        let types: &[IriIndex] = if node.types.is_empty() && node.has_subject {
-            &[UNTYPED_TYPE_INDEX]
-        } else {
-            &node.types
-        };
-        for type_index in types {
+        for type_index in indexed_node_types(node) {
             let type_data = self
                 .types
                 .entry(*type_index)

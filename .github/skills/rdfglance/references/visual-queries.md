@@ -120,5 +120,13 @@ with literal filters. Sort keys are prioritized in order, parent before child;
 degree sorting requires an instance column and cannot sort an aggregation-only
 table. Degree values are not automatically included in the output.
 
+## Show and sort instance IRIs
+
+Set `"show_iri": true` on a query table to include the instance IRI before its
+data properties. This defaults to true for types without data properties.
+Use `"sorting": [["@id", true]]` for ascending IRI order or `false` for
+descending. MCP result metadata identifies this column with `"predicate":
+"@id"`; CSV labels it `IRI`.
+
 `query_export` takes `{"file_name":"/path/to/query.csv"}` and writes the
 complete result, overwriting an existing file. Obtain authorization first.

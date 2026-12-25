@@ -40,6 +40,7 @@ impl TableContextMenu {
             TableContextMenu::IriColumnMenu(pos) => *pos,
             TableContextMenu::None => Pos2::new(0.0, 0.0),
             TableContextMenu::QueryColumnMenu(pos, _, _) => *pos,
+            TableContextMenu::QueryIriColumnMenu(pos, _) => *pos,
             TableContextMenu::AggregationColumnMenu(pos, _) => *pos,
         }
     }
@@ -236,7 +237,9 @@ impl<'a> TypeDataView<'a> {
                         self.instance_view.ref_count_width = width;
                     }
                 }
-                InstanceColumnResize::QueryPredicate(_, _, _) | InstanceColumnResize::QueryAggregation(_, _) => {}
+                InstanceColumnResize::QueryPredicate(_, _, _)
+                | InstanceColumnResize::QueryIri(_, _)
+                | InstanceColumnResize::QueryAggregation(_, _) => {}
             }
         }
 

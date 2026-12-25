@@ -1632,7 +1632,7 @@ impl MyMcpServer {
     }
 
     #[tool(
-        description = "Run a Visual Query using prefixed IRIs when available, or full IRIs otherwise. Each query node accepts instance_iris, data-property and dataset-wide degree filters. A reference can set not_exists to exclude matches of its entire nested query. Set sorting to ordered [predicate, is_asc] pairs or kind-tagged property/degree keys. Set visible_predicates to select columns; omit it or use an empty list for all."
+        description = "Run a Visual Query using prefixed IRIs when available, or full IRIs otherwise. Each query node accepts instance_iris, data-property and dataset-wide degree filters. A reference can set not_exists to exclude matches of its entire nested query. Set sorting to ordered [predicate or @id, is_asc] pairs or kind-tagged property/degree keys. Set visible_predicates to select data columns; omit it or use an empty list for all. Set show_iri to include the instance IRI column (@id); this defaults to true for types without data properties."
     )]
     async fn query_run(
         &self,

@@ -347,9 +347,12 @@ pub struct VisualQuerySpec {
     pub instance_iris: Option<Vec<String>>,
     #[serde(default)]
     pub visible_predicates: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = "Show the instance IRI column. Defaults to true for types without data properties.")]
+    pub show_iri: Option<bool>,
     #[serde(default)]
     #[schemars(
-        description = "Ordered sort keys: legacy [property IRI, is_ascending] pairs or kind-tagged property/degree objects; first key has highest priority."
+        description = "Ordered sort keys: [property IRI or @id, is_ascending] pairs or kind-tagged property/degree objects; @id sorts by instance IRI. First key has highest priority."
     )]
     pub sorting: Vec<VisualQuerySort>,
     #[serde(default)]
@@ -405,6 +408,7 @@ fn default_outgoing() -> bool {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
 pub struct VisualQueryColumn {
+    #[schemars(description = "Property IRI, or @id for the instance IRI column.")]
     pub predicate: String,
     #[serde(rename = "type")]
     pub type_iri: String,

@@ -108,7 +108,8 @@ pub enum InstanceColumnResize {
     Iri(Pos2),
     Refs(Pos2),
     QueryPredicate(Pos2, IriIndex, usize), //  usize is query table row index
-    QueryAggregation(Pos2, usize),         // usize is aggregation index global
+    QueryIri(Pos2, crate::domain::visual_query::TableQueryId),
+    QueryAggregation(Pos2, usize), // usize is aggregation index global
 }
 
 pub enum TableContextMenu {
@@ -119,6 +120,7 @@ pub enum TableContextMenu {
     IriColumnMenu(Pos2),
     RefColumnMenu(Pos2),
     QueryColumnMenu(Pos2, IriIndex, usize),
+    QueryIriColumnMenu(Pos2, usize),
     AggregationColumnMenu(Pos2, usize), // usize is aggregation index global
 }
 

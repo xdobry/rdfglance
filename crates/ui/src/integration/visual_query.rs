@@ -12,13 +12,23 @@ use crate::{
 pub struct VisualQueryExportColumn {
     pub table_idx: usize,
     pub type_iri: IriIndex,
-    pub predicate_index: IriIndex,
-    pub aggregation_type: Option<AggregationType>,
     pub source_index: usize,
+    pub kind: VisualQueryColumnKind,
+}
+
+#[derive(Clone, Copy)]
+pub enum VisualQueryColumnKind {
+    Iri,
+    Property(IriIndex),
+    Aggregation(IriIndex, AggregationType),
 }
 
 impl VisualQueryView {
     pub fn export_columns(&self) -> Vec<VisualQueryExportColumn> {
+        self.result_columns(false)
+    }
+
+    pub fn result_columns(&self, include_hidden: bool) -> Vec<VisualQueryExportColumn> {
         let Some(root_table) = self.query.root_table.as_ref() else {
             return Vec::new();
         };
@@ -31,23 +41,32 @@ impl VisualQueryView {
                     VisualQueryExportColumn {
                         table_idx,
                         type_iri: table.type_iri,
-                        predicate_index: aggregation.predicate_iri,
-                        aggregation_type: Some(aggregation.aggregation_type),
                         source_index: table.aggregation_index + offset,
+                        kind: VisualQueryColumnKind::Aggregation(
+                            aggregation.predicate_iri,
+                            aggregation.aggregation_type,
+                        ),
                     }
                 }));
             } else if !has_aggregation {
+                let view = &self.table_views[&table.id];
+                if view.show_iri {
+                    columns.push(VisualQueryExportColumn {
+                        table_idx,
+                        type_iri: table.type_iri,
+                        source_index: table.row_index,
+                        kind: VisualQueryColumnKind::Iri,
+                    });
+                }
                 columns.extend(
-                    self.table_views[&table.id]
-                        .visible_predicates
+                    view.visible_predicates
                         .iter()
-                        .filter(|column| column.visible)
+                        .filter(|column| column.visible || include_hidden)
                         .map(|column| VisualQueryExportColumn {
                             table_idx,
                             type_iri: table.type_iri,
-                            predicate_index: column.predicate_index,
-                            aggregation_type: None,
                             source_index: table.row_index,
+                            kind: VisualQueryColumnKind::Property(column.predicate_index),
                         }),
                 );
             }
@@ -61,17 +80,25 @@ impl VisualQueryView {
         node_data: &NodeData,
         label_context: &LabelContext,
     ) -> std::io::Result<()> {
-        if let Some(root_table) = self.query.root_table.as_ref() {
-            let mut row: Vec<String> = Vec::new();
-            for column in self.export_columns() {
-                let predicate_label =
-                    node_data.predicate_display(column.predicate_index, label_context, &node_data.indexers);
-                if let Some(aggregation_type) = column.aggregation_type {
-                    row.push(format!("{}({})", aggregation_type, predicate_label.as_str()));
-                } else {
-                    row.push(predicate_label.as_str().to_string());
-                }
-            }
+        if self.query.root_table.is_some() {
+            let columns = self.export_columns();
+            let mut row: Vec<String> = columns
+                .iter()
+                .map(|column| match column.kind {
+                    VisualQueryColumnKind::Iri => "IRI".to_string(),
+                    VisualQueryColumnKind::Property(predicate) => node_data
+                        .predicate_display(predicate, label_context, &node_data.indexers)
+                        .as_str()
+                        .to_string(),
+                    VisualQueryColumnKind::Aggregation(predicate, aggregation) => format!(
+                        "{}({})",
+                        aggregation,
+                        node_data
+                            .predicate_display(predicate, label_context, &node_data.indexers)
+                            .as_str(),
+                    ),
+                })
+                .collect();
             wtr.write_record(&row)?;
 
             if self.query.instances.is_empty() && self.query.aggregated_values.is_empty() {
@@ -94,32 +121,25 @@ impl VisualQueryView {
                 Box::new(self.query.aggregated_values.chunks(self.query.aggregations_pro_row))
             };
 
-            let columns_by_table: Vec<_> = root_table
-                .iter_tables()
-                .take_while(|table| table.aggregations.is_empty())
-                .map(|table| self.table_views[&table.id].visible_predicates.as_slice())
-                .collect();
             for (instances, aggregated_values) in instances_chunks.zip(aggregated_chunks) {
                 row.clear();
-                for (columns, instance_index) in columns_by_table.iter().zip(instances) {
-                    let node = node_data.get_node_by_index(*instance_index);
-                    if let Some((_node_iri, node)) = node {
-                        for column_desc in columns.iter().filter(|p| p.visible) {
-                            let property =
-                                node.get_property_count(column_desc.predicate_index, label_context.language_index);
-                            if let Some((property, _count)) = property {
-                                let value = property.as_str_ref(&node_data.indexers);
-                                row.push(value.to_string());
-                            } else {
-                                row.push("".to_string());
-                            }
+                row.extend(columns.iter().map(|column| {
+                    let index = column.source_index;
+                    match column.kind {
+                        VisualQueryColumnKind::Iri => node_data
+                            .get_node_by_index(instances[index])
+                            .map(|(iri, _)| iri.to_string())
+                            .unwrap_or_default(),
+                        VisualQueryColumnKind::Property(predicate) => node_data
+                            .get_node_by_index(instances[index])
+                            .and_then(|(_, node)| node.get_property_count(predicate, label_context.language_index))
+                            .map(|(value, _)| value.as_str_ref(&node_data.indexers).to_string())
+                            .unwrap_or_default(),
+                        VisualQueryColumnKind::Aggregation(..) => {
+                            aggregated_values[index].to_display_str(&node_data.indexers).to_string()
                         }
                     }
-                }
-                for agg_value in aggregated_values.iter() {
-                    let str_value = agg_value.to_display_str(&node_data.indexers).to_string();
-                    row.push(str_value);
-                }
+                }));
                 wtr.write_record(&row)?;
             }
         }
@@ -170,6 +190,7 @@ mod tests {
         view.table_views.insert(
             id,
             TableQueryView {
+                show_iri: true,
                 visible_predicates: vec![
                     ColumnDesc {
                         predicate_index: label,
@@ -192,7 +213,7 @@ mod tests {
         let mut empty_reader = csv::Reader::from_reader(empty_data.as_slice());
         assert_eq!(
             empty_reader.headers().unwrap().iter().collect::<Vec<_>>(),
-            vec!["rdfs:label"]
+            vec!["IRI", "rdfs:label"]
         );
         assert!(empty_reader.records().next().is_none());
 
@@ -201,10 +222,13 @@ mod tests {
         view.export_csv(&mut writer, node_data, &context).unwrap();
         let data = writer.into_inner().unwrap();
         let mut reader = csv::Reader::from_reader(data.as_slice());
-        assert_eq!(reader.headers().unwrap().iter().collect::<Vec<_>>(), vec!["rdfs:label"]);
+        assert_eq!(
+            reader.headers().unwrap().iter().collect::<Vec<_>>(),
+            vec!["IRI", "rdfs:label"]
+        );
         assert_eq!(
             reader.records().next().unwrap().unwrap().iter().collect::<Vec<_>>(),
-            vec![".QL"]
+            vec!["dbr:.QL", ".QL"]
         );
     }
 }

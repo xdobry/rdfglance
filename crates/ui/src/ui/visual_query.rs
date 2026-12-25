@@ -111,29 +111,27 @@ impl RdfGlanceApp {
                                 }
                             });
                         if ui.button("Add Table").clicked()
-                            && let Some(instance_view) = self.type_index.instance_views.get(&selected_type) {
-                                let id = self.visual_query.allocate_table_id();
-                                self.visual_query.table_views.insert(
-                                    id,
-                                    TableQueryView {
-                                        visible_predicates: instance_view.display_properties.clone(),
-                                        ..Default::default()
-                                    },
-                                );
-                                let mut table_query = TableQuery {
-                                    id,
-                                    type_iri: selected_type,
-                                    ..Default::default()
-                                };
-                                table_query.refresh_table_data();
-                                self.visual_query.selected_table = Some(id);
-                                layout_query_tree(
-                                    ui.available_width(),
-                                    &mut table_query,
-                                    &mut self.visual_query.table_views,
-                                );
-                                self.visual_query.query.root_table = Some(table_query);
-                            }
+                            && let Some(instance_view) = self.type_index.instance_views.get(&selected_type)
+                        {
+                            let id = self.visual_query.allocate_table_id();
+                            self.visual_query.table_views.insert(
+                                id,
+                                TableQueryView::with_predicates(instance_view.display_properties.clone()),
+                            );
+                            let mut table_query = TableQuery {
+                                id,
+                                type_iri: selected_type,
+                                ..Default::default()
+                            };
+                            table_query.refresh_table_data();
+                            self.visual_query.selected_table = Some(id);
+                            layout_query_tree(
+                                ui.available_width(),
+                                &mut table_query,
+                                &mut self.visual_query.table_views,
+                            );
+                            self.visual_query.query.root_table = Some(table_query);
+                        }
                     }
                 }
                 if export_csv {
@@ -275,6 +273,15 @@ impl RdfGlanceApp {
             if let Some(table_query) = self.visual_query.query.root_table.as_mut() {
                 if response.dragged() {
                     match self.visual_query.instance_view.column_resize {
+                        InstanceColumnResize::QueryIri(start_pos, table_id) => {
+                            ui.output_mut(|o| o.cursor_icon = CursorIcon::ResizeHorizontal);
+                            let width = mouse_pos.x - start_pos.x;
+                            if width > CHAR_WIDTH * 2.0
+                                && let Some(view) = self.visual_query.table_views.get_mut(&table_id)
+                            {
+                                view.iri_width = width;
+                            }
+                        }
                         InstanceColumnResize::QueryPredicate(start_pos, predicate_index, table_idx) => {
                             ui.output_mut(|o| o.cursor_icon = CursorIcon::ResizeHorizontal);
                             if let Some(table_query) = table_query.table_mut(table_idx) {
@@ -327,6 +334,38 @@ impl RdfGlanceApp {
                 for table_query in table_query.iter_tables() {
                     let table_view = &self.visual_query.table_views[&table_query.id];
                     if table_query.aggregations.is_empty() {
+                        if table_view.show_iri {
+                            let width = table_view.iri_width;
+                            let top_left = available_rect.left_top() + Vec2::new(xpos, 0.0);
+                            text_wrapped("IRI", width, painter, top_left, false, true, ui.visuals());
+                            if Rect::from_min_size(top_left, Vec2::new(width, ROW_HIGHT)).contains(mouse_pos) {
+                                if secondary_clicked {
+                                    was_context_click = true;
+                                    Popup::open_id(ui.ctx(), popup_id);
+                                    self.visual_query.instance_view.context_menu =
+                                        TableContextMenu::QueryIriColumnMenu(mouse_pos, table_query.row_index);
+                                } else {
+                                    ui.output_mut(|o| o.cursor_icon = CursorIcon::ContextMenu);
+                                }
+                            }
+                            let separator =
+                                Rect::from_min_size(top_left + Vec2::new(width - 3.0, 0.0), Vec2::new(6.0, ROW_HIGHT));
+                            if separator.contains(mouse_pos) {
+                                ui.output_mut(|o| o.cursor_icon = CursorIcon::ResizeHorizontal);
+                                if primary_down
+                                    && matches!(
+                                        self.visual_query.instance_view.column_resize,
+                                        InstanceColumnResize::None
+                                    )
+                                {
+                                    self.visual_query.instance_view.column_resize = InstanceColumnResize::QueryIri(
+                                        mouse_pos - Vec2::new(width, 0.0),
+                                        table_query.id,
+                                    );
+                                }
+                            }
+                            xpos += width + COLUMN_GAP;
+                        }
                         for column_desc in table_view.visible_predicates.iter().filter(|p| p.visible) {
                             let top_left = available_rect.left_top() + Vec2::new(xpos, 0.0);
                             let predicate_label = rdf_data.node_data.predicate_display(
@@ -450,7 +489,7 @@ impl RdfGlanceApp {
                     .map(|root| {
                         root.iter_tables()
                             .take(tables_per_row)
-                            .map(|table| self.visual_query.table_views[&table.id].visible_predicates.as_slice())
+                            .map(|table| &self.visual_query.table_views[&table.id])
                             .collect()
                     })
                     .unwrap_or_default();
@@ -472,10 +511,23 @@ impl RdfGlanceApp {
                         );
                     }
                     start_pos += 1;
-                    for (columns, instance_index) in columns_by_table.iter().zip(instances) {
+                    for (table_view, instance_index) in columns_by_table.iter().zip(instances) {
                         let node = rdf_data.node_data.get_node_by_index(*instance_index);
-                        if let Some((_node_iri, node)) = node {
-                            for column_desc in columns.iter().filter(|p| p.visible) {
+                        if table_view.show_iri {
+                            let width = table_view.iri_width;
+                            if let Some((iri, _)) = node {
+                                let top_left = available_rect.left_top() + Vec2::new(xpos, ypos);
+                                let hovered =
+                                    Rect::from_min_size(top_left, Vec2::new(width, ROW_HIGHT)).contains(mouse_pos);
+                                text_wrapped(iri, width, painter, top_left, hovered, false, ui.visuals());
+                                if hovered && primary_clicked {
+                                    *node_action = NodeAction::BrowseNode(*instance_index);
+                                }
+                            }
+                            xpos += width + COLUMN_GAP;
+                        }
+                        for column_desc in table_view.visible_predicates.iter().filter(|p| p.visible) {
+                            if let Some((_, node)) = node {
                                 let cell_rect = egui::Rect::from_min_size(
                                     available_rect.left_top() + Vec2::new(xpos, ypos),
                                     Vec2::new(column_desc.width, ROW_HIGHT),
@@ -515,11 +567,11 @@ impl RdfGlanceApp {
                                         *node_action = NodeAction::BrowseNode(*instance_index);
                                     }
                                 }
-                                xpos += column_desc.width + COLUMN_GAP;
                             }
-                            if xpos > available_rect.width() {
-                                break;
-                            }
+                            xpos += column_desc.width + COLUMN_GAP;
+                        }
+                        if xpos > available_rect.width() {
+                            break;
                         }
                     }
                     ypos += ROW_HIGHT;
@@ -583,12 +635,16 @@ impl RdfGlanceApp {
                 let mut xpos = 0.0;
                 for table_query in table_query.iter_tables() {
                     if table_query.aggregations.is_empty() {
-                        for column_desc in self.visual_query.table_views[&table_query.id]
-                            .visible_predicates
-                            .iter()
-                            .filter(|p| p.visible)
-                        {
-                            xpos += column_desc.width;
+                        let table_view = &self.visual_query.table_views[&table_query.id];
+                        let widths = table_view.show_iri.then_some(table_view.iri_width).into_iter().chain(
+                            table_view
+                                .visible_predicates
+                                .iter()
+                                .filter(|p| p.visible)
+                                .map(|column| column.width),
+                        );
+                        for width in widths {
+                            xpos += width;
                             painter.line(
                                 [
                                     Pos2::new(available_rect.left() + xpos, available_rect.top()),
@@ -667,6 +723,33 @@ impl RdfGlanceApp {
                                     close_menu = true;
                                 }
 
+                                if close_menu {
+                                    self.visual_query.instance_view.context_menu = TableContextMenu::None;
+                                    Popup::close_id(ui.ctx(), popup_id);
+                                }
+                            }
+                            TableContextMenu::QueryIriColumnMenu(_, table_idx) => {
+                                let mut close_menu = false;
+                                if ui.button("Hide Column").clicked() {
+                                    if let Some(table) = self
+                                        .visual_query
+                                        .query
+                                        .root_table
+                                        .as_mut()
+                                        .and_then(|root| root.table_mut(table_idx))
+                                    {
+                                        self.visual_query.table_views.get_mut(&table.id).unwrap().show_iri = false;
+                                    }
+                                    close_menu = true;
+                                }
+                                for (label, ascending) in [("Sort Asc", true), ("Sort Desc", false)] {
+                                    if ui.button(label).clicked() {
+                                        self.visual_query
+                                            .query
+                                            .sort_iri(table_idx, &rdf_data.node_data, ascending);
+                                        close_menu = true;
+                                    }
+                                }
                                 if close_menu {
                                     self.visual_query.instance_view.context_menu = TableContextMenu::None;
                                     Popup::close_id(ui.ctx(), popup_id);
@@ -915,16 +998,15 @@ fn show_query_table(table_query: &mut TableQuery, show_context: &mut QueryTableS
                                                 let id = VisualQueryView::next_table_id(show_context.next_id);
                                                 show_context.table_views.insert(
                                                     id,
-                                                    TableQueryView {
-                                                        visible_predicates: show_context
+                                                    TableQueryView::with_predicates(
+                                                        show_context
                                                             .type_index
                                                             .instance_views
                                                             .get(type_idx)
                                                             .unwrap()
                                                             .display_properties
                                                             .clone(),
-                                                        ..Default::default()
-                                                    },
+                                                    ),
                                                 );
                                                 let ref_table_query = TableQuery {
                                                     id,
@@ -970,16 +1052,15 @@ fn show_query_table(table_query: &mut TableQuery, show_context: &mut QueryTableS
                                                 let id = VisualQueryView::next_table_id(show_context.next_id);
                                                 show_context.table_views.insert(
                                                     id,
-                                                    TableQueryView {
-                                                        visible_predicates: show_context
+                                                    TableQueryView::with_predicates(
+                                                        show_context
                                                             .type_index
                                                             .instance_views
                                                             .get(type_idx)
                                                             .unwrap()
                                                             .display_properties
                                                             .clone(),
-                                                        ..Default::default()
-                                                    },
+                                                    ),
                                                 );
                                                 let ref_table_query = TableQuery {
                                                     id,
@@ -1096,15 +1177,21 @@ pub fn show_query_table_details(
 ) {
     if let Some(selected_table) = selected_table {
         let has_output = root_table.iter_tables().any(|table| table.id == selected_table);
+        let has_instance_output = root_table
+            .iter_tables()
+            .take_while(|table| table.aggregations.is_empty())
+            .any(|table| table.id == selected_table);
         if let Some(table_query) = root_table.table_by_id_mut(selected_table) {
             let table_view = table_views.get_mut(&table_query.id).unwrap();
             ui.horizontal(|ui| {
                 if ui.add_enabled(has_output, egui::Button::new("hide all")).clicked() {
+                    table_view.show_iri = false;
                     for column_desc in table_view.visible_predicates.iter_mut() {
                         column_desc.visible = false;
                     }
                 }
                 if ui.add_enabled(has_output, egui::Button::new("show all")).clicked() {
+                    table_view.show_iri = has_instance_output;
                     for column_desc in table_view.visible_predicates.iter_mut() {
                         column_desc.visible = true;
                     }
@@ -1120,6 +1207,10 @@ pub fn show_query_table_details(
             });
             let mut add_filter: Option<IriIndex> = None;
             let mut add_aggregation: Option<IriIndex> = None;
+            ui.add_enabled(
+                has_instance_output,
+                egui::Checkbox::new(&mut table_view.show_iri, "IRI"),
+            );
             for column_desc in table_view.visible_predicates.iter_mut() {
                 let predicate_str = rdf_data.node_data.predicate_display(
                     column_desc.predicate_index,
@@ -1495,6 +1586,96 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn dragging_iri_header_separator_resizes_only_that_query_table() {
+        let context = egui::Context::default();
+        let mut app = RdfGlanceApp::new(None, Vec::new());
+        let first = app.visual_query.allocate_table_id();
+        let second = app.visual_query.allocate_table_id();
+        app.visual_query.query.root_table = Some(TableQuery {
+            id: first,
+            references: vec![QueryReference {
+                table_query: TableQuery {
+                    id: second,
+                    row_index: 1,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        app.visual_query.query.tables_pro_row = 2;
+        for (id, iri_width) in [(first, 120.0), (second, 160.0)] {
+            app.visual_query.table_views.insert(
+                id,
+                TableQueryView {
+                    show_iri: true,
+                    iri_width,
+                    ..Default::default()
+                },
+            );
+        }
+
+        let mut frame = |events| {
+            let mut origin = Pos2::ZERO;
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 400.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        origin = ui.max_rect().left_top();
+                        app.show_query_result(ui, &mut NodeAction::None);
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            origin
+        };
+        let separator = frame(vec![]) + Vec2::new(120.0 + COLUMN_GAP + 160.0, ROW_HIGHT / 2.0);
+        let end = separator + Vec2::new(60.0, 0.0);
+        let event = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(separator), event(separator, true)]);
+        frame(vec![egui::Event::PointerMoved(end)]);
+        frame(vec![event(end, false)]);
+
+        assert_eq!(app.visual_query.table_views[&first].iri_width, 120.0);
+        assert_eq!(app.visual_query.table_views[&second].iri_width, 220.0);
+    }
+
+    #[test]
+    fn iri_checkbox_defaults_on_without_properties_and_can_hide_column() {
+        let context = egui::Context::default();
+        let rdf_data = RdfData {
+            node_data: NodeData::new(),
+            prefix_manager: PrefixManager::new(),
+        };
+        let type_index = TypeInstanceIndex::default();
+        let mut query = TableQuery::default();
+        let id = query.id;
+        let mut views = HashMap::from([(id, TableQueryView::with_predicates(Vec::new()))]);
+        assert!(views[&id].show_iri);
+
+        let mut frame = |events| details_frame(&context, &mut query, &mut views, &rdf_data, &type_index, events);
+        let pos = frame(vec![])["IRI"].center();
+        let event = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(pos), event(true)]);
+        frame(vec![event(false)]);
+        assert!(!views[&id].show_iri);
     }
 
     #[test]

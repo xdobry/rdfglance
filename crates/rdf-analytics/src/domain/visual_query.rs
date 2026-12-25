@@ -5,7 +5,7 @@ use std::{
     collections::{HashSet, VecDeque},
 };
 
-use crate::domain::type_index::{TypeData, TypeInstanceIndex, ValueTypes};
+use crate::domain::type_index::{TypeData, TypeInstanceIndex, ValueTypes, indexed_node_types};
 use rdf_core::{IndexSpan, Indexers, IriIndex, LangIndex, Literal, NObject, NodeData};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -241,6 +241,29 @@ impl VisualQuery {
             self.aggregations_pro_row,
         );
     }
+    pub fn sort_iri(&mut self, table_idx: usize, node_data: &NodeData, is_asc: bool) {
+        if table_idx >= self.tables_pro_row {
+            return;
+        }
+        let pairs = self
+            .instances
+            .chunks(self.tables_pro_row)
+            .enumerate()
+            .map(|(row, instances)| {
+                let iri = node_data.get_node_by_index(instances[table_idx]).map(|(iri, _)| iri);
+                (row, iri)
+            })
+            .collect();
+        sort_from_pairs(
+            &mut self.instances,
+            &mut self.aggregated_values,
+            pairs,
+            is_asc,
+            self.tables_pro_row,
+            self.aggregations_pro_row,
+        );
+    }
+
     pub fn sort_instances(
         &mut self,
         table_idx: usize,
@@ -583,7 +606,7 @@ impl TableQuery {
 
     fn add_references(&self, node_idx: IriIndex, query_context: &mut QueryContext, was_aggregation: bool) -> bool {
         if let Some((_iri, nobject)) = query_context.rdf_data.get_node_by_index(node_idx) {
-            if !nobject.types.contains(&self.type_iri) {
+            if !indexed_node_types(nobject).contains(&self.type_iri) {
                 // Just skip if the type not match,
                 // it could be also possible not to do it (so make checks if only the predicate match)
                 return false;
@@ -740,7 +763,7 @@ impl QueryReference {
             let Some((_, target)) = rdf_data.get_node_by_index(*node_index) else {
                 return false;
             };
-            target.types.contains(&self.table_query.type_iri)
+            indexed_node_types(target).contains(&self.table_query.type_iri)
                 && FilterEvaluator::from_table(&self.table_query).match_object(*node_index, rdf_data)
                 && self
                     .table_query
@@ -1255,6 +1278,56 @@ mod tests {
         assert_eq!(table_query.table_mut(2).unwrap().type_iri, 6);
         assert_eq!(table_query.table_mut(3).unwrap().type_iri, 5);
         assert!(table_query.table_mut(4).is_none());
+    }
+
+    #[test]
+    fn visual_query_matches_untyped_subjects_and_reference_targets() {
+        let mut data = NodeData::new();
+        let typed_type = data.get_type_index("ex:Typed");
+        let untyped_type = data.get_type_index("_untyped");
+        let link = data.get_predicate_index("ex:link");
+        let (_, cache) = data.split_mut();
+        let typed = cache.get_node_index_or_insert("ex:typed", false);
+        let untyped = cache.get_node_index_or_insert("ex:untyped", false);
+        let unresolved = cache.get_node_index_or_insert("ex:unresolved", false);
+        let (_, source) = cache.get_node_by_index_mut(typed).unwrap();
+        source.types.push(typed_type);
+        source.has_subject = true;
+        source.references = vec![(link, untyped), (link, unresolved)];
+        let (_, target) = cache.get_node_by_index_mut(untyped).unwrap();
+        target.has_subject = true;
+
+        let mut index = TypeInstanceIndex::default();
+        index.update(&data);
+        let mut query = TableQuery {
+            type_iri: untyped_type,
+            ..Default::default()
+        };
+        query.refresh_table_data();
+        let candidates = query_instances_for_table_query(&index.types[&untyped_type], &query, &data);
+        assert_eq!(candidates, [untyped]);
+        assert_eq!(query.compute_instances(&data, &candidates).0, [untyped]);
+
+        let mut join = TableQuery {
+            type_iri: typed_type,
+            references: vec![QueryReference {
+                predicate: link,
+                table_query: query,
+                is_outgoing: true,
+                not_exists: false,
+            }],
+            ..Default::default()
+        };
+        join.refresh_table_data();
+        assert_eq!(join.compute_instances(&data, &vec![typed]).0, [typed, untyped]);
+        assert_eq!(index.types[&typed_type].references[&link].types, [untyped_type]);
+
+        join.references[0].not_exists = true;
+        join.refresh_table_data();
+        assert!(join.compute_instances(&data, &vec![typed]).0.is_empty());
+
+        data.get_node_by_index_mut(typed).unwrap().1.references = vec![(link, unresolved)];
+        assert_eq!(join.compute_instances(&data, &vec![typed]).0, [typed]);
     }
 
     #[test]

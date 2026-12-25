@@ -7,12 +7,36 @@ use crate::domain::type_index::{ColumnDesc, InstanceView};
 
 pub use rdf_analytics::domain::visual_query::*;
 
-#[derive(Default)]
 pub struct TableQueryView {
     pub position: Pos2,
+    pub show_iri: bool,
+    pub iri_width: f32,
     pub visible_predicates: Vec<ColumnDesc>,
     pub aggregation_widths: Vec<f32>,
     pub to_remove: bool,
+}
+
+impl Default for TableQueryView {
+    fn default() -> Self {
+        Self {
+            position: Pos2::ZERO,
+            show_iri: false,
+            iri_width: 240.0,
+            visible_predicates: Vec::new(),
+            aggregation_widths: Vec::new(),
+            to_remove: false,
+        }
+    }
+}
+
+impl TableQueryView {
+    pub fn with_predicates(visible_predicates: Vec<ColumnDesc>) -> Self {
+        Self {
+            show_iri: visible_predicates.is_empty(),
+            visible_predicates,
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Default)]

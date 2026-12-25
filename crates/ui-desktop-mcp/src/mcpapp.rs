@@ -722,7 +722,7 @@ struct QueryValueColumn {
 enum QueryValueSource {
     Node {
         table_index: usize,
-        predicate_index: IriIndex,
+        predicate_index: Option<IriIndex>,
     },
     Aggregation {
         aggregation_index: usize,
@@ -730,6 +730,10 @@ enum QueryValueSource {
 }
 
 enum QuerySort {
+    Iri {
+        table_idx: usize,
+        is_asc: bool,
+    },
     Degree {
         table_idx: usize,
         direction: DegreeDirection,
@@ -798,6 +802,9 @@ impl RdfGlanceMcpApp {
         )?;
         for sort in sorting.into_iter().rev() {
             match sort {
+                QuerySort::Iri { table_idx, is_asc } => {
+                    visual_query.query.sort_iri(table_idx, &rdf_data.node_data, is_asc)
+                }
                 QuerySort::Degree {
                     table_idx,
                     direction,
@@ -1073,6 +1080,9 @@ fn build_visual_query(
                 predicate: predicate_iri,
                 ..
             }) => {
+                if predicate_iri == "@id" {
+                    continue;
+                }
                 let predicate_index = resolve_query_predicate(predicate_iri, rdf_data)?;
                 if !type_data.properties.contains_key(&predicate_index) {
                     return Err(format!(
@@ -1145,6 +1155,7 @@ fn build_visual_query(
     visual_query.table_views.insert(
         table_id,
         TableQueryView {
+            show_iri: spec.show_iri.unwrap_or_else(|| type_data.properties.is_empty()),
             visible_predicates,
             aggregation_widths: vec![150.0; aggregations.len()],
             ..Default::default()
@@ -1207,6 +1218,19 @@ fn collect_query_sorting(
                 continue;
             }
         };
+        if predicate_iri == "@id" {
+            if table.row_index >= query.tables_pro_row {
+                return Err(format!(
+                    "cannot sort table {} by IRI because it has no instance column",
+                    table.row_index
+                ));
+            }
+            sorting.push(QuerySort::Iri {
+                table_idx: table.row_index,
+                is_asc,
+            });
+            continue;
+        }
         let predicate_index = resolve_query_predicate(predicate_iri, rdf_data)?;
         let aggregation_indices = table
             .aggregations
@@ -1306,98 +1330,54 @@ fn query_value_columns(
     rdf_data: &RdfData,
     visible_only: bool,
 ) -> Result<Vec<QueryValueColumn>, String> {
-    let root = visual_query
-        .query
-        .root_table
-        .as_ref()
-        .ok_or_else(|| "no Visual Query exists; query_run must be used first".to_string())?;
-    if visible_only {
-        return visual_query
-            .export_columns()
-            .into_iter()
-            .map(|column| {
-                let type_iri = rdf_data
-                    .node_data
-                    .get_type(column.type_iri)
-                    .ok_or_else(|| format!("invalid type index {}", column.type_iri))?;
-                let predicate_iri = rdf_data
-                    .node_data
-                    .get_predicate(column.predicate_index)
-                    .ok_or_else(|| format!("invalid predicate index {}", column.predicate_index))?;
-                Ok(QueryValueColumn {
-                    info: VisualQueryColumn {
-                        predicate: prefixed_iri(rdf_data, predicate_iri)?,
-                        type_iri: prefixed_iri(rdf_data, type_iri)?,
-                        aggregation: column.aggregation_type,
-                        table_idx: column.table_idx,
-                    },
-                    source: match column.aggregation_type {
-                        Some(_) => QueryValueSource::Aggregation {
-                            aggregation_index: column.source_index,
-                        },
-                        None => QueryValueSource::Node {
-                            table_index: column.source_index,
-                            predicate_index: column.predicate_index,
-                        },
-                    },
-                })
-            })
-            .collect();
+    use rdf_glance::integration::visual_query::VisualQueryColumnKind;
+
+    if visual_query.query.root_table.is_none() {
+        return Err("no Visual Query exists; query_run must be used first".to_string());
     }
 
-    let mut columns = Vec::new();
-    let mut has_aggregation = false;
-    for (table_idx, table) in root.iter_tables().enumerate() {
-        let type_iri = rdf_data
-            .node_data
-            .get_type(table.type_iri)
-            .ok_or_else(|| format!("invalid type index {}", table.type_iri))?;
-        let type_iri = prefixed_iri(rdf_data, type_iri)?;
-        if !table.aggregations.is_empty() {
-            has_aggregation = true;
-            for (offset, aggregation) in table.aggregations.iter().enumerate() {
-                let predicate_iri = rdf_data
+    visual_query
+        .result_columns(!visible_only)
+        .into_iter()
+        .map(|column| {
+            let type_iri = rdf_data
+                .node_data
+                .get_type(column.type_iri)
+                .ok_or_else(|| format!("invalid type index {}", column.type_iri))?;
+            let (predicate_index, aggregation) = match column.kind {
+                VisualQueryColumnKind::Iri => (None, None),
+                VisualQueryColumnKind::Property(predicate) => (Some(predicate), None),
+                VisualQueryColumnKind::Aggregation(predicate, aggregation) => (Some(predicate), Some(aggregation)),
+            };
+            let predicate = if let Some(index) = predicate_index {
+                let iri = rdf_data
                     .node_data
-                    .get_predicate(aggregation.predicate_iri)
-                    .ok_or_else(|| format!("invalid predicate index {}", aggregation.predicate_iri))?;
-                columns.push(QueryValueColumn {
-                    info: VisualQueryColumn {
-                        predicate: prefixed_iri(rdf_data, predicate_iri)?,
-                        type_iri: type_iri.clone(),
-                        aggregation: Some(aggregation.aggregation_type),
-                        table_idx,
-                    },
-                    source: QueryValueSource::Aggregation {
-                        aggregation_index: table.aggregation_index + offset,
-                    },
-                });
-            }
-        } else if !has_aggregation {
-            let table_view = visual_query
-                .table_views
-                .get(&table.id)
-                .ok_or_else(|| format!("missing Visual Query table view for table {}", table.id.0))?;
-            for column in &table_view.visible_predicates {
-                let predicate_iri = rdf_data
-                    .node_data
-                    .get_predicate(column.predicate_index)
-                    .ok_or_else(|| format!("invalid predicate index {}", column.predicate_index))?;
-                columns.push(QueryValueColumn {
-                    info: VisualQueryColumn {
-                        predicate: prefixed_iri(rdf_data, predicate_iri)?,
-                        type_iri: type_iri.clone(),
-                        aggregation: None,
-                        table_idx,
-                    },
-                    source: QueryValueSource::Node {
-                        table_index: table.row_index,
-                        predicate_index: column.predicate_index,
-                    },
-                });
-            }
-        }
-    }
-    Ok(columns)
+                    .get_predicate(index)
+                    .ok_or_else(|| format!("invalid predicate index {index}"))?;
+                prefixed_iri(rdf_data, iri)?
+            } else {
+                "@id".to_string()
+            };
+            Ok(QueryValueColumn {
+                info: VisualQueryColumn {
+                    predicate,
+                    type_iri: prefixed_iri(rdf_data, type_iri)?,
+                    aggregation,
+                    table_idx: column.table_idx,
+                },
+                source: if aggregation.is_some() {
+                    QueryValueSource::Aggregation {
+                        aggregation_index: column.source_index,
+                    }
+                } else {
+                    QueryValueSource::Node {
+                        table_index: column.source_index,
+                        predicate_index,
+                    }
+                },
+            })
+        })
+        .collect()
 }
 
 fn select_query_columns(
@@ -1476,11 +1456,14 @@ fn query_row(
                     .instances
                     .get(index)
                     .ok_or_else(|| format!("Visual Query result is missing row {row_index}"))?;
-                node_data
-                    .get_node_by_index(node_index)
-                    .and_then(|(_, node)| node.get_property(predicate_index, app.ui_state.display_language))
-                    .map(|literal| literal.as_str_ref(&node_data.indexers).to_string())
-                    .unwrap_or_default()
+                match (node_data.get_node_by_index(node_index), predicate_index) {
+                    (Some((iri, _)), None) => iri.to_string(),
+                    (Some((_, node)), Some(predicate)) => node
+                        .get_property(predicate, app.ui_state.display_language)
+                        .map(|literal| literal.as_str_ref(&node_data.indexers).to_string())
+                        .unwrap_or_default(),
+                    (None, _) => String::new(),
+                }
             }
             QueryValueSource::Aggregation { aggregation_index } => {
                 if query.aggregations_pro_row == 0 {
@@ -2345,6 +2328,7 @@ mod tests {
             type_iri: "dbo:ProgrammingLanguage".into(),
             instance_iris: None,
             visible_predicates: Vec::new(),
+            show_iri: None,
             sorting: Vec::new(),
             degree_filters: Vec::new(),
             predicate_filters: Vec::new(),
@@ -2444,6 +2428,7 @@ mod tests {
                         type_iri: "dbo:ProgrammingLanguage".into(),
                         instance_iris: None,
                         visible_predicates: vec!["rdfs:label".into()],
+                        show_iri: None,
                         sorting: Vec::new(),
                         degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
@@ -2550,6 +2535,7 @@ mod tests {
                 type_iri: "dbo:ProgrammingLanguage".into(),
                 instance_iris: None,
                 visible_predicates: vec![],
+                show_iri: None,
                 sorting: vec![],
                 predicate_filters: vec![VisualQueryFilter {
                     predicate_iri: "rdfs:label".into(),
@@ -2768,6 +2754,7 @@ mod tests {
             type_iri: "http://dbpedia.org/ontology/ProgrammingLanguage".to_string(),
             instance_iris: None,
             visible_predicates: vec!["http://www.w3.org/2000/01/rdf-schema#label".to_string()],
+            show_iri: None,
             sorting: Vec::new(),
             degree_filters: Vec::new(),
             predicate_filters: vec![VisualQueryFilter {
@@ -2884,6 +2871,7 @@ mod tests {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
                         instance_iris: None,
                         visible_predicates: Vec::new(),
+                        show_iri: None,
                         sorting: Vec::new(),
                         degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
@@ -2935,6 +2923,7 @@ mod tests {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
                         instance_iris: None,
                         visible_predicates: vec!["rdfs:label".to_string()],
+                        show_iri: None,
                         sorting: vec![VisualQuerySort::Column(("rdfs:label".to_string(), true))],
                         degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
@@ -3461,6 +3450,7 @@ mod tests {
                         type_iri: "dbo:Typing".to_string(),
                         instance_iris: None,
                         visible_predicates: vec!["rdfs:label".to_string()],
+                        show_iri: None,
                         sorting: Vec::new(),
                         degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
@@ -3470,6 +3460,7 @@ mod tests {
                                 type_iri: "dbo:ProgrammingLanguage".to_string(),
                                 instance_iris: None,
                                 visible_predicates: vec!["rdfs:label".to_string()],
+                                show_iri: None,
                                 sorting: vec![VisualQuerySort::Column(("rdfs:label".to_string(), false))],
                                 degree_filters: Vec::new(),
                                 predicate_filters: Vec::new(),
@@ -3526,6 +3517,7 @@ mod tests {
                         type_iri: "dbo:Person".to_string(),
                         instance_iris: None,
                         visible_predicates: Vec::new(),
+                        show_iri: None,
                         sorting: Vec::new(),
                         degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
@@ -3535,6 +3527,7 @@ mod tests {
                                 type_iri: "dbo:ProgrammingLanguage".to_string(),
                                 instance_iris: None,
                                 visible_predicates: Vec::new(),
+                                show_iri: None,
                                 sorting: Vec::new(),
                                 degree_filters: Vec::new(),
                                 predicate_filters: Vec::new(),
@@ -3576,6 +3569,7 @@ mod tests {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
                         instance_iris: None,
                         visible_predicates: vec!["rdfs:label".to_string()],
+                        show_iri: None,
                         sorting: Vec::new(),
                         degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
@@ -3585,6 +3579,7 @@ mod tests {
                                 type_iri: "dbo:ProgrammingLanguage".to_string(),
                                 instance_iris: None,
                                 visible_predicates: vec!["dbo:latestReleaseDate".to_string()],
+                                show_iri: None,
                                 sorting: Vec::new(),
                                 degree_filters: Vec::new(),
                                 predicate_filters: Vec::new(),
@@ -3659,6 +3654,62 @@ mod tests {
     }
 
     #[test]
+    fn visual_query_returns_and_sorts_iri_columns_per_table() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        mcp_app.my_app.join_load(false);
+
+        for ascending in [true, false] {
+            let parameters = serde_json::from_value(serde_json::json!({"query": {
+                "type_iri": "dbo:Person",
+                "instance_iris": ["dbr:Niklaus_Wirth"],
+                "visible_predicates": ["rdfs:label"],
+                "references": [{"predicate": "dbo:designer", "is_outgoing": false, "table_query": {
+                    "type_iri": "dbo:ProgrammingLanguage",
+                    "visible_predicates": ["rdfs:label"],
+                    "show_iri": true,
+                    "sorting": [["@id", ascending]]
+                }}]
+            }}))
+            .unwrap();
+            let result = mcp_app.run_visual_query(parameters, 1200.0).unwrap();
+            assert!(result.row_count > 1);
+            assert_eq!(
+                result
+                    .columns
+                    .iter()
+                    .map(|column| (column.predicate.as_str(), column.table_idx))
+                    .collect::<Vec<_>>(),
+                [("rdfs:label", 0), ("@id", 1), ("rdfs:label", 1)]
+            );
+            assert_eq!(mcp_app.visual_query_info().unwrap().columns, result.columns);
+            let range = mcp_app
+                .visual_query_range(&VisualQueryRangeParams {
+                    from: 0,
+                    to: result.row_count,
+                    columns: Some(vec![result.columns[1].clone()]),
+                })
+                .unwrap();
+            assert!(
+                range
+                    .rows
+                    .iter()
+                    .all(|row| row.len() == 1 && row[0].starts_with("dbr:"))
+            );
+            assert!(range.rows.windows(2).all(|rows| {
+                if ascending {
+                    rows[0][0] <= rows[1][0]
+                } else {
+                    rows[0][0] >= rows[1][0]
+                }
+            }));
+        }
+    }
+
+    #[test]
     fn visual_query_accepts_full_iris_without_known_prefixes() {
         let data_path = std::env::temp_dir().join(format!(
             "rdf-glance-full-iri-query-{}-{}.ttl",
@@ -3672,7 +3723,8 @@ mod tests {
             &data_path,
             "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n\
              <urn:test:Alice> rdf:type <urn:test:Person> .\n\
-             <urn:test:Alice> <urn:test:name> \"Alice\" .\n",
+             <urn:test:Alice> <urn:test:name> \"Alice\" .\n\
+             <urn:test:Bob> rdf:type <urn:test:NoProperties> .\n",
         )
         .unwrap();
         let (ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
@@ -3687,6 +3739,7 @@ mod tests {
                         type_iri: "urn:test:Person".to_string(),
                         instance_iris: Some(vec!["urn:test:Alice".to_string()]),
                         visible_predicates: vec!["urn:test:name".to_string()],
+                        show_iri: None,
                         sorting: Vec::new(),
                         degree_filters: Vec::new(),
                         predicate_filters: vec![VisualQueryFilter {
@@ -3711,6 +3764,21 @@ mod tests {
                 table_idx: 0,
             }]
         );
+        let parameters = serde_json::from_value(serde_json::json!({
+            "query": {"type_iri": "urn:test:NoProperties"}
+        }))
+        .unwrap();
+        let defaults = mcp_app.run_visual_query(parameters, 1200.0).unwrap();
+        assert_eq!(defaults.columns.len(), 1);
+        assert_eq!(defaults.columns[0].predicate, "@id");
+        let range = mcp_app
+            .visual_query_range(&VisualQueryRangeParams {
+                from: 0,
+                to: 1,
+                columns: None,
+            })
+            .unwrap();
+        assert_eq!(range.rows, [["urn:test:Bob"]]);
         std::fs::remove_file(data_path).unwrap();
         drop(ui_tx);
     }
