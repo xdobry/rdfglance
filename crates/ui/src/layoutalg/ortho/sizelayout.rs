@@ -6,6 +6,7 @@ use egui::Rect as ERect;
 
 use crate::layoutalg::ortho::channels::ChannelPortType;
 
+use super::LayoutProgress;
 use super::channels::RChannel;
 use super::routing::{NodePort, RNodeType, RoutingGraph, Side};
 
@@ -135,19 +136,43 @@ impl Direction for DirectionY {
     }
 }
 
-pub fn resize_channels(
+#[cfg(test)]
+fn resize_channels(
     routing_graph: &mut RoutingGraph,
     nodes: &mut [ERect],
     min_with_vertical: &[f32],
     min_with_horizontal: &[f32],
 ) {
-    assert_eq!(routing_graph.vchannels.len(), min_with_vertical.len());
-    assert_eq!(routing_graph.hchannels.len(), min_with_horizontal.len());
-    resize_direction::<DirectionX>(routing_graph, nodes, min_with_vertical);
-    resize_direction::<DirectionY>(routing_graph, nodes, min_with_horizontal);
+    resize_channels_with_progress(
+        routing_graph,
+        nodes,
+        min_with_vertical,
+        min_with_horizontal,
+        LayoutProgress::default(),
+    );
 }
 
-fn resize_direction<D: Direction>(routing_graph: &mut RoutingGraph, nodes: &mut [ERect], min_with: &[f32]) {
+pub(super) fn resize_channels_with_progress(
+    routing_graph: &mut RoutingGraph,
+    nodes: &mut [ERect],
+    min_with_vertical: &[f32],
+    min_with_horizontal: &[f32],
+    progress: LayoutProgress<'_>,
+) -> bool {
+    assert_eq!(routing_graph.vchannels.len(), min_with_vertical.len());
+    assert_eq!(routing_graph.hchannels.len(), min_with_horizontal.len());
+    progress.stage("Resizing vertical channels")
+        && resize_direction::<DirectionX>(routing_graph, nodes, min_with_vertical, progress)
+        && progress.stage("Resizing horizontal channels")
+        && resize_direction::<DirectionY>(routing_graph, nodes, min_with_horizontal, progress)
+}
+
+fn resize_direction<D: Direction>(
+    routing_graph: &mut RoutingGraph,
+    nodes: &mut [ERect],
+    min_with: &[f32],
+    progress: LayoutProgress<'_>,
+) -> bool {
     let mut pos_moves: VecDeque<PosMove> = VecDeque::new();
     for (channel_idx, min_with) in min_with.iter().enumerate() {
         let channel = D::get_channel_by_id(routing_graph, channel_idx);
@@ -160,6 +185,9 @@ fn resize_direction<D: Direction>(routing_graph: &mut RoutingGraph, nodes: &mut 
     // All right channels for all nodes (right ports)
     let mut right_channels: Vec<usize> = vec![usize::MAX; routing_graph.nodes_len];
     for (channel_id, channel) in D::get_channels(routing_graph).iter().enumerate() {
+        if progress.cancelled() {
+            return false;
+        }
         for channel_port in channel.ports.iter() {
             if let ChannelPortType::NodePort { node_id, side } = channel_port.port_type
                 && side == D::port_opposite_side() {
@@ -181,6 +209,9 @@ fn resize_direction<D: Direction>(routing_graph: &mut RoutingGraph, nodes: &mut 
         }
     }
     while let Some(pos_move) = pos_moves.pop_front() {
+        if progress.cancelled() {
+            return false;
+        }
         // println!("apply pos_move {:?}", pos_move);
         match pos_move {
             PosMove::MoveBox(new_min, node_idx) => {
@@ -235,6 +266,7 @@ fn resize_direction<D: Direction>(routing_graph: &mut RoutingGraph, nodes: &mut 
             D::set_max(&mut orth_channel.rect, max_value);
         }
     }
+    true
 }
 
 #[cfg(test)]

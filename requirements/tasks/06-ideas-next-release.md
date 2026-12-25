@@ -22,5 +22,6 @@
   - Authomatische Import von CSV Basierten graph daten wie bei neo4j
   - Wie soll man es vermarkten (es ist nicht mehr RDF-Glance sondern Data-Something-Glance)
   - Nehme die Daten von neo4j beispielen und setze in RDF/TTL um, teste damit
-
+- Background layout with break
+- Background statistics with break
    

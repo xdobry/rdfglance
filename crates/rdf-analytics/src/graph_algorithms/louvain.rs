@@ -1,4 +1,4 @@
-use crate::{ClusteringConfig, Edge, graph_algorithms::ClusterResult};
+use crate::{ClusteringConfig, Edge, graph_algorithms::ClusterResult, progress::AlgorithmProgress};
 use rdf_core::SortedVec;
 
 use rand::RngExt;
@@ -34,20 +34,50 @@ impl Modularity {
         config: &ClusteringConfig,
         hidden_predicates: &SortedVec,
     ) -> ClusterResult {
-        let mut modularity = Self::construct(nodes_len, edges, hidden_predicates);
-        modularity.resolution = config.resolution;
-        modularity.randomize = config.randomize;
-        modularity.init_caches();
-        modularity.run_louvain()
+        Self::louvain_with_progress(
+            nodes_len,
+            edges,
+            config,
+            hidden_predicates,
+            AlgorithmProgress::default(),
+        )
+        .unwrap()
     }
 
-    fn run_louvain(&mut self) -> ClusterResult {
+    pub(super) fn louvain_with_progress(
+        nodes_len: u32,
+        edges: &[Edge],
+        config: &ClusteringConfig,
+        hidden_predicates: &SortedVec,
+        progress: AlgorithmProgress<'_>,
+    ) -> Option<ClusterResult> {
+        if nodes_len == 0 {
+            return Some(ClusterResult {
+                cluster_size: 0,
+                node_cluster: Vec::new(),
+                parameters: None,
+            });
+        }
+        let mut modularity = Self::construct(nodes_len, edges, hidden_predicates, progress)?;
+        modularity.resolution = config.resolution;
+        modularity.randomize = config.randomize;
+        if !progress.stage("Preparing communities") {
+            return None;
+        }
+        modularity.init_caches(progress)?;
+        modularity.run_louvain(progress)
+    }
+
+    fn run_louvain(&mut self, progress: AlgorithmProgress<'_>) -> Option<ClusterResult> {
         let mut some_change = true;
         let mut rng = rand::rng();
         while some_change {
             some_change = false;
             let mut local_change = true;
             while local_change {
+                if !progress.stage("Optimizing communities") {
+                    return None;
+                }
                 local_change = false;
                 let mut step = 0;
                 let mut node_index = if self.randomize {
@@ -56,37 +86,52 @@ impl Modularity {
                     0_u32
                 };
                 while step < self.communities.len() {
+                    if !progress.count("Optimizing communities", step, self.communities.len()) {
+                        return None;
+                    }
                     let best_community = self.find_best_community(node_index);
                     let node: &CNode = &self.nodes[node_index as usize];
                     if let Some(best_community) = best_community
-                        && best_community != node.community_id {
-                            self.move_node_to(node_index, best_community);
-                            local_change = true;
-                        }
+                        && best_community != node.community_id
+                    {
+                        self.move_node_to(node_index, best_community);
+                        local_change = true;
+                    }
                     step += 1;
                     node_index = (node_index + 1) % (self.communities.len() as u32);
                 }
                 some_change = local_change || some_change;
             }
             if some_change {
-                self.merge_nodes()
+                if !progress.stage("Merging communities") {
+                    return None;
+                }
+                self.merge_nodes(progress)?;
             }
         }
-        ClusterResult {
+        Some(ClusterResult {
             cluster_size: self.communities.len() as u32,
             node_cluster: self.origin_nodes_community.clone(),
             parameters: None,
-        }
+        })
     }
 
-    fn construct(node_len: u32, edges: &[Edge], hidden_predicates: &SortedVec) -> Self {
+    fn construct(
+        node_len: u32,
+        edges: &[Edge],
+        hidden_predicates: &SortedVec,
+        progress: AlgorithmProgress<'_>,
+    ) -> Option<Self> {
         let resolution = 1.0;
         let origin_nodes_community = (0..node_len).collect();
         let nodes = (0..node_len).map(CNode::init).collect();
         let communities = (0..node_len).map(Community::init).collect();
         let mut wedges: Vec<Vec<WEdge>> = vec![Vec::new(); node_len as usize];
         let mut m = 0.0;
-        for edge in edges {
+        for (index, edge) in edges.iter().enumerate() {
+            if !progress.count("Building community graph", index, edges.len()) {
+                return None;
+            }
             if !hidden_predicates.contains(edge.predicate) {
                 let from = edge.from as u32;
                 let to = edge.to as u32;
@@ -100,7 +145,7 @@ impl Modularity {
                 m += 2.0;
             }
         }
-        Self {
+        Some(Self {
             m,
             resolution,
             origin_nodes_community,
@@ -108,18 +153,25 @@ impl Modularity {
             nodes,
             edges: wedges,
             randomize: true,
-        }
+        })
     }
 
-    fn init_caches(&mut self) {
+    fn init_caches(&mut self, progress: AlgorithmProgress<'_>) -> Option<()> {
         let node_component: Vec<CommunityId> = self.nodes.iter().map(|n| n.community_id).collect();
         for (node_index, node) in self.nodes.iter_mut().enumerate() {
+            if !progress.count("Indexing community connections", node_index, node_component.len()) {
+                return None;
+            }
             node.init_cache(&self.edges[node_index], &node_component);
         }
 
         for community in self.communities.iter_mut() {
+            if progress.cancelled() {
+                return None;
+            }
             community.total_degree = Modularity::community_total_degree_compute(community, &self.nodes);
         }
+        Some(())
     }
 
     fn community_total_degree_compute(community: &Community, nodes: &[CNode]) -> f32 {
@@ -209,7 +261,7 @@ impl Modularity {
             .collect()
     }
 
-    fn merge_nodes(&mut self) {
+    fn merge_nodes(&mut self, progress: AlgorithmProgress<'_>) -> Option<()> {
         // We need new length of nodes, which is number of not empty communities
         // after it the list of edges between communities
         //  we need to map between old community id and new community id
@@ -224,7 +276,10 @@ impl Modularity {
         let mut new_edges: Vec<Vec<WEdge>> = vec![Vec::new(); new_community_count as usize];
         let mut new_nodes: Vec<CNode> = Vec::with_capacity(new_community_count as usize);
         let mut m = 0.0;
-        for community in self.communities.iter() {
+        for (index, community) in self.communities.iter().enumerate() {
+            if !progress.count("Merging communities", index, self.communities.len()) {
+                return None;
+            }
             if community.nodes.is_empty() {
                 continue;
             }
@@ -234,6 +289,9 @@ impl Modularity {
             let mut edges_for_community: HashMap<CommunityId, f32> = HashMap::new();
             let mut self_reference = 0.0;
             for node_id in community.nodes.iter() {
+                if progress.cancelled() {
+                    return None;
+                }
                 for wedge in self.edges[*node_id as usize].iter() {
                     let neighbor_community = self.nodes[wedge.to as usize].community_id;
                     let neighbor_community_new = self.communities[neighbor_community as usize].next_id;
@@ -267,7 +325,7 @@ impl Modularity {
         self.nodes = new_nodes;
         self.edges = new_edges;
         self.m = m;
-        self.init_caches();
+        self.init_caches(progress)
     }
 }
 
@@ -387,6 +445,7 @@ mod tests {
     use crate::{
         ClusteringConfig, Edge,
         graph_algorithms::louvain::{Modularity, compute_modularity},
+        progress::AlgorithmProgress,
     };
     use rdf_core::SortedVec;
 
@@ -417,8 +476,9 @@ mod tests {
         let edges: Vec<(u32, u32)> = vec![(0, 1), (0, 2), (2, 3), (3, 4), (3, 5), (4, 5)];
         let (nodes_len, edges) = convert_edges(&edges);
         let hidden_predicates = SortedVec::new();
-        let mut modularity = Modularity::construct(nodes_len, &edges, &hidden_predicates);
-        modularity.init_caches();
+        let mut modularity =
+            Modularity::construct(nodes_len, &edges, &hidden_predicates, AlgorithmProgress::default()).unwrap();
+        modularity.init_caches(AlgorithmProgress::default()).unwrap();
         assert_eq!(modularity.nodes.len(), nodes_len as usize);
         assert_eq!(modularity.communities.len(), nodes_len as usize);
 
@@ -468,7 +528,7 @@ mod tests {
 
         let old_m = modularity.m;
         assert_eq!(old_m, 12.0);
-        modularity.merge_nodes();
+        modularity.merge_nodes(AlgorithmProgress::default()).unwrap();
         let new_m = modularity.m;
         assert_eq!(old_m, new_m);
 

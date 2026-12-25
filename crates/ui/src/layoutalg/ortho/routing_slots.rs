@@ -411,13 +411,33 @@ impl RouteIterator<'_> {
 //   The leg (2-0) is before (3-1) because 0<1
 //   For direction to bottom the leg with maximum port number is assigned first
 //   For legs with different directions the order is not important they can cross or not (independent on the order anyway)
-pub fn calculate_edge_routes(
+#[cfg(test)]
+pub(super) fn calculate_edge_routes(
     routing_graph: &RoutingGraph,
     channel_connectors: &mut ChannelConnectors,
     edges: &[Edge],
     routes: &[AbstractEdgeRoute],
     boxes: &[ERect],
 ) -> GraphEdgeRouting {
+    calculate_edge_routes_with_progress(
+        routing_graph,
+        channel_connectors,
+        edges,
+        routes,
+        boxes,
+        super::LayoutProgress::default(),
+    )
+    .unwrap()
+}
+
+pub(super) fn calculate_edge_routes_with_progress(
+    routing_graph: &RoutingGraph,
+    channel_connectors: &mut ChannelConnectors,
+    edges: &[Edge],
+    routes: &[AbstractEdgeRoute],
+    boxes: &[ERect],
+    progress: super::LayoutProgress<'_>,
+) -> Option<GraphEdgeRouting> {
     let mut port_slots = vec![0u16; routing_graph.nodes_len * 4];
     let channels_count = routing_graph.vchannels.len() + routing_graph.hchannels.len();
     let mut channels_legs: Vec<Vec<ChannelLeg>> = (0..channels_count).map(|_| Vec::new()).collect();
@@ -430,6 +450,9 @@ pub fn calculate_edge_routes(
     // }
 
     for (edge_id, edge) in edges.iter().enumerate() {
+        if !progress.count("Assigning edge legs", edge_id, edges.len()) {
+            return None;
+        }
         let (node_min, node_max) = if edge.from < edge.to {
             (edge.from, edge.to)
         } else {
@@ -673,7 +696,13 @@ pub fn calculate_edge_routes(
     // the max_slots between connectors
     // the 0 means between connector 0 and 1 (so there is one value less then connectors)
     // So legs (2-1) (1-0) does not overlap. So max slots is 1
+    if !progress.stage("Ordering routing slots") {
+        return None;
+    }
     for channel_gid in 0..channels_count {
+        if progress.cancelled() {
+            return None;
+        }
         let connectors = channel_connectors.connector_range(channel_gid);
         let mut max_slots_between_connectors: Vec<u16> = vec![0; connectors.len()];
         for channel_leg in channels_legs[channel_gid].iter() {
@@ -694,12 +723,18 @@ pub fn calculate_edge_routes(
     let mut route_sort = TopologyRouting::new(edges.len());
 
     for channel_legs in channels_legs.iter_mut() {
+        if progress.cancelled() {
+            return None;
+        }
         channel_legs.sort_unstable();
 
         // Compute for each segments that have ordering the global route ordering
         // So the routes do not cross if possible
         if channel_legs.len() > 1 {
             for i in 0..channel_legs.len() - 1 {
+                if progress.cancelled() {
+                    return None;
+                }
                 for j in i + 1..channel_legs.len() {
                     let ri = &channel_legs[i];
                     let rj = &channel_legs[j];
@@ -752,6 +787,9 @@ pub fn calculate_edge_routes(
 
     // region: Assign slots for each bends in edge route
     for (channel_gid, channel_legs) in channels_legs.iter().enumerate() {
+        if !progress.count("Assigning routing slots", channel_gid, channels_count) {
+            return None;
+        }
         if channel_legs.is_empty() {
             continue;
         }
@@ -893,11 +931,11 @@ pub fn calculate_edge_routes(
     }
     // endregion: Assign slots for each bends in edge route
 
-    GraphEdgeRouting {
+    Some(GraphEdgeRouting {
         edge_routes,
         port_slots,
         channel_slots,
-    }
+    })
 }
 
 fn connector_port_position(connectors: &[ChannelConnector], node_id: usize) -> usize {
@@ -950,10 +988,20 @@ fn consume_slot(range: &mut Range<u16>, right_direction: bool) -> u16 {
 
 // Channel connectors are position and side aware edge crossing points of channel.
 // Edge can cross (bend) in a channel to another channel (bend point) or to port
-pub fn create_channel_connectors(routing_graph: &RoutingGraph, boxes: &[ERect]) -> ChannelConnectors {
+#[cfg(test)]
+pub(super) fn create_channel_connectors(routing_graph: &RoutingGraph, boxes: &[ERect]) -> ChannelConnectors {
+    create_channel_connectors_with_progress(routing_graph, boxes, super::LayoutProgress::default()).unwrap()
+}
+
+pub(super) fn create_channel_connectors_with_progress(
+    routing_graph: &RoutingGraph,
+    boxes: &[ERect],
+    progress: super::LayoutProgress<'_>,
+) -> Option<ChannelConnectors> {
+    let total = routing_graph.hchannels.len() + routing_graph.vchannels.len();
     let mut all_channel_connectors = ChannelConnectors {
         connectors: Vec::new(),
-        channel_offsets: Vec::with_capacity(routing_graph.hchannels.len() + routing_graph.vchannels.len()),
+        channel_offsets: Vec::with_capacity(total),
     };
     for (channel_id, channel) in routing_graph
         .vchannels
@@ -961,6 +1009,9 @@ pub fn create_channel_connectors(routing_graph: &RoutingGraph, boxes: &[ERect]) 
         .chain(routing_graph.hchannels.iter())
         .enumerate()
     {
+        if !progress.count("Creating channel connectors", channel_id, total) {
+            return None;
+        }
         let mut channel_connectors: Vec<ChannelConnector> = Vec::new();
         for port in channel.ports.iter() {
             if let ChannelPortType::NodePort { node_id, side } = port.port_type {
@@ -1022,7 +1073,7 @@ pub fn create_channel_connectors(routing_graph: &RoutingGraph, boxes: &[ERect]) 
 
         all_channel_connectors.add_connectors(channel_connectors);
     }
-    all_channel_connectors
+    Some(all_channel_connectors)
 }
 
 #[cfg(test)]

@@ -3,9 +3,9 @@ use crate::{
     domain::{
         config::Config,
         graph_styles::{GVisualizationStyle, NodeShape},
-        statistics::{StatisticsData, StatisticsResult, distribute_to_zoom_layers},
+        statistics::{StatisticsData, StatisticsInput},
     },
-    graph_algorithms::{GraphAlgorithm, run_algorithm, run_clustering_algorithm},
+    graph_algorithms::GraphAlgorithm,
     layoutalg::force::layout_graph_nodes,
     support::SortedVec,
     ui::style::{ICON_KEEP_TEMPERATURE, ICON_KEY, ICON_REFRESH, ICON_STOP},
@@ -28,7 +28,7 @@ use std::{
     time::Duration,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct NodeLayout {
     pub node_index: IriIndex,
 }
@@ -39,7 +39,7 @@ impl NodeLayout {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct NodeShapeData {
     pub size: Vec2,
     pub node_shape: NodeShape,
@@ -133,6 +133,7 @@ impl IndividualNodeStyleData {
     }
 }
 
+#[derive(Clone, PartialEq)]
 pub struct Edge {
     pub from: usize,
     pub to: usize,
@@ -177,7 +178,7 @@ pub struct SortedNodeLayout {
     pub layout_temperature: f32,
     pub keep_temperature: Arc<AtomicBool>,
     pub layout_handle: Option<LayoutHandle>,
-    pub background_layout_finished: Arc<AtomicBool>,
+    pub(crate) algorithm_job_active: bool,
     pub stop_background_layout: Arc<AtomicBool>,
     pub update_node_shapes: bool,
     pub has_semantic_zoom: bool,
@@ -245,7 +246,7 @@ impl Default for SortedNodeLayout {
             keep_temperature: Arc::new(AtomicBool::new(false)),
             layout_temperature: 0.5,
             layout_handle: None,
-            background_layout_finished: Arc::new(AtomicBool::new(false)),
+            algorithm_job_active: false,
             stop_background_layout: Arc::new(AtomicBool::new(false)),
             update_node_shapes: true,
             has_semantic_zoom: false,
@@ -719,11 +720,8 @@ impl SortedNodeLayout {
     pub fn show_handle_layout_ui(&mut self, ui: &mut egui::Ui, config: &Config, hidden_predicates: &SortedVec) {
         #[cfg(not(target_arch = "wasm32"))]
         if self.layout_handle.is_some() {
-            if self.background_layout_finished.load(Ordering::Acquire) {
-                // println!("Layout thread finished");
-                if let Some(layout_handle) = self.layout_handle.take() {
-                    layout_handle.join_handle.join().unwrap();
-                }
+            if self.reap_finished_force_layout().is_err() {
+                tracing::error!("Force layout failed");
             }
             ui.ctx().request_repaint();
         }
@@ -770,7 +768,10 @@ impl SortedNodeLayout {
                 }
             };
 
-            let refresh_clicked = ui.button(ICON_REFRESH).on_hover_text(hover_text).clicked();
+            let refresh_clicked = ui
+                .add_enabled(!self.algorithm_job_active, egui::Button::new(ICON_REFRESH))
+                .on_hover_text(hover_text)
+                .clicked();
 
             let refresh_key = ui.input(|i| {
                 #[cfg(target_arch = "wasm32")]
@@ -827,12 +828,24 @@ impl SortedNodeLayout {
         self.start_background_layout(config, hidden_predicates, 100.0);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn reap_finished_force_layout(&mut self) -> std::thread::Result<()> {
+        if self
+            .layout_handle
+            .as_ref()
+            .is_some_and(|handle| handle.join_handle.is_finished())
+        {
+            return self.layout_handle.take().unwrap().join_handle.join();
+        }
+        Ok(())
+    }
+
     pub fn stop_layout(&mut self) {
         self.stop_background_layout.store(true, Ordering::Relaxed);
     }
 
     pub fn start_background_layout(&mut self, config: &Config, hidden_predicates: &SortedVec, temperature: f32) {
-        if self.layout_handle.is_some() {
+        if self.layout_handle.is_some() || self.algorithm_job_active {
             return;
         }
         self.reset_edge_curves(hidden_predicates);
@@ -849,9 +862,7 @@ impl SortedNodeLayout {
             attraction_factor: config.m_attraction_factor,
             gravity_effect_radius: config.gravity_effect_radius,
         };
-        self.background_layout_finished.store(false, Ordering::Relaxed);
         self.stop_background_layout.store(false, Ordering::Relaxed);
-        let is_done = Arc::clone(&self.background_layout_finished);
         let stop_layout = Arc::clone(&self.stop_background_layout);
         let (tx, rx) = mpsc::channel::<LayoutConfUpdate>();
         let hidden_predicates: SortedVec = hidden_predicates.clone();
@@ -921,7 +932,6 @@ impl SortedNodeLayout {
                     break;
                 }
             }
-            is_done.store(true, Ordering::Relaxed);
         });
         self.layout_handle = Some(LayoutHandle {
             join_handle: handle,
@@ -1045,162 +1055,14 @@ impl SortedNodeLayout {
         config: &Config,
         hidden_predicates: &SortedVec,
     ) {
-        if let Ok(nodes) = self.nodes.read()
-            && !nodes.is_empty()
-                && let Ok(edges) = self.edges.read() {
-                    // println!("run algorithm: {:?}", graph_algorithm);
-                    let nodes_len = nodes.len();
-                    let analytics_edges = edges
-                        .iter()
-                        .map(|edge| rdf_analytics::Edge {
-                            from: edge.from,
-                            to: edge.to,
-                            predicate: edge.predicate,
-                        })
-                        .collect::<Vec<_>>();
-                    let clustering_config = rdf_analytics::ClusteringConfig {
-                        resolution: config.community_resolution,
-                        randomize: config.community_randomize,
-                    };
-                    if self.data_epoch != statistics_data.data_epoch {
-                        if let Ok(mut individual_node_style) = self.individual_node_styles.write() {
-                            if individual_node_style.len() != nodes.len() {
-                                individual_node_style.resize(nodes.len(), IndividualNodeStyleData::default());
-                            }
-                            statistics_data.nodes.resize(nodes_len, (0, 0));
-                            for (index, node) in nodes.iter().enumerate() {
-                                statistics_data.nodes[index] = (node.node_index, index as u32);
-                            }
-                            if statistics_data.selected_idx.is_none() && !statistics_data.nodes.is_empty() {
-                                statistics_data.selected_idx = Some((statistics_data.nodes[0].0, 0));
-                            }
-                            statistics_data.results.clear();
-                            if graph_algorithm.is_clustering() {
-                                let cluster = run_clustering_algorithm(
-                                    graph_algorithm,
-                                    nodes_len,
-                                    &analytics_edges,
-                                    &clustering_config,
-                                    hidden_predicates,
-                                );
-                                let values = cluster.node_cluster.iter().map(|e| *e as f32).collect::<Vec<f32>>();
-                                for (index, value) in cluster.node_cluster.iter().enumerate() {
-                                    individual_node_style[index].set_cluster(*value);
-                                }
-                                statistics_data
-                                    .results
-                                    .push(StatisticsResult::new_for_alg(values, graph_algorithm));
-                                if let Some(parameters) = cluster.parameters {
-                                    statistics_data.results.push(StatisticsResult::new_for_values(
-                                        parameters,
-                                        graph_algorithm.get_statistics_values()[1],
-                                    ));
-                                }
-                            } else {
-                                let values: Vec<f32> =
-                                    run_algorithm(graph_algorithm, nodes_len, &analytics_edges, hidden_predicates);
-                                let values_layers: Vec<u8> = distribute_to_zoom_layers(&values);
-                                for (index, (layer, value)) in values_layers.iter().zip(&values).enumerate() {
-                                    individual_node_style[index].set_size_value(*value, visualization_style);
-                                    individual_node_style[index]
-                                        .semantic_zoom_interval
-                                        .set_from_layout(*layer);
-                                }
-                                statistics_data
-                                    .results
-                                    .push(StatisticsResult::new_for_alg(values, graph_algorithm));
-                            }
-                            self.update_node_shapes = true;
-                            self.has_semantic_zoom = true;
-                            statistics_data.data_epoch = self.data_epoch;
-                        }
-                    } else {
-                        let statistic_value = graph_algorithm.get_statistics_values()[0];
-                        let result = statistics_data
-                            .results
-                            .iter()
-                            .find(|res| res.statistics_value() == statistic_value);
-                        if let Some(result) = result {
-                            // no action needed the data is already in result but we need to set the individual node styles
-                            if let Ok(mut individual_node_style) = self.individual_node_styles.write() {
-                                if graph_algorithm.is_clustering() {
-                                    for (index, value) in result.get_data_vec().iter().enumerate() {
-                                        let node_index = statistics_data.nodes[index].1 as usize;
-                                        individual_node_style[node_index].set_cluster(*value as u32);
-                                    }
-                                } else {
-                                    let values_layers: Vec<u8> = distribute_to_zoom_layers(result.get_data_vec());
-                                    for (index, (value, layer)) in
-                                        result.get_data_vec().iter().zip(&values_layers).enumerate()
-                                    {
-                                        let node_index = statistics_data.nodes[index].1 as usize;
-                                        individual_node_style[node_index].set_size_value(*value, visualization_style);
-                                        individual_node_style[index]
-                                            .semantic_zoom_interval
-                                            .set_from_layout(*layer);
-                                    }
-                                }
-                            }
-                        } else {
-                            if graph_algorithm.is_clustering() {
-                                let cluster = run_clustering_algorithm(
-                                    graph_algorithm,
-                                    nodes_len,
-                                    &analytics_edges,
-                                    &clustering_config,
-                                    hidden_predicates,
-                                );
-                                let values = statistics_data
-                                    .nodes
-                                    .iter()
-                                    .map(|(_iri, pos)| cluster.node_cluster[*pos as usize] as f32)
-                                    .collect::<Vec<f32>>();
-                                if let Ok(mut individual_node_style) = self.individual_node_styles.write() {
-                                    for (index, value) in cluster.node_cluster.iter().enumerate() {
-                                        individual_node_style[index].set_cluster(*value);
-                                    }
-                                }
-                                statistics_data
-                                    .results
-                                    .push(StatisticsResult::new_for_alg(values, graph_algorithm));
-                                if let Some(parameters) = cluster.parameters {
-                                    let values = statistics_data
-                                        .nodes
-                                        .iter()
-                                        .map(|(_iri, pos)| parameters[*pos as usize])
-                                        .collect::<Vec<f32>>();
-                                    statistics_data.results.push(StatisticsResult::new_for_values(
-                                        values,
-                                        graph_algorithm.get_statistics_values()[1],
-                                    ));
-                                }
-                            } else {
-                                let values =
-                                    run_algorithm(graph_algorithm, nodes_len, &analytics_edges, hidden_predicates);
-                                // the values could be already resorted so use position index to get them in right order
-                                let sorted_values = statistics_data
-                                    .nodes
-                                    .iter()
-                                    .map(|(_iri, pos)| values[*pos as usize])
-                                    .collect::<Vec<f32>>();
-                                let values_layers: Vec<u8> = distribute_to_zoom_layers(&values);
-                                if let Ok(mut individual_node_style) = self.individual_node_styles.write() {
-                                    for (index, (value, layer)) in values.iter().zip(&values_layers).enumerate() {
-                                        individual_node_style[index].set_size_value(*value, visualization_style);
-                                        individual_node_style[index]
-                                            .semantic_zoom_interval
-                                            .set_from_layout(*layer);
-                                    }
-                                }
-                                statistics_data
-                                    .results
-                                    .push(StatisticsResult::new_for_alg(sorted_values, graph_algorithm));
-                            }
-                        }
-                        self.update_node_shapes = true;
-                        self.has_semantic_zoom = true;
-                    }
+        if let Ok(Some(input)) = StatisticsInput::capture(self, config, hidden_predicates) {
+            let cached = statistics_data.cached_values(&input, graph_algorithm);
+            if let Some(output) = input.compute(graph_algorithm, cached, Default::default()) {
+                if let Err(message) = statistics_data.apply(self, visualization_style, graph_algorithm, input, output) {
+                    tracing::error!("{message}");
                 }
+            }
+        }
     }
 
     pub fn undo(&mut self, config: &Config, hidden_predicates: &SortedVec) {

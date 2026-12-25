@@ -62,6 +62,10 @@ pub struct RdfGlanceApp {
     pub display_type: DisplayType,
     pub ui_state: UIState,
     pub visible_nodes: SortedNodeLayout,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) background_job: Option<crate::layoutalg::background::BackgroundJob>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) algorithm_notice: Option<crate::layoutalg::background::AlgorithmNotice>,
     pub meta_nodes: SortedNodeLayout,
     pub graph_state: GraphState,
     pub meta_graph_state: GraphState,
@@ -122,6 +126,10 @@ impl RdfGlanceApp {
             type_index: TypeInstanceIndexView::default(),
             system_message: SystemMessage::None,
             visible_nodes: SortedNodeLayout::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            background_job: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            algorithm_notice: None,
             meta_nodes: SortedNodeLayout::new(),
             persistent_data: persistent_data.unwrap_or(AppPersistentData {
                 last_files: vec![],
@@ -955,9 +963,13 @@ impl eframe::App for RdfGlanceApp {
             });
             ui.separator();
             let mut node_action = NodeAction::None;
+            #[cfg(not(target_arch = "wasm32"))]
+            let status_height = ui.spacing().interact_size.y.max(16.0);
+            #[cfg(target_arch = "wasm32")]
+            let status_height = 16.0;
             StripBuilder::new(ui)
                 .size(egui_extras::Size::remainder())
-                .size(egui_extras::Size::exact(16.0)) // Two resizable panels with equal initial width
+                .size(egui_extras::Size::exact(status_height))
                 .vertical(|mut strip| {
                     strip.cell(|ui| {
                         if matches!(
@@ -1004,6 +1016,16 @@ impl eframe::App for RdfGlanceApp {
                         };
                     });
                     strip.cell(|ui| {
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if self.background_algorithm_running() || self.algorithm_notice.is_some() {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                self.show_algorithm_status(ui);
+                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                    ui.add(egui::Label::new(&self.status_message).truncate());
+                                });
+                            });
+                            return;
+                        }
                         ui.label(&self.status_message);
                     });
                 });
@@ -1027,15 +1049,13 @@ impl eframe::App for RdfGlanceApp {
                 NodeAction::ShowTypeInstances(type_index, instances) => {
                     self.display_type = DisplayType::Table;
                     self.type_index.selected_type = Some(type_index);
-                    if let Some(type_desc) = self.type_index.type_instance_index.types.get_mut(&type_index) {
-                        type_desc.filtered_instances = instances;
-                        if let Some(instance_view) = self.type_index.instance_views.get_mut(&type_index) {
-                            instance_view.pos = 0.0;
-                            if !type_desc.filtered_instances.is_empty() {
-                                instance_view.selected_idx = Some((type_desc.filtered_instances[0], 0))
-                            } else {
-                                instance_view.selected_idx = None;
-                            }
+                    if let Some(instance_view) = self.type_index.instance_views.get_mut(&type_index) {
+                        instance_view.filtered_instances = instances;
+                        instance_view.pos = 0.0;
+                        if !instance_view.filtered_instances.is_empty() {
+                            instance_view.selected_idx = Some((instance_view.filtered_instances[0], 0))
+                        } else {
+                            instance_view.selected_idx = None;
                         }
                     }
                 }
@@ -1107,6 +1127,8 @@ impl eframe::App for RdfGlanceApp {
                 }
             }
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_background_job(ui.ctx());
     }
 
     fn save(&mut self, _storage: &mut dyn Storage) {

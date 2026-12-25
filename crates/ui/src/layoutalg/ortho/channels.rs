@@ -1,6 +1,9 @@
 use egui::{Pos2, Rect as ERect};
 
-use super::routing::{Orientation, Side};
+use super::{
+    LayoutProgress,
+    routing::{Orientation, Side},
+};
 
 #[derive(Debug)]
 pub struct RChannel {
@@ -91,7 +94,7 @@ struct AreaLimit {
     node_id: usize,
 }
 
-pub fn build_channels(boxes: &[ERect]) -> (Vec<RChannel>, Vec<RChannel>) {
+pub(super) fn build_channels(boxes: &[ERect], progress: LayoutProgress<'_>) -> Option<(Vec<RChannel>, Vec<RChannel>)> {
     let bounding_box = boxes.iter().fold(
         ERect::from_min_max(
             egui::pos2(f32::INFINITY, f32::INFINITY),
@@ -163,9 +166,16 @@ pub fn build_channels(boxes: &[ERect]) -> (Vec<RChannel>, Vec<RChannel>) {
     limits_hb.sort_by(|a, b| a.coord.partial_cmp(&b.coord).unwrap());
 
     let mut vchannels: Vec<RChannel> = Vec::new();
+    const PHASE: &str = "Building routing channels";
+    let total = limits_vl.len() + limits_vr.len() + limits_ht.len() + limits_hb.len();
+    let mut completed = 0;
 
     // Find vertical channels based of left limits
     for right in limits_vl.iter() {
+        if !progress.count(PHASE, completed, total) {
+            return None;
+        }
+        completed += 1;
         // find to
         // search first area that intersect line vertical lien from left edge corner
         'next_area: for top in limits_hb.iter().rev() {
@@ -175,6 +185,9 @@ pub fn build_channels(boxes: &[ERect]) -> (Vec<RChannel>, Vec<RChannel>) {
             if right.coord >= top.min && right.coord <= top.max {
                 // find bottom
                 for bottom in limits_ht.iter() {
+                    if progress.cancelled() {
+                        return None;
+                    }
                     if bottom.coord < right.max {
                         continue;
                     }
@@ -225,6 +238,10 @@ pub fn build_channels(boxes: &[ERect]) -> (Vec<RChannel>, Vec<RChannel>) {
     // Find vertical channels based of left limits
     // TODO: We could optimize it if the left corner is in the right area so the port can be already added in run above
     for left in limits_vr.iter() {
+        if !progress.count(PHASE, completed, total) {
+            return None;
+        }
+        completed += 1;
         // find to
         // search first area that intersect line vertical lien from left edge corner
         'next_area: for top in limits_hb.iter().rev() {
@@ -234,6 +251,9 @@ pub fn build_channels(boxes: &[ERect]) -> (Vec<RChannel>, Vec<RChannel>) {
             if left.coord >= top.min && left.coord <= top.max {
                 // find bottom
                 for bottom in limits_ht.iter() {
+                    if progress.cancelled() {
+                        return None;
+                    }
                     if bottom.coord < left.max {
                         continue;
                     }
@@ -285,6 +305,10 @@ pub fn build_channels(boxes: &[ERect]) -> (Vec<RChannel>, Vec<RChannel>) {
     let mut hchannels: Vec<RChannel> = Vec::new();
 
     for bottom in limits_ht.iter() {
+        if !progress.count(PHASE, completed, total) {
+            return None;
+        }
+        completed += 1;
         // find to
         // search first area that intersect line vertical line from left edge corner
         'next_area: for left in limits_vr.iter().rev() {
@@ -294,6 +318,9 @@ pub fn build_channels(boxes: &[ERect]) -> (Vec<RChannel>, Vec<RChannel>) {
             if bottom.coord >= left.min && bottom.coord <= left.max {
                 // find right
                 for right in limits_vl.iter() {
+                    if progress.cancelled() {
+                        return None;
+                    }
                     if right.coord < bottom.max {
                         continue;
                     }
@@ -343,6 +370,10 @@ pub fn build_channels(boxes: &[ERect]) -> (Vec<RChannel>, Vec<RChannel>) {
     }
 
     for top in limits_hb.iter() {
+        if !progress.count(PHASE, completed, total) {
+            return None;
+        }
+        completed += 1;
         // find to
         // search first area that intersect line vertical line from left edge corner
         'next_area: for left in limits_vr.iter().rev() {
@@ -352,6 +383,9 @@ pub fn build_channels(boxes: &[ERect]) -> (Vec<RChannel>, Vec<RChannel>) {
             if top.coord >= left.min && top.coord <= left.max {
                 // find right
                 for right in limits_vl.iter() {
+                    if progress.cancelled() {
+                        return None;
+                    }
                     if right.coord < top.max {
                         continue;
                     }
@@ -400,7 +434,7 @@ pub fn build_channels(boxes: &[ERect]) -> (Vec<RChannel>, Vec<RChannel>) {
         }
     }
 
-    (vchannels, hchannels)
+    Some((vchannels, hchannels))
 }
 
 #[cfg(test)]
@@ -462,7 +496,7 @@ mod tests {
     #[test]
     fn test_build_channels() -> Result<(), Box<dyn std::error::Error>> {
         let boxes = test_rects();
-        let (vchannels, hchannels) = build_channels(&boxes);
+        let (vchannels, hchannels) = build_channels(&boxes, LayoutProgress::default()).unwrap();
         assert!(!vchannels.is_empty());
         assert!(!hchannels.is_empty());
 

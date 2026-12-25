@@ -7,6 +7,7 @@ use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use std::collections::{BTreeSet, HashSet};
 
+use super::LayoutProgress;
 use crate::IriIndex;
 use crate::uistate::layout::SortedNodeLayout;
 use delaunator::{Point, triangulate};
@@ -75,7 +76,7 @@ fn minimum_spanning_tree(num_nodes: usize, edges: &[WeightedEdge]) -> Vec<Weight
 }
 
 // --- Overlaps detection (sweep-line) ---
-fn overlapping_pairs(rects: &[Rect]) -> Vec<(usize, usize)> {
+fn overlapping_pairs(rects: &[Rect], progress: LayoutProgress<'_>) -> Option<Vec<(usize, usize)>> {
     // Similar to Scala Overlaps.overlappingPairs.
     // Build queue of start/end events on y (using center.y ± span.y).
     #[derive(Clone, Copy)]
@@ -109,6 +110,9 @@ fn overlapping_pairs(rects: &[Rect]) -> Vec<(usize, usize)> {
     let mut scanline: HashSet<usize> = HashSet::new();
     let mut results = Vec::new();
     for ev in queue {
+        if progress.cancelled() {
+            return None;
+        }
         if ev.is_start() {
             let idx = ev.idx();
             for &j in &scanline {
@@ -121,7 +125,7 @@ fn overlapping_pairs(rects: &[Rect]) -> Vec<(usize, usize)> {
             scanline.remove(&ev.idx());
         }
     }
-    results
+    Some(results)
 }
 
 fn triangulation_centers(centers: &[Point]) -> Vec<(usize, usize)> {
@@ -251,7 +255,7 @@ fn grow(tree: &WeightedDiGraph, rects: &[Rect], random: &mut StdRng) -> Vec<Rect
 }
 
 /// Step: one iteration of the Nachmanson algorithm. Returns Some(new_rects) or None if no change needed.
-fn step(rects: &[Rect], random: &mut StdRng) -> Option<Vec<Rect>> {
+fn step(rects: &[Rect], random: &mut StdRng, progress: LayoutProgress<'_>) -> Option<Vec<Rect>> {
     // triangulation on centers (placeholder)
     let centers: Vec<Point> = rects
         .iter()
@@ -264,6 +268,9 @@ fn step(rects: &[Rect], random: &mut StdRng) -> Option<Vec<Rect>> {
         })
         .collect();
     let tri_pairs = triangulation_centers(&centers);
+    if progress.cancelled() {
+        return None;
+    }
     let mut edges: Vec<WeightedEdge> = if !tri_pairs.is_empty() {
         tri_pairs
             .into_iter()
@@ -288,7 +295,7 @@ fn step(rects: &[Rect], random: &mut StdRng) -> Option<Vec<Rect>> {
     let any_negative = edges.iter().any(|e| e.weight < -EPS);
     let augmented_opt: Option<Vec<WeightedEdge>> = if !any_negative {
         // find overlapping pairs and compute their weights; include only negative weights
-        let overlaps = overlapping_pairs(rects);
+        let overlaps = overlapping_pairs(rects, progress)?;
         let mut augments = Vec::new();
         for (u, v) in overlaps {
             let w = overlap_cost(&rects[u], &rects[v]);
@@ -327,11 +334,14 @@ fn step(rects: &[Rect], random: &mut StdRng) -> Option<Vec<Rect>> {
 }
 
 /// align: iterate step until no further negative edges / augmentation required
-fn align(rects: &[Rect], seed: u64) -> Vec<Rect> {
+fn align(rects: &[Rect], seed: u64, progress: LayoutProgress<'_>) -> Vec<Rect> {
     let mut rects_cur = rects.to_vec();
     let mut rng = StdRng::seed_from_u64(seed);
-    for _stepnum in 0..MAX_STEPS {
-        if let Some(next) = step(&rects_cur, &mut rng) {
+    for iteration in 0..MAX_STEPS {
+        if !progress.count("Removing overlaps (iteration budget)", iteration, MAX_STEPS) {
+            break;
+        }
+        if let Some(next) = step(&rects_cur, &mut rng, progress) {
             rects_cur = next;
         } else {
             return rects_cur;
@@ -344,8 +354,11 @@ fn align(rects: &[Rect], seed: u64) -> Vec<Rect> {
 // ---------- Helper skeleton: check_node_overlap ----------
 /// Small helper that checks whether any of the selected nodes overlap.
 /// Replace or extend with your node-size lookup (label bbox, radius, etc.)
-fn check_node_overlap(rects: &[Rect]) -> bool {
+fn check_node_overlap(rects: &[Rect], progress: LayoutProgress<'_>) -> bool {
     for i in 0..rects.len() {
+        if !progress.count("Checking for overlaps", i, rects.len()) {
+            return false;
+        }
         for j in (i + 1)..rects.len() {
             if rects[i].intersects(rects[j]) {
                 return true;
@@ -356,7 +369,11 @@ fn check_node_overlap(rects: &[Rect]) -> bool {
 }
 
 // ---------- Main function with same signature as your circular_layout ----------
-pub fn nachmanson_layout(visible_nodes: &mut SortedNodeLayout, selected_nodes: &BTreeSet<IriIndex>) {
+pub(super) fn nachmanson_layout(
+    visible_nodes: &mut SortedNodeLayout,
+    selected_nodes: &BTreeSet<IriIndex>,
+    progress: LayoutProgress<'_>,
+) {
     // 1) collect node_indexes (same pattern as your circular layout)
     let node_indexes: Vec<usize> = if let Ok(nodes) = visible_nodes.nodes.read() {
         if selected_nodes.is_empty() {
@@ -396,20 +413,23 @@ pub fn nachmanson_layout(visible_nodes: &mut SortedNodeLayout, selected_nodes: &
     };
 
     // Quick no-op if nothing overlaps (optional)
-    if !check_node_overlap(&rects) {
+    if !check_node_overlap(&rects, progress) {
         // nothing to do
         return;
     }
 
     // Run alignment (seed can be deterministic or random)
     let seed = 0xfeed_f00d_u64; // deterministic seed: change as needed
-    let aligned = align(&rects, seed);
+    let aligned = align(&rects, seed, progress);
 
     // Write back aligned centers into visible_nodes.positions
     // NOTE: You need to map aligned rects back to the corresponding positions.
     // We assumed node_indexes[i] corresponds to aligned[i]
     if let Ok(mut positions) = visible_nodes.positions.write() {
         for (i, &node_idx) in node_indexes.iter().enumerate() {
+            if !progress.count("Placing nodes", i, node_indexes.len()) {
+                return;
+            }
             positions[node_idx].pos = aligned[i].center();
         }
     } else {
@@ -445,12 +465,15 @@ mod tests {
         let r2 = Rect::from_center_size(Pos2::new(1.0, 1.0), Vec2::new(2.0, 2.0));
         let r3 = Rect::from_center_size(Pos2::new(5.0, 5.0), Vec2::new(2.0, 2.0));
         let rects = vec![r1, r2, r3];
-        assert!(check_node_overlap(&rects), "Expected overlap between rectangles");
+        assert!(
+            check_node_overlap(&rects, LayoutProgress::default()),
+            "Expected overlap between rectangles"
+        );
 
         let r4 = Rect::from_center_size(Pos2::new(10.0, 10.0), Vec2::new(2.0, 2.0));
         let rects_no_overlap = vec![r1, r3, r4];
         assert!(
-            !check_node_overlap(&rects_no_overlap),
+            !check_node_overlap(&rects_no_overlap, LayoutProgress::default()),
             "Expected no overlap between rectangles"
         );
     }
@@ -512,7 +535,7 @@ mod tests {
             });
         });
         let selected: BTreeSet<IriIndex> = vec![0, 1, 2].into_iter().collect();
-        nachmanson_layout(&mut nl, &selected);
+        nachmanson_layout(&mut nl, &selected, LayoutProgress::default());
         let positions = nl.positions.read().unwrap();
         for (idx, pos) in positions.iter().enumerate() {
             println!("{} : {:?}", idx, pos.pos);
@@ -547,7 +570,7 @@ mod tests {
         });
         let len32: IriIndex = len.unwrap() as IriIndex;
         let selected: BTreeSet<IriIndex> = (0..len32).collect();
-        nachmanson_layout(&mut nl, &selected);
+        nachmanson_layout(&mut nl, &selected, LayoutProgress::default());
         let positions = nl.positions.read().unwrap();
         for (idx, pos) in positions.iter().enumerate() {
             println!("{} : {:?}", idx, pos.pos);

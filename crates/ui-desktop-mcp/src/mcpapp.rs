@@ -500,6 +500,10 @@ impl RdfGlanceMcpApp {
                         let _ = reply.send(Err(format!("no instances found for type {}", parameters.type_name)));
                         continue;
                     };
+                    let Some(instance_view) = self.my_app.type_index.instance_views.get(&type_index) else {
+                        let _ = reply.send(Err(format!("no instances found for type {}", parameters.type_name)));
+                        continue;
+                    };
                     let working_instances = match parameters.scope {
                         InstanceScope::Dataset => None,
                         InstanceScope::WorkingGraph => {
@@ -522,6 +526,7 @@ impl RdfGlanceMcpApp {
                         }
                     };
                     let instances = match select_type_instances(
+                        instance_view,
                         type_data,
                         working_instances.as_deref().unwrap_or(&type_data.instances),
                         &rdf_data,
@@ -881,11 +886,6 @@ impl RdfGlanceMcpApp {
         let selected_type = type_index
             .selected_type
             .ok_or_else(|| "no type is currently selected".to_string())?;
-        let type_data = type_index
-            .type_instance_index
-            .types
-            .get(&selected_type)
-            .ok_or_else(|| "the selected type has no instance data".to_string())?;
         let instance_view = type_index
             .instance_views
             .get(&selected_type)
@@ -894,7 +894,6 @@ impl RdfGlanceMcpApp {
         let mut writer = csv::Writer::from_path(file_name)
             .map_err(|error| format!("could not create type instances CSV file '{file_name}': {error}"))?;
         rdf_glance::ui::table_view::export_csv_writer(
-            type_data,
             instance_view,
             &rdf_data,
             &mut writer,
@@ -926,7 +925,9 @@ impl RdfGlanceMcpApp {
             .get_index_opt(data_property)
             .filter(|predicate| type_data.properties.contains_key(predicate))
             .ok_or_else(|| format!("data property {data_property} does not exist in the current type instances"))?;
-        let statistics = type_data.calculate_value_statistics(predicate_index, &rdf_data.node_data);
+        let type_data_view = self.my_app.type_index.instance_views.get(&type_index)
+            .ok_or_else(|| "the selected type has no instance data".to_string())?;
+        let statistics = type_data_view.calculate_value_statistics(&type_data, predicate_index, &rdf_data.node_data);
         let most_frequent_values = statistics
             .most_frequent_values
             .into_iter()
@@ -1845,9 +1846,11 @@ fn type_instance_info(type_index_view: &TypeInstanceIndexView, rdf_data: &RdfDat
         .instance_views
         .get(&selected_type)
         .ok_or("the selected type has no table view")?;
+    let type_data_view = type_index_view.instance_views.get(&selected_type)
+        .ok_or_else(|| "the selected type has no instance data".to_string())?;
     let selected_node = instance_view
         .selected_idx
-        .filter(|(index, _)| type_data.filtered_instances.contains(index))
+        .filter(|(index, _)| type_data_view.filtered_instances.contains(index))
         .and_then(|(index, _)| {
             rdf_data
                 .node_data
@@ -1874,7 +1877,7 @@ fn type_instance_info(type_index_view: &TypeInstanceIndexView, rdf_data: &RdfDat
     );
     Ok(TypeInstanceInfo {
         type_iri,
-        row_count: type_data.filtered_instances.len(),
+        row_count: type_data_view.filtered_instances.len(),
         total_row_count: type_data.instances.len(),
         selected_node,
         columns,
@@ -1892,11 +1895,6 @@ fn instance_query_range(
     let selected_type = type_index_view
         .selected_type
         .ok_or_else(|| "no type is currently selected".to_string())?;
-    let type_data = type_index_view
-        .type_instance_index
-        .types
-        .get(&selected_type)
-        .ok_or_else(|| "the selected type has no instance data".to_string())?;
     let instance_view = type_index_view
         .instance_views
         .get(&selected_type)
@@ -1929,7 +1927,7 @@ fn instance_query_range(
     columns.push("iri".to_string());
     columns.extend(selected_columns.iter().map(|column| column.name.clone()));
 
-    let instances = &type_data.filtered_instances;
+    let instances = &instance_view.filtered_instances;
     let start = parameters.from.min(instances.len());
     let end = parameters
         .to
@@ -2032,6 +2030,7 @@ fn instance_degree(
 }
 
 fn select_type_instances(
+    instance_view: &InstanceView,
     type_data: &TypeData,
     candidates: &[IriIndex],
     rdf_data: &RdfData,
@@ -2070,7 +2069,8 @@ fn select_type_instances(
                 if !type_data.properties.contains_key(&index) {
                     return Err(format!("property {predicate} is not used for the type"));
                 }
-                type_data.sort_instance_list(
+                instance_view.sort_instance_list(
+                    type_data,
                     &mut instances,
                     index,
                     matches!(order, SortOrder::Asc),
@@ -2208,9 +2208,10 @@ mod tests {
             .types
             .get_mut(&selected_type)
             .unwrap();
+        let instance_view = app.type_index.instance_views.get_mut(&selected_type).unwrap();
         let total = type_data.instances.len();
-        type_data.filtered_instances = type_data.instances.iter().take(2).copied().collect();
-        let selected = type_data.filtered_instances[1];
+        instance_view.filtered_instances = type_data.instances.iter().take(2).copied().collect();
+        let selected = instance_view.filtered_instances[1];
         let expected_iri = rdf_data.node_data.get_node_by_index(selected).unwrap().0.to_string();
         let instance_view = app.type_index.instance_views.get_mut(&selected_type).unwrap();
         instance_view.selected_idx = Some((selected, 1));
@@ -2233,8 +2234,7 @@ mod tests {
         );
 
         app.type_index
-            .type_instance_index
-            .types
+            .instance_views
             .get_mut(&selected_type)
             .unwrap()
             .filtered_instances
@@ -2618,8 +2618,7 @@ mod tests {
         mcp_app
             .my_app
             .type_index
-            .type_instance_index
-            .types
+            .instance_views
             .get_mut(&selected_type)
             .unwrap()
             .filtered_instances = filtered_instances;
@@ -2705,16 +2704,14 @@ mod tests {
             .unwrap();
         let type_index = &mut mcp_app.my_app.type_index;
         type_index.selected_type = Some(selected_type);
-        let type_data = type_index.type_instance_index.types.get_mut(&selected_type).unwrap();
-        type_data.filtered_instances = vec![filtered[0]; 101];
         let instance_view = type_index.instance_views.get_mut(&selected_type).unwrap();
+        instance_view.filtered_instances = vec![filtered[0]; 101];
         assert!(instance_view.display_properties.len() > 1);
         for column in &mut instance_view.display_properties {
             column.visible = column.predicate_index == label;
         }
         let mut expected = csv::Writer::from_writer(Vec::new());
         rdf_glance::ui::table_view::export_csv_writer(
-            type_data,
             instance_view,
             &rdf_data,
             &mut expected,
@@ -3752,6 +3749,7 @@ mod tests {
             .get_index_opt("dbo:ProgrammingLanguage")
             .unwrap();
         let type_data = app.type_index.type_instance_index.types.get(&type_index).unwrap();
+        let instance_view = app.type_index.instance_views.get(&type_index).unwrap();
         let language = app.ui_state.display_language;
         let label_filter = Filter {
             attribute: "rdfs:label".into(),
@@ -3769,6 +3767,7 @@ mod tests {
                 operator: label_filter.operator,
             }];
             let selected = select_type_instances(
+                instance_view,
                 type_data,
                 &type_data.instances,
                 &rdf_data,
@@ -3795,6 +3794,7 @@ mod tests {
                 }))
                 .unwrap();
                 let selected = select_type_instances(
+                    instance_view,
                     type_data,
                     &type_data.instances,
                     &rdf_data,
@@ -3827,6 +3827,7 @@ mod tests {
             serde_json::from_value(serde_json::json!({"kind": "property", "predicate": "rdfs:label", "order": "asc"}))
                 .unwrap();
         let selected = select_type_instances(
+            instance_view,
             type_data,
             &type_data.instances,
             &rdf_data,
@@ -3863,6 +3864,7 @@ mod tests {
             .unwrap();
             assert!(
                 select_type_instances(
+                    instance_view,
                     type_data,
                     &type_data.instances,
                     &rdf_data,
@@ -3913,6 +3915,7 @@ mod tests {
             .get_index_opt("dbo:ProgrammingLanguage")
             .unwrap();
         let type_data = app.type_index.type_instance_index.types.get(&type_index).unwrap();
+        let instance_view = app.type_index.instance_views.get(&type_index).unwrap();
         let property_filter = Filter {
             attribute: "rdfs:label".into(),
             value: ".QL".into(),
@@ -3924,6 +3927,7 @@ mod tests {
         ]))
         .unwrap();
         let result = select_type_instances(
+            instance_view,
             type_data,
             &type_data.instances,
             &rdf_data,
@@ -4055,8 +4059,7 @@ mod tests {
         let type_index_view = &mut app.type_index;
         type_index_view.selected_type = Some(type_index);
         type_index_view
-            .type_instance_index
-            .types
+            .instance_views
             .get_mut(&type_index)
             .expect("selected type data should be available")
             .filtered_instances = vec![filtered[0]; 101];

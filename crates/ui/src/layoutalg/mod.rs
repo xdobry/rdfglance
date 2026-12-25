@@ -1,3 +1,5 @@
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod background;
 pub mod circular;
 pub mod force;
 pub mod hierarchical;
@@ -7,6 +9,7 @@ pub mod ortho;
 pub mod overlap;
 pub mod spectral;
 
+use rdf_analytics::progress::AlgorithmProgress as LayoutProgress;
 use std::{
     collections::BTreeSet,
     sync::{Arc, RwLock},
@@ -51,11 +54,40 @@ pub fn run_layout_algorithm(
     visualization_style: &GVisualizationStyle,
     rdf_data: Arc<RwLock<RdfData>>,
 ) {
+    let resolved_types = if algorithm == LayoutAlgorithm::Multipartite
+        && let Ok(rdf_data) = rdf_data.read()
+        && let Ok(nodes) = visible_nodes.nodes.read()
+    {
+        multipartite::resolve_node_types(&nodes, selected_nodes, visualization_style, &rdf_data)
+    } else {
+        Vec::new()
+    };
+    run_prepared_layout(
+        algorithm,
+        visible_nodes,
+        selected_nodes,
+        hidden_predicates,
+        &resolved_types,
+        LayoutProgress::default(),
+    );
+}
+
+fn run_prepared_layout(
+    algorithm: LayoutAlgorithm,
+    visible_nodes: &mut SortedNodeLayout,
+    selected_nodes: &BTreeSet<IriIndex>,
+    hidden_predicates: &SortedVec,
+    resolved_types: &[(usize, IriIndex)],
+    progress: LayoutProgress<'_>,
+) {
+    if !progress.stage("Preparing graph") {
+        return;
+    }
     visible_nodes.reset_edge_curves(hidden_predicates);
     let mut remove_orth = true;
     match algorithm {
         LayoutAlgorithm::Circular => {
-            circular::circular_layout(visible_nodes, selected_nodes, hidden_predicates);
+            circular::circular_layout(visible_nodes, selected_nodes, hidden_predicates, progress);
         }
         LayoutAlgorithm::HierarchicalHorizontal => {
             hierarchical::hierarchical_layout(
@@ -63,6 +95,7 @@ pub fn run_layout_algorithm(
                 selected_nodes,
                 hidden_predicates,
                 LayoutOrientation::Horizontal,
+                progress,
             );
         }
         LayoutAlgorithm::HierarchicalVertical => {
@@ -71,6 +104,7 @@ pub fn run_layout_algorithm(
                 selected_nodes,
                 hidden_predicates,
                 LayoutOrientation::Vertical,
+                progress,
             );
         }
         LayoutAlgorithm::LinearHorizontal => {
@@ -79,6 +113,7 @@ pub fn run_layout_algorithm(
                 selected_nodes,
                 hidden_predicates,
                 LayoutOrientation::Horizontal,
+                progress,
             );
         }
         LayoutAlgorithm::LinearVertical => {
@@ -87,6 +122,7 @@ pub fn run_layout_algorithm(
                 selected_nodes,
                 hidden_predicates,
                 LayoutOrientation::Vertical,
+                progress,
             );
         }
         LayoutAlgorithm::Multipartite => {
@@ -94,18 +130,18 @@ pub fn run_layout_algorithm(
                 visible_nodes,
                 selected_nodes,
                 hidden_predicates,
-                visualization_style,
-                rdf_data,
+                resolved_types,
+                progress,
             );
         }
         LayoutAlgorithm::Spectral => {
-            spectral::spectral_layout(visible_nodes, selected_nodes, hidden_predicates);
+            spectral::spectral_layout(visible_nodes, selected_nodes, hidden_predicates, progress);
         }
         LayoutAlgorithm::NodeOverlapRemoval => {
-            overlap::nachmanson_layout(visible_nodes, selected_nodes);
+            overlap::nachmanson_layout(visible_nodes, selected_nodes, progress);
         }
         LayoutAlgorithm::Orthogonal => {
-            ortho::orthogonal_edge_routing(visible_nodes, selected_nodes, hidden_predicates);
+            ortho::orthogonal_edge_routing(visible_nodes, selected_nodes, hidden_predicates, progress);
             remove_orth = false;
         }
     }

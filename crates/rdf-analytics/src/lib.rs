@@ -1,17 +1,18 @@
 pub mod domain;
 pub mod graph_algorithms;
 pub mod integration;
+pub mod progress;
 
 use rdf_core::IriIndex;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Edge {
     pub from: usize,
     pub to: usize,
     pub predicate: IriIndex,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClusteringConfig {
     pub resolution: f32,
     pub randomize: bool,

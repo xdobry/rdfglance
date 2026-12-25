@@ -10,6 +10,7 @@ use rand::{
     seq::{SliceRandom, index::sample},
 };
 
+use super::LayoutProgress;
 use crate::{IriIndex, support::SortedVec, uistate::layout::SortedNodeLayout};
 
 pub struct GEdge {
@@ -21,10 +22,11 @@ pub struct GEdge {
  * It does not only order the nodes in circle but uses genetic algorithms
  * to find be order this way that the sum length of edges and amount of crossing are minimal
  */
-pub fn circular_layout(
+pub(super) fn circular_layout(
     visible_nodes: &mut SortedNodeLayout,
     selected_nodes: &BTreeSet<IriIndex>,
     hidden_predicates: &SortedVec,
+    progress: LayoutProgress<'_>,
 ) {
     let node_indexes: Vec<usize> = if let Ok(nodes) = visible_nodes.nodes.read() {
         if selected_nodes.len() < 3 {
@@ -39,14 +41,18 @@ pub fn circular_layout(
         return;
     };
     let edges: Vec<GEdge> = if let Ok(edges) = visible_nodes.edges.read() {
-        edges
-            .iter()
-            .filter(|e| {
-                !hidden_predicates.contains(e.predicate)
-                    && (node_indexes.contains(&e.from) || node_indexes.contains(&e.to))
-            })
-            .map(|e| GEdge { from: e.from, to: e.to })
-            .collect()
+        let mut layout_edges = Vec::new();
+        for (index, e) in edges.iter().enumerate() {
+            if !progress.count("Filtering layout edges", index, edges.len()) {
+                return;
+            }
+            if !hidden_predicates.contains(e.predicate)
+                && (node_indexes.contains(&e.from) || node_indexes.contains(&e.to))
+            {
+                layout_edges.push(GEdge { from: e.from, to: e.to });
+            }
+        }
+        layout_edges
     } else {
         return;
     };
@@ -55,32 +61,51 @@ pub fn circular_layout(
     } else {
         return;
     };
-    let mut rect = Rect::from_pos(node_positions[0]);
+    let Some(&first) = node_positions.first() else {
+        return;
+    };
+    let mut rect = Rect::from_pos(first);
     for pos in node_positions.iter() {
         rect.extend_with(*pos);
     }
     let circle_center = rect.center();
     let circle_radius = rect.center().distance(rect.min);
     let mut order: Vec<usize> = Vec::with_capacity(node_indexes.len());
-    let components = find_components(&edges, &node_indexes);
+    if !progress.stage("Finding connected components") {
+        return;
+    }
+    let Some(components) = find_components(&edges, &node_indexes, progress) else {
+        return;
+    };
     for component in components.iter() {
+        if progress.cancelled() {
+            return;
+        }
         if component.len() > 2 {
-            let comp_edges = edges
-                .iter()
-                .filter(|e| component.contains(&e.from) || component.contains(&e.to))
-                .map(|e| GEdge { from: e.from, to: e.to })
-                .collect();
-            let best_order = genetic_opt(&comp_edges, 50, 100, 0.5, 0.01);
+            let mut comp_edges = Vec::new();
+            for (index, e) in edges.iter().enumerate() {
+                if !progress.count("Collecting component edges", index, edges.len()) {
+                    return;
+                }
+                if component.contains(&e.from) || component.contains(&e.to) {
+                    comp_edges.push(GEdge { from: e.from, to: e.to });
+                }
+            }
+            let Some(best_order) = genetic_opt(&comp_edges, 50, 100, 0.5, 0.01, progress) else {
+                return;
+            };
             order.extend(best_order);
         } else {
             order.extend(component);
         }
     }
 
-    // let best_order = genetic_opt(&edges, 100, 1, 0.0, 0.0);
     if let Ok(mut positions) = visible_nodes.positions.write() {
         let circle_positions = circle_positions(circle_center, circle_radius, node_indexes.len());
         for (index, position) in circle_positions.iter().enumerate() {
+            if !progress.count("Placing nodes", index, circle_positions.len()) {
+                return;
+            }
             positions[order[index]].pos = *position;
         }
     }
@@ -101,12 +126,20 @@ fn circle_positions(center: Pos2, radius: f32, n: usize) -> Vec<Pos2> {
     positions
 }
 
-pub fn random_dfs(adj_map: &HashMap<usize, Vec<usize>>, start_node: usize, rng: &mut ThreadRng) -> Vec<usize> {
+pub(super) fn random_dfs(
+    adj_map: &HashMap<usize, Vec<usize>>,
+    start_node: usize,
+    rng: &mut ThreadRng,
+    progress: LayoutProgress<'_>,
+) -> Option<Vec<usize>> {
     let mut visited = HashSet::new();
     let mut stack = vec![start_node];
     let mut order = Vec::new();
 
     while let Some(node) = stack.pop() {
+        if progress.cancelled() {
+            return None;
+        }
         if visited.insert(node) {
             order.push(node);
             if let Some(targets) = adj_map.get(&node) {
@@ -120,7 +153,7 @@ pub fn random_dfs(adj_map: &HashMap<usize, Vec<usize>>, start_node: usize, rng: 
             }
         }
     }
-    order
+    Some(order)
 }
 
 pub fn gen_adj_start_node(edges: &Vec<GEdge>) -> (HashMap<usize, Vec<usize>>, usize) {
@@ -256,29 +289,47 @@ fn genetic_opt(
     generations: usize,
     crossover_rate: f64,
     mutation_rate: f64,
-) -> Vec<usize> {
+    progress: LayoutProgress<'_>,
+) -> Option<Vec<usize>> {
+    const PHASE: &str = "Optimizing component";
+    if !progress.count(PHASE, 0, generations) {
+        return None;
+    }
     let (adj_map, start_node) = gen_adj_start_node(edges);
     let mut rng = rand::rng();
     let n = adj_map.keys().len();
     let mutation_rate = mutation_rate * 10.0 / n as f64;
 
-    let mut population: Vec<Vec<usize>> = (0..population_size)
-        .map(|_| random_dfs(&adj_map, start_node, &mut rng))
-        .collect();
+    let mut population = Vec::with_capacity(population_size);
+    for _ in 0..population_size {
+        if progress.cancelled() {
+            return None;
+        }
+        population.push(random_dfs(&adj_map, start_node, &mut rng, progress)?);
+    }
 
     let mut best_fitness = f64::INFINITY;
     let mut best_generation: Vec<usize> = (0..n).collect();
     let mut stagnation = 0;
     let max_stagnation = 15;
 
-    for _generation in 0..generations {
-        let fitnesses: Vec<f64> = population
-            .iter()
-            .map(|ind| circular_cost_crossing_sweepline(ind, edges, n))
-            .collect();
+    for generation in 0..generations {
+        if !progress.count(PHASE, generation, generations) {
+            return None;
+        }
+        let mut fitnesses = Vec::with_capacity(population.len());
+        for individual in &population {
+            if progress.cancelled() {
+                return None;
+            }
+            fitnesses.push(circular_cost_crossing_sweepline(individual, edges, n));
+        }
 
         let mut new_population = Vec::new();
         while new_population.len() < population_size {
+            if progress.cancelled() {
+                return None;
+            }
             let parent1 = select(&population, &fitnesses, &mut rng);
 
             let mut child = if rng.random::<f64>() < crossover_rate {
@@ -316,10 +367,14 @@ fn genetic_opt(
         }
     }
 
-    best_generation
+    Some(best_generation)
 }
 
-pub fn find_components(edges: &Vec<GEdge>, nodes: &Vec<usize>) -> Vec<Vec<usize>> {
+pub(super) fn find_components(
+    edges: &[GEdge],
+    nodes: &[usize],
+    progress: LayoutProgress<'_>,
+) -> Option<Vec<Vec<usize>>> {
     // --- Union-Find (Disjoint Set Union) structure ---
     fn find(parent: &mut Vec<usize>, x: usize) -> usize {
         if parent[x] != x {
@@ -347,7 +402,10 @@ pub fn find_components(edges: &Vec<GEdge>, nodes: &Vec<usize>) -> Vec<Vec<usize>
     let mut parent: Vec<usize> = (0..n).collect();
 
     // --- Step 3: Union all connected edges ---
-    for edge in edges {
+    for (index, edge) in edges.iter().enumerate() {
+        if !progress.count("Finding connected components", index, edges.len()) {
+            return None;
+        }
         if let (Some(&i_from), Some(&i_to)) = (index_map.get(&edge.from), index_map.get(&edge.to)) {
             union(&mut parent, i_from, i_to);
         }
@@ -361,7 +419,7 @@ pub fn find_components(edges: &Vec<GEdge>, nodes: &Vec<usize>) -> Vec<Vec<usize>
     }
 
     // --- Step 5: Return list of components ---
-    components_map.into_values().collect()
+    Some(components_map.into_values().collect())
 }
 
 #[cfg(test)]
@@ -419,7 +477,7 @@ mod tests {
         let seq_cost2 = circular_cost_crossing(&seq_order, &edges, 8);
         assert_eq!(seq_cost, seq_cost2);
 
-        let best_order = genetic_opt(&edges, 100, 200, 0.8, 0.1);
+        let best_order = genetic_opt(&edges, 100, 200, 0.8, 0.1, LayoutProgress::default()).unwrap();
         let opt_cost = circular_cost_crossing_sweepline(&best_order, &edges, 8);
         let opt_cost2 = circular_cost_crossing(&best_order, &edges, 8);
         assert_eq!(opt_cost, opt_cost2);
@@ -436,7 +494,7 @@ mod tests {
         ];
         let nodes = vec![1, 2, 3, 4, 5, 6];
 
-        let components = find_components(&edges, &nodes);
+        let components = find_components(&edges, &nodes, LayoutProgress::default()).unwrap();
         assert_eq!(3, components.len());
         println!("{:?}", components);
     }

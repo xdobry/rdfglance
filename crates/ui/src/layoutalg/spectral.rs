@@ -1,3 +1,4 @@
+use super::LayoutProgress;
 use crate::{IriIndex, support::SortedVec, uistate::layout::SortedNodeLayout};
 use egui::Pos2;
 use nalgebra::linalg::SymmetricEigen;
@@ -6,10 +7,11 @@ use std::collections::BTreeSet;
 
 pub use rdf_analytics::laplacian_from_adjacency;
 
-pub fn spectral_layout(
+pub(super) fn spectral_layout(
     visible_nodes: &mut SortedNodeLayout,
     selected_nodes: &BTreeSet<IriIndex>,
     hidden_predicates: &SortedVec,
+    progress: LayoutProgress<'_>,
 ) {
     let node_indexes: Vec<usize> = if let Ok(nodes) = visible_nodes.nodes.read() {
         if selected_nodes.is_empty() {
@@ -24,12 +26,18 @@ pub fn spectral_layout(
         return;
     };
     let n = node_indexes.len();
-    if n < 2 {
+    if n < 2 || !progress.stage("Building adjacency matrix") {
         return;
     }
     let mut adj = DMatrix::<f64>::zeros(n, n);
     if let Ok(edges) = visible_nodes.edges.read() {
-        for edge in edges.iter().filter(|e| !hidden_predicates.contains(e.predicate)) {
+        for (index, edge) in edges.iter().enumerate() {
+            if !progress.count("Building adjacency matrix", index, edges.len()) {
+                return;
+            }
+            if hidden_predicates.contains(edge.predicate) {
+                continue;
+            }
             if let (Some(i), Some(j)) = (
                 node_indexes.iter().position(|&idx| idx == edge.from),
                 node_indexes.iter().position(|&idx| idx == edge.to),
@@ -41,15 +49,27 @@ pub fn spectral_layout(
     } else {
         return;
     }
+    if !progress.stage("Building graph Laplacian") {
+        return;
+    }
     let lap = laplacian_from_adjacency(&adj);
-    let coords = match spectral_layout_from_laplacian(&lap, 2) {
+    if !progress.stage("Solving eigenvectors") {
+        return;
+    }
+    let coords = match spectral_layout_from_laplacian(&lap, 2, progress) {
         Ok(c) => c,
         Err(_) => return,
     };
+    if !progress.stage("Rescaling coordinates") {
+        return;
+    }
     let coords = rescale_layout(coords, 1.0);
     let scale = 800.0;
     if let Ok(mut positions) = visible_nodes.positions.write() {
         for (i, &node_idx) in node_indexes.iter().enumerate() {
+            if !progress.count("Placing nodes", i, n) {
+                return;
+            }
             let x = coords[(i, 0)] * scale;
             let y = coords[(i, 1)] * scale;
             positions[node_idx].pos = Pos2::new(x as f32, y as f32);
@@ -93,7 +113,11 @@ pub fn rescale_layout(mut pos: DMatrix<f64>, scale: f64) -> DMatrix<f64> {
 /// - We sort eigenpairs by eigenvalue ascending.
 /// - We skip the first eigenpair corresponding to eigenvalue ≈ 0 (constant vector).
 /// - We take the next `dim` eigenvectors as coordinate axes.
-fn spectral_layout_from_laplacian(lap: &DMatrix<f64>, dim: usize) -> Result<DMatrix<f64>, &'static str> {
+fn spectral_layout_from_laplacian(
+    lap: &DMatrix<f64>,
+    dim: usize,
+    progress: LayoutProgress<'_>,
+) -> Result<DMatrix<f64>, &'static str> {
     let n = lap.nrows();
     if lap.ncols() != n {
         return Err("laplacian must be square");
@@ -109,6 +133,9 @@ fn spectral_layout_from_laplacian(lap: &DMatrix<f64>, dim: usize) -> Result<DMat
     // se.eigenvectors: DMatrix<f64> (n x n) columns are eigenvectors
     let mut pairs: Vec<(f64, DVector<f64>)> = Vec::with_capacity(n);
     for i in 0..n {
+        if !progress.count("Extracting eigenvectors", i, n) {
+            return Err("layout cancelled");
+        }
         let eigval = se.eigenvalues[i];
         let eigvec = se.eigenvectors.column(i).into_owned();
         pairs.push((eigval, eigvec));
@@ -178,7 +205,7 @@ mod tests {
         println!("Laplacian:\n{}", lap);
 
         // compute 2D spectral layout (use eigenvectors 2 and 3)
-        let coords = spectral_layout_from_laplacian(&lap, 2).unwrap();
+        let coords = spectral_layout_from_laplacian(&lap, 2, LayoutProgress::default()).unwrap();
         println!("Coordinates (rows are nodes):\n{}", coords);
 
         // Print coords per node for clarity

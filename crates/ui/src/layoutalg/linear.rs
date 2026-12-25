@@ -5,18 +5,19 @@ use egui::{Pos2, Rect};
 use crate::{
     IriIndex,
     layoutalg::{
-        LayoutOrientation,
+        LayoutOrientation, LayoutProgress,
         circular::{GEdge, find_components, gen_adj_start_node, random_dfs},
     },
     support::SortedVec,
     uistate::layout::SortedNodeLayout,
 };
 
-pub fn linear_layout(
+pub(super) fn linear_layout(
     visible_nodes: &mut SortedNodeLayout,
     selected_nodes: &BTreeSet<IriIndex>,
     hidden_predicates: &SortedVec,
     layout_orientation: LayoutOrientation,
+    progress: LayoutProgress<'_>,
 ) {
     let node_indexes: Vec<usize> = if let Ok(nodes) = visible_nodes.nodes.read() {
         if selected_nodes.len() < 3 {
@@ -35,18 +36,19 @@ pub fn linear_layout(
     }
     let mut edge_indexes: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
     let edges: Vec<GEdge> = if let Ok(edges) = visible_nodes.edges.read() {
-        edges
-            .iter()
-            .enumerate()
-            .filter(|(_e_index, e)| {
-                !hidden_predicates.contains(e.predicate)
-                    && (node_indexes.contains(&e.from) || node_indexes.contains(&e.to))
-            })
-            .map(|(e_index, e)| {
+        let mut layout_edges = Vec::new();
+        for (e_index, e) in edges.iter().enumerate() {
+            if !progress.count("Filtering layout edges", e_index, edges.len()) {
+                return;
+            }
+            if !hidden_predicates.contains(e.predicate)
+                && (node_indexes.contains(&e.from) || node_indexes.contains(&e.to))
+            {
                 edge_indexes.entry((e.from, e.to)).or_default().push(e_index);
-                GEdge { from: e.from, to: e.to }
-            })
-            .collect()
+                layout_edges.push(GEdge { from: e.from, to: e.to });
+            }
+        }
+        layout_edges
     } else {
         return;
     };
@@ -66,17 +68,35 @@ pub fn linear_layout(
         LayoutOrientation::Vertical => rect.top(),
     };
     let mut order: Vec<usize> = Vec::with_capacity(node_indexes.len());
-    let components = find_components(&edges, &node_indexes);
-    for component in components.iter() {
+    if !progress.stage("Finding connected components") {
+        return;
+    }
+    let Some(components) = find_components(&edges, &node_indexes, progress) else {
+        return;
+    };
+    for (index, component) in components.iter().enumerate() {
+        if !progress.count("Ordering components", index, components.len()) {
+            return;
+        }
         if component.len() > 2 {
             if let Ok(mut edges) = visible_nodes.edges.write() {
-                let comp_edges = edges
-                    .iter()
-                    .filter(|e| component.contains(&e.from) || component.contains(&e.to))
-                    .map(|e| GEdge { from: e.from, to: e.to })
-                    .collect();
-                let best_order = linear_order(&comp_edges);
+                let mut comp_edges = Vec::new();
+                for e in edges.iter() {
+                    if progress.cancelled() {
+                        return;
+                    }
+                    if component.contains(&e.from) || component.contains(&e.to) {
+                        comp_edges.push(GEdge { from: e.from, to: e.to });
+                    }
+                }
+                let (adj_map, start_node) = gen_adj_start_node(&comp_edges);
+                let Some(best_order) = random_dfs(&adj_map, start_node, &mut rand::rng(), progress) else {
+                    return;
+                };
                 for comp_edge in comp_edges.iter() {
+                    if progress.cancelled() {
+                        return;
+                    }
                     if comp_edge.from == comp_edge.to {
                         continue;
                     }
@@ -100,29 +120,26 @@ pub fn linear_layout(
         }
     }
     if let Ok(node_shapes) = visible_nodes.node_shapes.read()
-        && let Ok(mut positions) = visible_nodes.positions.write() {
-            for node_idx in order.iter() {
-                if let Some(pos) = positions.get_mut(*node_idx) {
-                    match layout_orientation {
-                        LayoutOrientation::Horizontal => {
-                            let node_size = node_shapes[*node_idx].size.x;
-                            pos.pos = Pos2::new(start_pos + node_size * 0.5, center.y);
-                            start_pos += node_size + spacing;
-                        }
-                        LayoutOrientation::Vertical => {
-                            let node_size = node_shapes[*node_idx].size.y;
-                            pos.pos = Pos2::new(center.x, start_pos + node_size * 0.5);
-                            start_pos += node_size + spacing;
-                        }
+        && let Ok(mut positions) = visible_nodes.positions.write()
+    {
+        for (index, node_idx) in order.iter().enumerate() {
+            if !progress.count("Placing nodes", index, order.len()) {
+                return;
+            }
+            if let Some(pos) = positions.get_mut(*node_idx) {
+                match layout_orientation {
+                    LayoutOrientation::Horizontal => {
+                        let node_size = node_shapes[*node_idx].size.x;
+                        pos.pos = Pos2::new(start_pos + node_size * 0.5, center.y);
+                        start_pos += node_size + spacing;
+                    }
+                    LayoutOrientation::Vertical => {
+                        let node_size = node_shapes[*node_idx].size.y;
+                        pos.pos = Pos2::new(center.x, start_pos + node_size * 0.5);
+                        start_pos += node_size + spacing;
                     }
                 }
             }
-        } 
-}
-
-fn linear_order(edges: &Vec<GEdge>) -> Vec<usize> {
-    let (adj_map, start_node) = gen_adj_start_node(edges);
-    let mut rng = rand::rng();
-    
-    random_dfs(&adj_map, start_node, &mut rng)
+        }
+    }
 }

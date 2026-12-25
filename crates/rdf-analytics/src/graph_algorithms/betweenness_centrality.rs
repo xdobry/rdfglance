@@ -1,7 +1,7 @@
 use rayon::prelude::*;
-use std::collections::VecDeque;
+use std::{collections::VecDeque, sync::atomic::AtomicUsize};
 
-use crate::Edge;
+use crate::{Edge, progress::AlgorithmProgress};
 use rdf_core::SortedVec;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -20,18 +20,38 @@ pub fn compute_betweenness_centrality(
     edges: &[Edge],
     hidden_predicates: &SortedVec,
 ) -> Vec<BetweennessCentralityResult> {
+    compute_with_progress(nodes_len, edges, hidden_predicates, AlgorithmProgress::default()).unwrap()
+}
+
+pub(super) fn compute_with_progress(
+    nodes_len: usize,
+    edges: &[Edge],
+    hidden_predicates: &SortedVec,
+    progress: AlgorithmProgress<'_>,
+) -> Option<Vec<BetweennessCentralityResult>> {
     // Precompute adjacency list
     let mut adj: Vec<Vec<u32>> = vec![Vec::new(); nodes_len];
-    for e in edges {
+    for (index, e) in edges.iter().enumerate() {
+        if !progress.count("Building adjacency lists", index, edges.len()) {
+            return None;
+        }
         if !hidden_predicates.contains(e.predicate) {
             adj[e.from].push(e.to as u32);
             adj[e.to].push(e.from as u32);
         }
     }
 
+    const PHASE: &str = "Computing betweenness by source node";
+    if !progress.count(PHASE, 0, nodes_len) {
+        return None;
+    }
+    let completed = AtomicUsize::new(0);
     let centrality = (0..nodes_len)
         .into_par_iter()
         .map(|i| {
+            if progress.cancelled() {
+                return None;
+            }
             let mut distances = vec![-1; nodes_len];
             let mut sigma = vec![0u64; nodes_len];
             let mut stack = Vec::with_capacity(nodes_len);
@@ -45,6 +65,9 @@ pub fn compute_betweenness_centrality(
 
             // BFS
             while let Some(v) = queue.pop_front() {
+                if progress.cancelled() {
+                    return None;
+                }
                 stack.push(v);
                 for &w in &adj[v as usize] {
                     if distances[w as usize] < 0 {
@@ -61,6 +84,9 @@ pub fn compute_betweenness_centrality(
             // Dependency accumulation
             let mut local = vec![0.0f32; nodes_len];
             while let Some(w) = stack.pop() {
+                if progress.cancelled() {
+                    return None;
+                }
                 for &v in &predecessors[w as usize] {
                     delta[v as usize] +=
                         (sigma[v as usize] as f32 / sigma[w as usize] as f32) * (1.0 + delta[w as usize]);
@@ -69,22 +95,24 @@ pub fn compute_betweenness_centrality(
                     local[w as usize] += delta[w as usize];
                 }
             }
-            local
+            progress.finish_unit(PHASE, &completed, nodes_len).then_some(local)
         })
-        .reduce(
+        .try_reduce(
             || vec![0.0; nodes_len],
             |mut a, b| {
                 for (x, y) in a.iter_mut().zip(b) {
                     *x += y;
                 }
-                a
+                Some(a)
             },
-        );
+        )?;
 
-    centrality
-        .into_iter()
-        .map(|v| BetweennessCentralityResult { node_betweenness: v })
-        .collect()
+    Some(
+        centrality
+            .into_iter()
+            .map(|v| BetweennessCentralityResult { node_betweenness: v })
+            .collect(),
+    )
 }
 
 #[cfg(test)]

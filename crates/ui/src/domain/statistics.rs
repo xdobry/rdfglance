@@ -1,8 +1,16 @@
 use crate::{
     IriIndex,
+    domain::{config::Config, graph_styles::GVisualizationStyle},
     graph_algorithms::{GraphAlgorithm, StatisticValue},
+    support::SortedVec,
+    uistate::layout::{Edge, IndividualNodeStyleData, SortedNodeLayout},
 };
 use rayon::prelude::*;
+use rdf_analytics::{
+    ClusteringConfig,
+    graph_algorithms::{ClusterResult, run_algorithm_with_progress, run_clustering_with_progress},
+    progress::AlgorithmProgress,
+};
 
 pub type NodePosition = u32;
 
@@ -17,6 +25,7 @@ pub struct StatisticsData {
     pub column_widths: [f32; 3],
     pub data_epoch: u32,
     pub selected_idx: Option<(IriIndex, usize)>,
+    input: Option<StatisticsInput>,
 }
 
 impl Default for StatisticsData {
@@ -30,7 +39,222 @@ impl Default for StatisticsData {
             column_widths: [IRI_WIDTH, 200.0, 200.0],
             data_epoch: 0,
             selected_idx: None,
+            input: None,
         }
+    }
+}
+
+const GRAPH_UNAVAILABLE: &str = "Could not access the working graph for statistics";
+
+pub(crate) struct StatisticsInput {
+    nodes: Vec<IriIndex>,
+    edges: Vec<rdf_analytics::Edge>,
+    hidden: SortedVec,
+    config: ClusteringConfig,
+    epoch: u32,
+}
+
+pub(crate) enum StatisticsValues {
+    Scores(Vec<f32>),
+    Clusters(ClusterResult),
+}
+
+pub(crate) struct ComputedStatistics {
+    values: StatisticsValues,
+    zoom_layers: Vec<u8>,
+}
+
+fn statistics_edge(edge: &Edge) -> rdf_analytics::Edge {
+    rdf_analytics::Edge {
+        from: edge.from,
+        to: edge.to,
+        predicate: edge.predicate,
+    }
+}
+
+fn clustering_config(config: &Config) -> ClusteringConfig {
+    ClusteringConfig {
+        resolution: config.community_resolution,
+        randomize: config.community_randomize,
+    }
+}
+
+impl StatisticsInput {
+    pub(crate) fn capture(
+        graph: &SortedNodeLayout,
+        config: &Config,
+        hidden: &SortedVec,
+    ) -> Result<Option<Self>, &'static str> {
+        let nodes = graph.nodes.read().map_err(|_| GRAPH_UNAVAILABLE)?;
+        if nodes.is_empty() {
+            return Ok(None);
+        }
+        let edges = graph.edges.read().map_err(|_| GRAPH_UNAVAILABLE)?;
+        Ok(Some(Self {
+            nodes: nodes.iter().map(|node| node.node_index).collect(),
+            edges: edges.iter().map(statistics_edge).collect(),
+            hidden: hidden.clone(),
+            config: clustering_config(config),
+            epoch: graph.data_epoch,
+        }))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn matches_graph(
+        &self,
+        graph: &SortedNodeLayout,
+        config: &Config,
+        hidden: &SortedVec,
+    ) -> Result<bool, &'static str> {
+        if self.epoch != graph.data_epoch || self.hidden.data != hidden.data || self.config != clustering_config(config)
+        {
+            return Ok(false);
+        }
+        let nodes = graph.nodes.read().map_err(|_| GRAPH_UNAVAILABLE)?;
+        let edges = graph.edges.read().map_err(|_| GRAPH_UNAVAILABLE)?;
+        Ok(nodes.iter().map(|node| node.node_index).eq(self.nodes.iter().copied())
+            && edges.iter().map(statistics_edge).eq(self.edges.iter().copied()))
+    }
+
+    fn same_rows(&self, other: &Self) -> bool {
+        self.epoch == other.epoch && self.nodes == other.nodes
+    }
+
+    fn same_inputs(&self, other: &Self) -> bool {
+        self.same_rows(other)
+            && self.edges == other.edges
+            && self.hidden.data == other.hidden.data
+            && self.config == other.config
+    }
+
+    pub(crate) fn compute(
+        &self,
+        algorithm: GraphAlgorithm,
+        cached: Option<StatisticsValues>,
+        progress: AlgorithmProgress<'_>,
+    ) -> Option<ComputedStatistics> {
+        let values = match cached {
+            Some(values) => values,
+            None if algorithm.is_clustering() => StatisticsValues::Clusters(run_clustering_with_progress(
+                algorithm,
+                self.nodes.len(),
+                &self.edges,
+                &self.config,
+                &self.hidden,
+                progress,
+            )?),
+            None => StatisticsValues::Scores(run_algorithm_with_progress(
+                algorithm,
+                self.nodes.len(),
+                &self.edges,
+                &self.hidden,
+                progress,
+            )?),
+        };
+        let zoom_layers = if let StatisticsValues::Scores(values) = &values {
+            if !progress.stage("Assigning semantic zoom layers") {
+                return None;
+            }
+            distribute_to_zoom_layers(values)
+        } else {
+            Vec::new()
+        };
+        (!progress.cancelled()).then_some(ComputedStatistics { values, zoom_layers })
+    }
+}
+
+impl StatisticsData {
+    pub(crate) fn cached_values(&self, input: &StatisticsInput, algorithm: GraphAlgorithm) -> Option<StatisticsValues> {
+        if !self.input.as_ref().is_some_and(|previous| previous.same_inputs(input)) {
+            return None;
+        }
+        let primary = algorithm.get_statistics_values()[0];
+        let result = self
+            .results
+            .iter()
+            .find(|result| result.statistics_value() == primary)?;
+        let mut values = vec![0.0; input.nodes.len()];
+        for ((_, slot), value) in self.nodes.iter().zip(result.get_data_vec()) {
+            values[*slot as usize] = *value;
+        }
+        Some(if algorithm.is_clustering() {
+            StatisticsValues::Clusters(ClusterResult {
+                cluster_size: 0,
+                node_cluster: values.into_iter().map(|value| value as u32).collect(),
+                parameters: None,
+            })
+        } else {
+            StatisticsValues::Scores(values)
+        })
+    }
+
+    pub(crate) fn apply(
+        &mut self,
+        graph: &mut SortedNodeLayout,
+        style: &GVisualizationStyle,
+        algorithm: GraphAlgorithm,
+        input: StatisticsInput,
+        output: ComputedStatistics,
+    ) -> Result<(), &'static str> {
+        let mut styles = graph.individual_node_styles.write().map_err(|_| GRAPH_UNAVAILABLE)?;
+        styles.resize(input.nodes.len(), IndividualNodeStyleData::default());
+        if !self.input.as_ref().is_some_and(|previous| previous.same_inputs(&input)) {
+            self.results.clear();
+            if !self.input.as_ref().is_some_and(|previous| previous.same_rows(&input)) {
+                self.nodes = input
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .map(|(slot, id)| (*id, slot as u32))
+                    .collect();
+                let selected_id = self.selected_idx.map(|(id, _)| id);
+                let selected = self
+                    .nodes
+                    .iter()
+                    .position(|(id, _)| Some(*id) == selected_id)
+                    .unwrap_or(0);
+                self.selected_idx = Some((self.nodes[selected].0, selected));
+            }
+        }
+        let primary = algorithm.get_statistics_values()[0];
+        let add_result = self.results.iter().all(|result| result.statistics_value() != primary);
+        match output.values {
+            StatisticsValues::Scores(values) => {
+                for ((node_style, value), layer) in styles.iter_mut().zip(&values).zip(output.zoom_layers) {
+                    node_style.set_size_value(*value, style);
+                    node_style.semantic_zoom_interval.set_from_layout(layer);
+                }
+                if add_result {
+                    let sorted = self.nodes.iter().map(|(_, slot)| values[*slot as usize]).collect();
+                    self.results.push(StatisticsResult::new_for_alg(sorted, algorithm));
+                }
+            }
+            StatisticsValues::Clusters(clusters) => {
+                for (node_style, cluster) in styles.iter_mut().zip(&clusters.node_cluster) {
+                    node_style.set_cluster(*cluster);
+                }
+                if add_result {
+                    let sorted = self
+                        .nodes
+                        .iter()
+                        .map(|(_, slot)| clusters.node_cluster[*slot as usize] as f32)
+                        .collect();
+                    self.results.push(StatisticsResult::new_for_alg(sorted, algorithm));
+                    if let Some(parameters) = clusters.parameters {
+                        let sorted = self.nodes.iter().map(|(_, slot)| parameters[*slot as usize]).collect();
+                        self.results.push(StatisticsResult::new_for_values(
+                            sorted,
+                            algorithm.get_statistics_values()[1],
+                        ));
+                    }
+                }
+            }
+        }
+        graph.update_node_shapes = true;
+        graph.has_semantic_zoom = true;
+        self.data_epoch = input.epoch;
+        self.input = Some(input);
+        Ok(())
     }
 }
 pub struct StatisticsResult {

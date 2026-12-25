@@ -1,10 +1,22 @@
-use crate::Edge;
+use crate::{Edge, progress::AlgorithmProgress};
 use rdf_core::SortedVec;
 
 pub fn compute_k_core(n: usize, edges: &[Edge], hidden_predicates: &SortedVec) -> Vec<f32> {
+    compute_with_progress(n, edges, hidden_predicates, AlgorithmProgress::default()).unwrap()
+}
+
+pub(super) fn compute_with_progress(
+    n: usize,
+    edges: &[Edge],
+    hidden_predicates: &SortedVec,
+    progress: AlgorithmProgress<'_>,
+) -> Option<Vec<f32>> {
     // Build adjacency
     let mut adj = vec![Vec::<usize>::new(); n];
-    for e in edges {
+    for (index, e) in edges.iter().enumerate() {
+        if !progress.count("Building adjacency lists", index, edges.len()) {
+            return None;
+        }
         if !hidden_predicates.contains(e.predicate) {
             adj[e.from].push(e.to);
             adj[e.to].push(e.from);
@@ -49,6 +61,9 @@ pub fn compute_k_core(n: usize, edges: &[Edge], hidden_predicates: &SortedVec) -
 
     // Main peeling loop
     for i in 0..n {
+        if !progress.count("Computing core numbers", i, n) {
+            return None;
+        }
         let v = vert[i];
         core[v] = deg[v];
 
@@ -74,7 +89,7 @@ pub fn compute_k_core(n: usize, edges: &[Edge], hidden_predicates: &SortedVec) -
         }
     }
 
-    core.iter().map(|&c| c as f32).collect()
+    Some(core.iter().map(|&c| c as f32).collect())
 }
 
 #[cfg(test)]

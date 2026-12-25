@@ -79,17 +79,17 @@ impl<'a> TypeDataView<'a> {
                     let mut filter_idx: Option<usize> = None;
                     if idx > 0 && i.modifiers.is_none() && i.key_pressed(Key::ArrowUp) {
                         let new_idx = idx - 1;
-                        self.instance_view.selected_idx = Some((self.type_data.filtered_instances[new_idx], new_idx));
+                        self.instance_view.selected_idx = Some((self.instance_view.filtered_instances[new_idx], new_idx));
                         if new_idx < instance_index {
                             instance_index = new_idx;
                             self.instance_view.pos = (instance_index as f32) * ROW_HIGHT;
                         }
-                    } else if idx < self.type_data.filtered_instances.len() - 1
+                    } else if idx < self.instance_view.filtered_instances.len() - 1
                         && i.modifiers.is_none()
                         && i.key_pressed(Key::ArrowDown)
                     {
                         let new_idx = idx + 1;
-                        self.instance_view.selected_idx = Some((self.type_data.filtered_instances[new_idx], new_idx));
+                        self.instance_view.selected_idx = Some((self.instance_view.filtered_instances[new_idx], new_idx));
                         if new_idx >= instance_index + capacity - 1 {
                             instance_index = new_idx + 1 - capacity;
                             self.instance_view.pos = (instance_index as f32) * ROW_HIGHT;
@@ -101,17 +101,17 @@ impl<'a> TypeDataView<'a> {
                         if selected_view_index >= 0 && selected_view_index < capacity as i64 {
                             let new_idx = selected_view_index as usize + instance_index;
                             self.instance_view.selected_idx =
-                                Some((self.type_data.filtered_instances[new_idx], new_idx));
+                                Some((self.instance_view.filtered_instances[new_idx], new_idx));
                         }
                     } else if i.key_pressed(Key::End) {
                         let selected_view_index: i64 = idx as i64 - instance_index as i64;
-                        let needed_len = (self.type_data.filtered_instances.len() + 2) as f32 * ROW_HIGHT;
+                        let needed_len = (self.instance_view.filtered_instances.len() + 2) as f32 * ROW_HIGHT;
                         self.instance_view.pos = needed_len - a_height;
                         instance_index = (self.instance_view.pos / ROW_HIGHT) as usize;
                         if selected_view_index >= 0 && selected_view_index < capacity as i64 {
                             let new_idx = selected_view_index as usize + instance_index;
                             self.instance_view.selected_idx =
-                                Some((self.type_data.filtered_instances[new_idx], new_idx));
+                                Some((self.instance_view.filtered_instances[new_idx], new_idx));
                         }
                     } else if i.key_pressed(Key::PageUp) {
                         let selected_view_index: i64 = idx as i64 - instance_index as i64;
@@ -123,11 +123,11 @@ impl<'a> TypeDataView<'a> {
                         if selected_view_index >= 0 && selected_view_index < capacity as i64 {
                             let new_idx = selected_view_index as usize + instance_index;
                             self.instance_view.selected_idx =
-                                Some((self.type_data.filtered_instances[new_idx], new_idx));
+                                Some((self.instance_view.filtered_instances[new_idx], new_idx));
                         }
                     } else if i.key_pressed(Key::PageDown) {
                         let selected_view_index: i64 = idx as i64 - instance_index as i64;
-                        let needed_len = (self.type_data.filtered_instances.len() + 2) as f32 * ROW_HIGHT;
+                        let needed_len = (self.instance_view.filtered_instances.len() + 2) as f32 * ROW_HIGHT;
                         self.instance_view.pos += a_height - ROW_HIGHT;
                         if self.instance_view.pos > needed_len - a_height {
                             self.instance_view.pos = needed_len - a_height;
@@ -136,7 +136,7 @@ impl<'a> TypeDataView<'a> {
                         if selected_view_index >= 0 && selected_view_index < capacity as i64 {
                             let new_idx = selected_view_index as usize + instance_index;
                             self.instance_view.selected_idx =
-                                Some((self.type_data.filtered_instances[new_idx], new_idx));
+                                Some((self.instance_view.filtered_instances[new_idx], new_idx));
                         }
                     } else if i.key_pressed(Key::ArrowLeft) {
                         if self.instance_view.column_pos > 0 {
@@ -362,8 +362,8 @@ impl<'a> TypeDataView<'a> {
         let mut ypos = ROW_HIGHT;
         let mut start_pos = instance_index;
 
-        for instance_index in &self.type_data.filtered_instances
-            [instance_index..min(instance_index + capacity, self.type_data.filtered_instances.len())]
+        for instance_index in &self.instance_view.filtered_instances
+            [instance_index..min(instance_index + capacity, self.instance_view.filtered_instances.len())]
         {
             let node = node_data.get_node_by_index(*instance_index);
             if let Some((node_iri, node)) = node {
@@ -799,32 +799,31 @@ impl<'a> TypeDataView<'a> {
     pub fn update_selected_index(&mut self) {
         if let Some((iri, idx)) = self.instance_view.selected_idx {
             if idx == 0 {
-                if !self.type_data.filtered_instances.is_empty() {
-                    self.instance_view.selected_idx = Some((self.type_data.filtered_instances[idx], idx));
+                if !self.instance_view.filtered_instances.is_empty() {
+                    self.instance_view.selected_idx = Some((self.instance_view.filtered_instances[idx], idx));
                 } else {
                     self.instance_view.selected_idx = None;
                 }
             } else {
-                if let Some(new_idx) = self.type_data.filtered_instances.iter().position(|e| *e == iri) {
-                    self.instance_view.selected_idx = Some((self.type_data.filtered_instances[new_idx], new_idx));
+                if let Some(new_idx) = self.instance_view.filtered_instances.iter().position(|e| *e == iri) {
+                    self.instance_view.selected_idx = Some((self.instance_view.filtered_instances[new_idx], new_idx));
                 } else {
-                    if !self.type_data.filtered_instances.is_empty() {
-                        self.instance_view.selected_idx = Some((self.type_data.filtered_instances[0], 0));
+                    if !self.instance_view.filtered_instances.is_empty() {
+                        self.instance_view.selected_idx = Some((self.instance_view.filtered_instances[0], 0));
                     } else {
                         self.instance_view.selected_idx = None;
                     }
                 }
             }
         } else {
-            if !self.type_data.filtered_instances.is_empty() {
-                self.instance_view.selected_idx = Some((self.type_data.filtered_instances[0], 0));
+            if !self.instance_view.filtered_instances.is_empty() {
+                self.instance_view.selected_idx = Some((self.instance_view.filtered_instances[0], 0));
             }
         }
     }
 }
 
 pub fn export_csv_writer<W: io::Write>(
-    type_data: &TypeData,
     instance_view: &InstanceView,
     rdf_data: &RdfData,
     wtr: &mut csv::Writer<W>,
@@ -845,7 +844,7 @@ pub fn export_csv_writer<W: io::Write>(
     }
     wtr.write_record(None::<&[u8]>)?;
 
-    for instance_index in &type_data.filtered_instances {
+    for instance_index in &instance_view.filtered_instances {
         let node = rdf_data.node_data.get_node_by_index(*instance_index);
         if let Some((node_iri, node)) = node {
             let iri_ref: &str = node_iri;
@@ -1241,13 +1240,13 @@ impl TypeInstanceIndexView {
                         }
                         if ui.button(ICON_CLOSE).clicked() {
                             type_data_view.instance_view.instance_filter.clear();
-                            type_data_view.type_data.filtered_instances = type_data_view.type_data.instances.clone();
+                            type_data_view.instance_view.filtered_instances = type_data_view.type_data.instances.clone();
                             type_data_view.update_selected_index();
                             type_data_view.instance_view.instance_filter.clear();
                         }
                         ui.label(format!(
                             "{}/{}",
-                            type_data_view.type_data.filtered_instances.len(),
+                            type_data_view.instance_view.filtered_instances.len(),
                             type_data_view.type_data.instances.len()
                         ));
                         let visible_columns = type_data_view.instance_view.visible_columns();
@@ -1273,7 +1272,6 @@ impl TypeInstanceIndexView {
                             {
                                 let mut wtr = csv::Writer::from_path(path).unwrap();
                                 let _ = export_csv_writer(
-                                    type_data_view.type_data,
                                     type_data_view.instance_view,
                                     rdf_data,
                                     &mut wtr,
@@ -1288,7 +1286,6 @@ impl TypeInstanceIndexView {
                                 let buf = Vec::new();
                                 let mut wtr = csv::Writer::from_writer(buf);
                                 let _ = export_csv_writer(
-                                    type_data_view.type_data,
                                     type_data_view.instance_view,
                                     &rdf_data,
                                     &mut wtr,
@@ -1300,7 +1297,7 @@ impl TypeInstanceIndexView {
                             }
                         }
                     });
-                    let needed_len = (type_data_view.type_data.filtered_instances.len() + 2) as f32 * ROW_HIGHT;
+                    let needed_len = (type_data_view.instance_view.filtered_instances.len() + 2) as f32 * ROW_HIGHT;
                     let a_height = ui.available_height();
                     StripBuilder::new(ui)
                         .size(egui_extras::Size::remainder())
@@ -1348,7 +1345,8 @@ impl TypeInstanceIndexView {
                             }
                         }
                         TableAction::SortColumnAsc(predicate_to_sort) => {
-                            type_data_view.type_data.sort_instances(
+                            type_data_view.instance_view.sort_instances(
+                                &type_data_view.type_data,
                                 predicate_to_sort,
                                 true,
                                 &rdf_data.node_data,
@@ -1357,7 +1355,8 @@ impl TypeInstanceIndexView {
                             type_data_view.update_selected_index();
                         }
                         TableAction::SortColumnDesc(predicate_to_sort) => {
-                            type_data_view.type_data.sort_instances(
+                            type_data_view.instance_view.sort_instances(
+                                &type_data_view.type_data,
                                 predicate_to_sort,
                                 false,
                                 &rdf_data.node_data,
@@ -1366,7 +1365,7 @@ impl TypeInstanceIndexView {
                             type_data_view.update_selected_index();
                         }
                         TableAction::SortRefDesc() => {
-                            type_data_view.type_data.filtered_instances.par_sort_by(|a, b| {
+                            type_data_view.instance_view.filtered_instances.par_sort_by(|a, b| {
                                 let node_a = rdf_data.node_data.get_node_by_index(*a);
                                 let node_b = rdf_data.node_data.get_node_by_index(*b);
                                 if let Some((_, node_a)) = node_a {
@@ -1384,7 +1383,7 @@ impl TypeInstanceIndexView {
                             type_data_view.update_selected_index();
                         }
                         TableAction::SortRefAsc() => {
-                            type_data_view.type_data.filtered_instances.par_sort_by(|a, b| {
+                            type_data_view.instance_view.filtered_instances.par_sort_by(|a, b| {
                                 let node_a = rdf_data.node_data.get_node_by_index(*a);
                                 let node_b = rdf_data.node_data.get_node_by_index(*b);
                                 if let Some((_, node_a)) = node_a {
@@ -1402,7 +1401,7 @@ impl TypeInstanceIndexView {
                             type_data_view.update_selected_index();
                         }
                         TableAction::SortIriAsc() => {
-                            type_data_view.type_data.filtered_instances.sort_by(|a, b| {
+                            type_data_view.instance_view.filtered_instances.sort_by(|a, b| {
                                 let node_a = rdf_data.node_data.get_node_by_index(*a);
                                 let node_b = rdf_data.node_data.get_node_by_index(*b);
                                 if let Some((iri_a, _)) = node_a {
@@ -1418,7 +1417,7 @@ impl TypeInstanceIndexView {
                             type_data_view.update_selected_index();
                         }
                         TableAction::SortIriDesc() => {
-                            type_data_view.type_data.filtered_instances.sort_by(|a, b| {
+                            type_data_view.instance_view.filtered_instances.sort_by(|a, b| {
                                 let node_a = rdf_data.node_data.get_node_by_index(*a);
                                 let node_b = rdf_data.node_data.get_node_by_index(*b);
                                 if let Some((iri_a, _)) = node_a {
@@ -1434,7 +1433,7 @@ impl TypeInstanceIndexView {
                             type_data_view.update_selected_index();
                         }
                         TableAction::Filter => {
-                            type_data_view.type_data.filtered_instances = type_data_view
+                            type_data_view.instance_view.filtered_instances = type_data_view
                                 .type_data
                                 .instances
                                 .iter()
@@ -1453,14 +1452,14 @@ impl TypeInstanceIndexView {
                                 })
                                 .collect();
                             if (type_data_view.instance_view.pos / ROW_HIGHT) as usize
-                                >= type_data_view.type_data.filtered_instances.len()
+                                >= type_data_view.instance_view.filtered_instances.len()
                             {
                                 type_data_view.instance_view.pos = 0.0;
                             }
                             type_data_view.update_selected_index();
                         }
                         TableAction::HidePropExists(predicate_to_hide) => {
-                            type_data_view.type_data.filtered_instances.retain(|&instance_index| {
+                            type_data_view.instance_view.filtered_instances.retain(|&instance_index| {
                                 let node = rdf_data.node_data.get_node_by_index(instance_index);
                                 if let Some((_, node)) = node {
                                     return node.has_property(predicate_to_hide);
@@ -1468,14 +1467,14 @@ impl TypeInstanceIndexView {
                                 false
                             });
                             if (type_data_view.instance_view.pos / ROW_HIGHT) as usize
-                                >= type_data_view.type_data.filtered_instances.len()
+                                >= type_data_view.instance_view.filtered_instances.len()
                             {
                                 type_data_view.instance_view.pos = 0.0;
                             }
                             type_data_view.update_selected_index();
                         }
                         TableAction::HidePropNonMulti(predicate_to_hide) => {
-                            type_data_view.type_data.filtered_instances.retain(|&instance_index| {
+                            type_data_view.instance_view.filtered_instances.retain(|&instance_index| {
                                 let node = rdf_data.node_data.get_node_by_index(instance_index);
                                 if let Some((_, node)) = node {
                                     let mut found = false;
@@ -1491,14 +1490,14 @@ impl TypeInstanceIndexView {
                                 false
                             });
                             if (type_data_view.instance_view.pos / ROW_HIGHT) as usize
-                                >= type_data_view.type_data.filtered_instances.len()
+                                >= type_data_view.instance_view.filtered_instances.len()
                             {
                                 type_data_view.instance_view.pos = 0.0;
                             }
                             type_data_view.update_selected_index();
                         }
                         TableAction::HidePropNotExists(predicate_to_hide) => {
-                            type_data_view.type_data.filtered_instances.retain(|&instance_index| {
+                            type_data_view.instance_view.filtered_instances.retain(|&instance_index| {
                                 let node = rdf_data.node_data.get_node_by_index(instance_index);
                                 if let Some((_, node)) = node {
                                     return !node.has_property(predicate_to_hide);
@@ -1506,7 +1505,7 @@ impl TypeInstanceIndexView {
                                 false
                             });
                             if (type_data_view.instance_view.pos / ROW_HIGHT) as usize
-                                >= type_data_view.type_data.filtered_instances.len()
+                                >= type_data_view.instance_view.filtered_instances.len()
                             {
                                 type_data_view.instance_view.pos = 0.0;
                             }
@@ -1515,8 +1514,8 @@ impl TypeInstanceIndexView {
                         TableAction::ValueStatistics(predicate, mouse_pos) => {
                             self.type_instance_index.value_statistics = Some(
                                 type_data_view
-                                    .type_data
-                                    .calculate_value_statistics(predicate, &rdf_data.node_data),
+                                    .instance_view
+                                    .calculate_value_statistics(&type_data_view.type_data, predicate, &rdf_data.node_data),
                             );
                             self.type_cell_action = TypeCellAction::ShowValueStatistics(mouse_pos);
                             Popup::open_id(ui.ctx(), popup_id);

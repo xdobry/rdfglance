@@ -5,6 +5,7 @@ use crate::layoutalg::ortho::channels::{ChannelPort, ChannelPortType};
 use crate::uistate::layout::Edge;
 use egui::{Pos2, Rect as ERect};
 
+use super::LayoutProgress;
 use super::channels::{RChannel, build_channels};
 use super::routing_slots::GraphEdgeRouting;
 
@@ -332,8 +333,19 @@ impl NodePort {
     }
 }
 
-pub fn create_routing_graph(boxes: &[ERect]) -> RoutingGraph {
-    let (mut vchannels, mut hchannels) = build_channels(boxes);
+#[cfg(test)]
+pub(super) fn create_routing_graph(boxes: &[ERect]) -> RoutingGraph {
+    create_routing_graph_with_progress(boxes, LayoutProgress::default()).unwrap()
+}
+
+pub(super) fn create_routing_graph_with_progress(
+    boxes: &[ERect],
+    progress: LayoutProgress<'_>,
+) -> Option<RoutingGraph> {
+    let (mut vchannels, mut hchannels) = build_channels(boxes, progress)?;
+    if !progress.stage("Connecting routing channels") {
+        return None;
+    }
     let mut cross_points: Vec<(usize, usize, Pos2)> = Vec::new();
     let mut rnodes: Vec<RNode> = Vec::new();
     let mut redges: Vec<REdge> = Vec::new();
@@ -365,7 +377,11 @@ pub fn create_routing_graph(boxes: &[ERect]) -> RoutingGraph {
             }
         }
     }
+    let total = vchannels.len();
     for (vindex, vchannel) in vchannels.iter_mut().enumerate() {
+        if !progress.count("Connecting routing channels", vindex, total) {
+            return None;
+        }
         for (hindex, hchannel) in hchannels.iter_mut().enumerate() {
             if vchannel.rect.intersects(hchannel.rect) {
                 let intersection = vchannel.rect.intersect(hchannel.rect);
@@ -429,14 +445,28 @@ pub fn create_routing_graph(boxes: &[ERect]) -> RoutingGraph {
     for edge in redges {
         routing_grpah.add_edge(edge.from, edge.to);
     }
-    routing_grpah
+    Some(routing_grpah)
 }
 
 /**
  * Computes abstract routes for all possible edges
  * The routes are abstract because they have no port and channel slots assigned
  */
-pub fn route_edges(routing_graph: &RoutingGraph, edges: &[Edge], boxes: &[ERect]) -> Vec<AbstractEdgeRoute> {
+#[cfg(test)]
+pub(super) fn route_edges(routing_graph: &RoutingGraph, edges: &[Edge], boxes: &[ERect]) -> Vec<AbstractEdgeRoute> {
+    route_edges_with_progress(routing_graph, edges, boxes, LayoutProgress::default()).unwrap()
+}
+
+pub(super) fn route_edges_with_progress(
+    routing_graph: &RoutingGraph,
+    edges: &[Edge],
+    boxes: &[ERect],
+    progress: LayoutProgress<'_>,
+) -> Option<Vec<AbstractEdgeRoute>> {
+    const PHASE: &str = "Routing edges";
+    if !progress.stage(PHASE) {
+        return None;
+    }
     let mut edges_routes: Vec<AbstractEdgeRoute> = Vec::new();
     let mut edges: Vec<(usize, usize)> = edges
         .iter()
@@ -451,21 +481,22 @@ pub fn route_edges(routing_graph: &RoutingGraph, edges: &[Edge], boxes: &[ERect]
         .collect();
     edges.sort_unstable_by(|(from_a, to_a), (from_b, to_b)| from_a.cmp(from_b).then(to_a.cmp(to_b)));
     edges.dedup();
-    let mut targets: Vec<usize> = Vec::new();
-    let mut last_from = usize::MAX;
-    for (from, to) in edges.iter() {
-        if last_from != *from {
-            if !targets.is_empty() {
-                route_edges_from(routing_graph, last_from, &targets, &mut edges_routes, boxes);
-            }
-            last_from = *from;
-            targets.clear();
+    let mut completed = 0;
+    let mut targets = Vec::new();
+    for group in edges.chunk_by(|(a, _), (b, _)| a == b) {
+        if !progress.count(PHASE, completed, edges.len()) {
+            return None;
         }
-        targets.push(*to);
+        targets.clear();
+        targets.extend(group.iter().map(|&(_, to)| to));
+        route_edges_from(routing_graph, group[0].0, &targets, &mut edges_routes, boxes, progress);
+        completed += group.len();
     }
-    route_edges_from(routing_graph, last_from, &targets, &mut edges_routes, boxes);
+    if progress.cancelled() {
+        return None;
+    }
     edges_routes.sort_unstable_by(|a, b| a.from.cmp(&b.from).then(a.to.cmp(&b.to)));
-    edges_routes
+    Some(edges_routes)
 }
 
 fn route_edges_from(
@@ -474,6 +505,7 @@ fn route_edges_from(
     to: &[usize],
     edges_routes: &mut Vec<AbstractEdgeRoute>,
     boxes: &[ERect],
+    progress: LayoutProgress<'_>,
 ) {
     // make bfs from from node to all to nodes.
     let mut visited: Vec<bool> = vec![false; routing_graph.nodes.len()];
@@ -497,6 +529,9 @@ fn route_edges_from(
     // This could be optimized be using A* search with heuristic
     // The heuristic could be vector distance between current and target node (because we are in 2D space)
     while let Some((node_idx, orientation)) = queue.pop_front() {
+        if progress.cancelled() {
+            return;
+        }
         visited[node_idx] = true;
         let node = routing_graph.nodes.get(node_idx).unwrap();
         match node.node_type {
@@ -791,14 +826,28 @@ pub fn map_abstract_routes(
         .collect::<Vec<_>>()
 }
 
-pub fn map_routes_to_segments(
+#[cfg(test)]
+pub(super) fn map_routes_to_segments(
     routing_graph: &RoutingGraph,
     boxes: &[ERect],
-    routes: &Vec<AbstractEdgeRoute>,
+    routes: &[AbstractEdgeRoute],
     edge_routing: &GraphEdgeRouting,
 ) -> Vec<Vec<Pos2>> {
+    map_routes_to_segments_with_progress(routing_graph, boxes, routes, edge_routing, LayoutProgress::default()).unwrap()
+}
+
+pub(super) fn map_routes_to_segments_with_progress(
+    routing_graph: &RoutingGraph,
+    boxes: &[ERect],
+    routes: &[AbstractEdgeRoute],
+    edge_routing: &GraphEdgeRouting,
+    progress: LayoutProgress<'_>,
+) -> Option<Vec<Vec<Pos2>>> {
     let mut all_segments: Vec<Vec<Pos2>> = Vec::new();
-    for edge_route in edge_routing.edge_routes.iter() {
+    for (index, edge_route) in edge_routing.edge_routes.iter().enumerate() {
+        if !progress.count("Building edge geometry", index, edge_routing.edge_routes.len()) {
+            return None;
+        }
         let abstract_route = &routes[edge_route.abstract_route];
         let mut points: Vec<Pos2> = Vec::new();
         let mut was_port = false;
@@ -883,7 +932,7 @@ pub fn map_routes_to_segments(
         }
         all_segments.push(points);
     }
-    all_segments
+    Some(all_segments)
 }
 
 #[cfg(test)]

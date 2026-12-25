@@ -1,51 +1,70 @@
-use std::{
-    collections::{BTreeSet, HashMap, HashSet},
-    sync::{Arc, RwLock},
-};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use egui::{Pos2, Rect};
 
+use super::LayoutProgress;
 use crate::{
     IriIndex,
     domain::{RdfData, graph_styles::GVisualizationStyle},
     support::SortedVec,
-    uistate::layout::SortedNodeLayout,
+    uistate::layout::{NodeLayout, SortedNodeLayout},
 };
 
-pub fn multipartite_layout(
+fn participating_nodes(nodes: &[NodeLayout], selected_nodes: &BTreeSet<IriIndex>) -> Vec<usize> {
+    if selected_nodes.len() < 3 {
+        (0..nodes.len()).collect()
+    } else {
+        selected_nodes
+            .iter()
+            .filter_map(|selected_node| nodes.binary_search_by_key(selected_node, |node| node.node_index).ok())
+            .collect()
+    }
+}
+
+pub(super) fn resolve_node_types(
+    nodes: &[NodeLayout],
+    selected_nodes: &BTreeSet<IriIndex>,
+    visualization_style: &GVisualizationStyle,
+    rdf_data: &RdfData,
+) -> Vec<(usize, IriIndex)> {
+    participating_nodes(nodes, selected_nodes)
+        .into_iter()
+        .filter_map(|index| {
+            let (_, node) = rdf_data.node_data.get_node_by_index(nodes[index].node_index)?;
+            let node_type = *node.highest_priority_types(visualization_style).first()?;
+            Some((index, node_type))
+        })
+        .collect()
+}
+
+pub(super) fn multipartite_layout(
     visible_nodes: &mut SortedNodeLayout,
     selected_nodes: &BTreeSet<IriIndex>,
     hidden_predicates: &SortedVec,
-    visualization_style: &GVisualizationStyle,
-    rdf_data: Arc<RwLock<RdfData>>,
+    resolved_types: &[(usize, IriIndex)],
+    progress: LayoutProgress<'_>,
 ) {
     let node_indexes: Vec<usize> = if let Ok(nodes) = visible_nodes.nodes.read() {
-        if selected_nodes.len() < 3 {
-            (0..nodes.len()).collect()
-        } else {
-            selected_nodes
-                .iter()
-                .filter_map(|selected_node| nodes.binary_search_by(|e| e.node_index.cmp(selected_node)).ok())
-                .collect()
-        }
+        participating_nodes(&nodes, selected_nodes)
     } else {
         return;
     };
-    if node_indexes.len() < 2 {
+    if node_indexes.len() < 2 || !progress.stage("Building adjacency lists") {
         return;
     }
     let mut adj_map: HashMap<usize, Vec<usize>> = HashMap::with_capacity(node_indexes.len());
     if let Ok(edges) = visible_nodes.edges.read() {
-        edges
-            .iter()
-            .filter(|e| {
-                !hidden_predicates.contains(e.predicate)
-                    && (node_indexes.contains(&e.from) || node_indexes.contains(&e.to))
-            })
-            .for_each(|e| {
+        for (index, e) in edges.iter().enumerate() {
+            if !progress.count("Building adjacency lists", index, edges.len()) {
+                return;
+            }
+            if !hidden_predicates.contains(e.predicate)
+                && (node_indexes.contains(&e.from) || node_indexes.contains(&e.to))
+            {
                 adj_map.entry(e.from).or_default().push(e.to);
                 adj_map.entry(e.to).or_default().push(e.from);
-            });
+            }
+        }
     } else {
         return;
     };
@@ -58,26 +77,9 @@ pub fn multipartite_layout(
     } else {
         return;
     }
-    // First build types list, so create map with type and nodes, the node need to be alligned only to one type
-    // We need access to NodeData and VisualisationStyle to get type priorities
-    // If there are only one type then return (maybe add message that the layout can not be build)
-    // If there are 2 types just build to lines of nodes
-    // If there are more then 3 types. Analyse possible connections between or types and build connection graph
-    // Arrange connected types in circle and other place on side
     let mut node_types: HashMap<IriIndex, Vec<usize>> = HashMap::new();
-    if let Ok(rdf_data) = rdf_data.read() {
-        if let Ok(nodes) = visible_nodes.nodes.read() {
-            for node_idx in node_indexes.iter() {
-                if let Some((_, nnode)) = rdf_data.node_data.get_node_by_index(nodes[*node_idx].node_index) {
-                    let htypes = nnode.highest_priority_types(visualization_style);
-                    if let Some(first_type) = htypes.first() {
-                        node_types.entry(*first_type).or_default().push(*node_idx);
-                    }
-                }
-            }
-        }
-    } else {
-        return;
+    for &(node_idx, node_type) in resolved_types {
+        node_types.entry(node_type).or_default().push(node_idx);
     }
     if node_types.len() < 2 {
         return;
@@ -99,29 +101,37 @@ pub fn multipartite_layout(
         types_height.insert(*ntype, start_pos);
         max_height = max_height.max(start_pos);
     }
-    let type_order = optimize_order(&mut node_types, &adj_map);
+    let Some(type_order) = optimize_order(&mut node_types, &adj_map, progress) else {
+        return;
+    };
+    let mut placed = 0;
     for (type_pos, ntype) in type_order.iter().enumerate() {
         let nodes = node_types.get(ntype).unwrap();
         let mut start_pos: f32 = rect.top() + (max_height - types_height[ntype]) * 0.5;
         let mut max_width: f32 = 0.0;
         if let Ok(node_shapes) = visible_nodes.node_shapes.read()
-            && let Ok(mut positions) = visible_nodes.positions.write() {
-                for node_idx in nodes.iter() {
-                    if let Some(pos) = positions.get_mut(*node_idx) {
-                        let node_size = node_shapes[*node_idx].size.y;
-                        let node_xpos = if type_pos == 0 {
-                            xpos - node_shapes[*node_idx].size.x * 0.5
-                        } else if type_pos == type_order.len() - 1 {
-                            xpos + node_shapes[*node_idx].size.x * 0.5
-                        } else {
-                            xpos
-                        };
-                        pos.pos = Pos2::new(node_xpos, start_pos + node_size * 0.5);
-                        start_pos += node_size + spacing;
-                        max_width = max_width.max(node_shapes[*node_idx].size.x);
-                    }
+            && let Ok(mut positions) = visible_nodes.positions.write()
+        {
+            for node_idx in nodes.iter() {
+                if !progress.count("Placing nodes by type", placed, resolved_types.len()) {
+                    return;
+                }
+                placed += 1;
+                if let Some(pos) = positions.get_mut(*node_idx) {
+                    let node_size = node_shapes[*node_idx].size.y;
+                    let node_xpos = if type_pos == 0 {
+                        xpos - node_shapes[*node_idx].size.x * 0.5
+                    } else if type_pos == type_order.len() - 1 {
+                        xpos + node_shapes[*node_idx].size.x * 0.5
+                    } else {
+                        xpos
+                    };
+                    pos.pos = Pos2::new(node_xpos, start_pos + node_size * 0.5);
+                    start_pos += node_size + spacing;
+                    max_width = max_width.max(node_shapes[*node_idx].size.x);
                 }
             }
+        }
         xpos += max_height / 1.618 + max_width;
     }
     // Optimierung
@@ -131,7 +141,15 @@ pub fn multipartite_layout(
     // Versuche die Gruppen zentral auszurichten, allign so dass die zu der Partner ausgerichtet sind (allso nach innen)
 }
 
-fn optimize_order(nodes: &mut HashMap<IriIndex, Vec<usize>>, adj_map: &HashMap<usize, Vec<usize>>) -> Vec<IriIndex> {
+fn optimize_order(
+    nodes: &mut HashMap<IriIndex, Vec<usize>>,
+    adj_map: &HashMap<usize, Vec<usize>>,
+    progress: LayoutProgress<'_>,
+) -> Option<Vec<IriIndex>> {
+    const PHASE: &str = "Ordering nodes by type";
+    if !progress.stage(PHASE) {
+        return None;
+    }
     assert!(nodes.len() >= 2);
     let mut order = nodes.keys().cloned().collect::<Vec<IriIndex>>();
     order.sort_unstable_by(|a, b| nodes[a].len().cmp(&nodes[b].len()));
@@ -145,12 +163,18 @@ fn optimize_order(nodes: &mut HashMap<IriIndex, Vec<usize>>, adj_map: &HashMap<u
         });
         mountain_order(nodes);
     }
-    for types_arr in order.windows(2) {
+    for (index, types_arr) in order.windows(2).enumerate() {
+        if !progress.count(PHASE, index, order.len() - 1) {
+            return None;
+        }
         let out_order = nodes.get_mut(&types_arr[1]).unwrap();
         let mut all_nodes: HashSet<usize> = HashSet::<usize>::from_iter(out_order.iter().cloned());
         let mut out_order_new: Vec<usize> = Vec::with_capacity(out_order.len());
         if let Some(in_order) = nodes.get(&types_arr[0]) {
             for (node_pos, in_node) in in_order.iter().enumerate() {
+                if progress.cancelled() {
+                    return None;
+                }
                 let mut connected_nodes: Vec<usize> = Vec::new();
                 if let Some(adj_nodes) = adj_map.get(in_node) {
                     for adj_node in adj_nodes.iter() {
@@ -184,7 +208,7 @@ fn optimize_order(nodes: &mut HashMap<IriIndex, Vec<usize>>, adj_map: &HashMap<u
         *out_order = out_order_new;
     }
 
-    order
+    Some(order)
 }
 
 fn mountain_order<T: Clone>(v: &mut Vec<T>) {

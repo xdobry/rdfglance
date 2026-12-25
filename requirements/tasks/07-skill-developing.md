@@ -1,4 +1,4 @@
-# Beschreibe das Gaph Analyze Wisse explizit und getrennt
+# Beschreibe das Gaph Analyze Wissen explizit und getrennt
 
 - daraus lässt sich skill.md genereieren
 - teste skill mit agent evaluation (unterschiedliche skills, ohne skill, antworten bewerten)

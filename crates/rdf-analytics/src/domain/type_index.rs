@@ -1,9 +1,8 @@
 use core::f64;
-use ordered_float::OrderedFloat;
 use std::{collections::HashMap, time::Instant};
 use string_interner::Symbol;
 
-use rdf_core::{IriIndex, LabelContext, LangIndex, Literal, NObject, NodeData};
+use rdf_core::{IriIndex, LabelContext, Literal, NObject, NodeData};
 
 use rayon::prelude::*;
 
@@ -88,7 +87,6 @@ impl Default for ReferenceCharacteristics {
 
 pub struct TypeData {
     pub instances: Vec<IriIndex>,
-    pub filtered_instances: Vec<IriIndex>,
     pub properties: HashMap<IriIndex, DataPropCharacteristics>,
     pub references: HashMap<IriIndex, ReferenceCharacteristics>,
     pub rev_references: HashMap<IriIndex, ReferenceCharacteristics>,
@@ -151,7 +149,6 @@ impl TypeData {
     pub fn new(_type_index: IriIndex) -> Self {
         Self {
             instances: Vec::new(),
-            filtered_instances: Vec::new(),
             properties: HashMap::new(),
             references: HashMap::new(),
             rev_references: HashMap::new(),
@@ -178,142 +175,8 @@ impl TypeData {
 
         merge_reference_counts(&mut self.rev_references, other.rev_references);
     }
-
-    pub fn calculate_value_statistics(&self, predicate: IriIndex, node_data: &NodeData) -> ValueStatistics {
-        let value_type = self
-            .properties
-            .get(&predicate)
-            .map_or(ValueTypes::empty(), |d| d.value_types);
-        ValueStatistics::calculate_value_statistics(predicate, value_type, node_data, &self.filtered_instances)
-    }
-
-    pub fn sort_instances(
-        &mut self,
-        predicate_to_sort: IriIndex,
-        is_asc: bool,
-        node_data: &NodeData,
-        language_index: LangIndex,
-    ) {
-        let mut instances = std::mem::take(&mut self.filtered_instances);
-        self.sort_instance_list(&mut instances, predicate_to_sort, is_asc, node_data, language_index);
-        self.filtered_instances = instances;
-    }
-
-    pub fn sort_instance_list(
-        &self,
-        instances: &mut Vec<IriIndex>,
-        predicate_to_sort: IriIndex,
-        is_asc: bool,
-        node_data: &NodeData,
-        language_index: LangIndex,
-    ) {
-        let prop_desc = self.properties.get(&predicate_to_sort);
-        if let Some(prop_desc) = prop_desc {
-            if prop_desc.value_types == ValueTypes::INTEGER {
-                let row_pred: Vec<(usize, i64)> = instances
-                    .iter()
-                    .enumerate()
-                    .map(|(row_id, instance_idx)| {
-                        if let Some((_, nobject)) = node_data.get_node_by_index(*instance_idx) {
-                            if let Some(literal) = nobject.get_property(predicate_to_sort, language_index) {
-                                (
-                                    row_id,
-                                    literal.as_str_ref(&node_data.indexers).parse::<i64>().unwrap_or(0),
-                                )
-                            } else {
-                                (row_id, 0)
-                            }
-                        } else {
-                            (row_id, 0)
-                        }
-                    })
-                    .collect();
-                sort_from_pairs(instances, row_pred, is_asc);
-                return;
-            } else if prop_desc.value_types == ValueTypes::DOUBLE {
-                let row_pred: Vec<(usize, OrderedFloat<f64>)> = instances
-                    .iter()
-                    .enumerate()
-                    .map(|(row_id, instance_idx)| {
-                        if let Some((_, nobject)) = node_data.get_node_by_index(*instance_idx) {
-                            if let Some(literal) = nobject.get_property(predicate_to_sort, language_index) {
-                                (
-                                    row_id,
-                                    OrderedFloat(literal.as_str_ref(&node_data.indexers).parse::<f64>().unwrap_or(0.0)),
-                                )
-                            } else {
-                                (row_id, OrderedFloat(0.0))
-                            }
-                        } else {
-                            (row_id, OrderedFloat(0.0))
-                        }
-                    })
-                    .collect();
-                sort_from_pairs(instances, row_pred, is_asc);
-                return;
-            }
-        }
-        let asc_greater = if is_asc {
-            std::cmp::Ordering::Greater
-        } else {
-            std::cmp::Ordering::Less
-        };
-        let asc_less = if is_asc {
-            std::cmp::Ordering::Less
-        } else {
-            std::cmp::Ordering::Greater
-        };
-        instances.par_sort_by(|a, b| {
-            let node_a = node_data.get_node_by_index(*a);
-            let node_b = node_data.get_node_by_index(*b);
-            if let Some((_, node_a)) = node_a {
-                if let Some((_, node_b)) = node_b {
-                    let a_value = &node_a.get_property(predicate_to_sort, language_index);
-                    let b_value = &node_b.get_property(predicate_to_sort, language_index);
-                    if let Some(a_value) = a_value {
-                        if let Some(b_value) = b_value {
-                            let a_value = a_value.as_str_ref(&node_data.indexers);
-                            let b_value = b_value.as_str_ref(&node_data.indexers);
-                            if is_asc {
-                                a_value.cmp(b_value)
-                            } else {
-                                b_value.cmp(a_value)
-                            }
-                        } else {
-                            std::cmp::Ordering::Less
-                        }
-                    } else if let Some(_b_value) = b_value {
-                        std::cmp::Ordering::Greater
-                    } else {
-                        std::cmp::Ordering::Equal
-                    }
-                } else {
-                    asc_less
-                }
-            } else {
-                asc_greater
-            }
-        });
-    }
 }
 
-fn sort_from_pairs<T: Ord + Send>(instances: &mut Vec<IriIndex>, mut pairs: Vec<(usize, T)>, is_asc: bool) {
-    // we use stable version because use can apply several sorts on different columns
-    pairs.par_sort_by(|a, b| if is_asc { a.1.cmp(&b.1) } else { b.1.cmp(&a.1) });
-    let mut invert_perm = vec![0; pairs.len()];
-    for (idx, row) in pairs.iter().enumerate() {
-        invert_perm[row.0] = idx;
-    }
-    for i in 0..invert_perm.len() {
-        let current = i;
-        // While the element is not in the correct place
-        while invert_perm[current] != current {
-            let next = invert_perm[current];
-            instances.swap(current, next);
-            invert_perm.swap(current, next);
-        }
-    }
-}
 
 impl ValueStatistics {
     pub fn calculate_value_statistics<'a, I>(
@@ -634,7 +497,6 @@ impl TypeInstanceIndex {
                 self.min_instance_type_count = self.min_instance_type_count.min(type_data.instances.len());
                 self.max_instance_type_count = self.max_instance_type_count.max(type_data.instances.len());
             }
-            type_data.filtered_instances = type_data.instances.clone();
         }
         self.types_order.sort_by(|a, b| {
             let a_data = self.types.get(a).unwrap();

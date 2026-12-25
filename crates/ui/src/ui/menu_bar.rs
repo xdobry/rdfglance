@@ -1,7 +1,7 @@
 use std::path::Path;
 
 #[cfg(target_arch = "wasm32")]
-use crate::uistate::File;
+use crate::{layoutalg::run_layout_algorithm, uistate::File};
 use const_format::concatcp;
 use egui::{Align, Key, Layout, MenuBar, Modifiers, UiKind, global_theme_preference_buttons};
 #[cfg(target_arch = "wasm32")]
@@ -12,9 +12,8 @@ use strum::IntoEnumIterator;
 
 use crate::{
     RdfGlanceApp, SystemMessage,
-    domain::statistics::StatisticsData,
     graph_algorithms::GraphAlgorithm,
-    layoutalg::{LayoutAlgorithm, run_layout_algorithm},
+    layoutalg::LayoutAlgorithm,
     ui::style::ICON_LANG,
     uistate::{ImportFormat, ImportFromUrlData, actions::NodeContextAction},
 };
@@ -238,6 +237,10 @@ impl RdfGlanceApp {
             if loading_started {
                 return;
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            let algorithms_enabled = !self.background_algorithm_running();
+            #[cfg(target_arch = "wasm32")]
+            let algorithms_enabled = true;
             if matches!(self.display_type, crate::DisplayType::Graph) {
                 ui.menu_button("Selection", |ui| {
                     ui.add_enabled_ui(self.ui_state.selected_node.is_some(), |ui| {
@@ -282,15 +285,21 @@ impl RdfGlanceApp {
                 ui.menu_button("Layout", |ui| {
                     for entry in LayoutAlgorithm::iter() {
                         let label = entry.to_string();
-                        if ui.button(label).clicked() {
-                            run_layout_algorithm(
-                                entry,
-                                &mut self.visible_nodes,
-                                &self.ui_state.selected_nodes,
-                                &self.ui_state.hidden_predicates,
-                                &self.visualization_style,
-                                self.rdf_data.clone(),
-                            );
+                        if ui.add_enabled(algorithms_enabled, egui::Button::new(label)).clicked() {
+                            #[cfg(not(target_arch = "wasm32"))]
+                            self.start_layout_job(entry);
+                            #[cfg(target_arch = "wasm32")]
+                            {
+                                run_layout_algorithm(
+                                    entry,
+                                    &mut self.visible_nodes,
+                                    &self.ui_state.selected_nodes,
+                                    &self.ui_state.hidden_predicates,
+                                    &self.visualization_style,
+                                    self.rdf_data.clone(),
+                                );
+                                self.graph_state.pending_fit_selection = Some(false);
+                            }
                             ui.close_kind(UiKind::Menu);
                         }
                     }
@@ -311,27 +320,28 @@ impl RdfGlanceApp {
                 ui.menu_button("Statistics", |ui| {
                     for entry in GraphAlgorithm::iter() {
                         let label = entry.to_string();
-                        if ui.button(label).clicked() {
-                            if self.visible_nodes.nodes.read().unwrap().is_empty() {
-                                self.system_message = SystemMessage::Info(
-                                    "No data to compute statistics. Add nodes to visual graph".to_string(),
+                        if ui.add_enabled(algorithms_enabled, egui::Button::new(label)).clicked() {
+                            #[cfg(not(target_arch = "wasm32"))]
+                            self.start_statistics_job(entry);
+                            #[cfg(target_arch = "wasm32")]
+                            {
+                                if self.visible_nodes.nodes.read().unwrap().is_empty() {
+                                    self.system_message = SystemMessage::Info(
+                                        "No data to compute statistics. Add nodes to visual graph".into(),
+                                    );
+                                    ui.close_kind(UiKind::Menu);
+                                    return;
+                                }
+                                self.visible_nodes.run_algorithm(
+                                    entry,
+                                    &self.visualization_style,
+                                    self.statistics_data.get_or_insert_with(Default::default),
+                                    &self.persistent_data.config_data,
+                                    &self.ui_state.hidden_predicates,
                                 );
-                                ui.close_kind(UiKind::Menu);
-                                return;
+                                self.visualization_style.use_size_overwrite = true;
+                                self.visualization_style.use_color_overwrite = true;
                             }
-                            if self.statistics_data.is_none() {
-                                self.statistics_data = Some(StatisticsData::default());
-                            }
-                            self.visible_nodes.run_algorithm(
-                                entry,
-                                &self.visualization_style,
-                                self.statistics_data.as_mut().unwrap(),
-                                &self.persistent_data.config_data,
-                                &self.ui_state.hidden_predicates,
-                            );
-                            // TODO ask for confirmation
-                            self.visualization_style.use_size_overwrite = true;
-                            self.visualization_style.use_color_overwrite = true;
                             ui.close_kind(UiKind::Menu);
                         }
                     }
@@ -360,7 +370,10 @@ impl RdfGlanceApp {
                         },
                     );
                     ui.separator();
-                    if ui.button("Clear Statistics").clicked() {
+                    if ui
+                        .add_enabled(algorithms_enabled, egui::Button::new("Clear Statistics"))
+                        .clicked()
+                    {
                         if let Some(statistics_data) = &mut self.statistics_data {
                             statistics_data.results.clear();
                         }
@@ -538,6 +551,10 @@ impl RdfGlanceApp {
         self.rdf_data = app_data.rdf_data;
         self.ui_state = app_data.ui_state;
         self.visible_nodes = app_data.visible_nodes;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.visible_nodes.algorithm_job_active = self.background_algorithm_running();
+        }
         self.update_data_indexes(is_dark_mode);
         if !app_data.visualization_style.node_styles.is_empty() {
             self.visualization_style = app_data.visualization_style;

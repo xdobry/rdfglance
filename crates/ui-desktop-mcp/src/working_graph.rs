@@ -1571,6 +1571,9 @@ pub fn set_view(app: &mut RdfGlanceApp, parameters: SetViewParams) -> Result<Gra
 }
 
 pub fn layout(app: &mut RdfGlanceApp, parameters: LayoutParams) -> Result<GraphInfo, String> {
+    if app.background_algorithm_running() {
+        return Err("A layout or statistics algorithm is already running".into());
+    }
     if app
         .visible_nodes
         .nodes
@@ -1605,6 +1608,7 @@ pub fn layout(app: &mut RdfGlanceApp, parameters: LayoutParams) -> Result<GraphI
             &app.visualization_style,
             app.rdf_data.clone(),
         );
+        app.graph_state.pending_fit_selection = Some(false);
     } else {
         app.visible_nodes
             .start_layout_force(&app.persistent_data.config_data, &app.ui_state.hidden_predicates);
@@ -1747,6 +1751,9 @@ pub fn remove_unconnected(app: &mut RdfGlanceApp, parameters: RemoveUnconnectedP
 }
 
 pub fn reset_statistics(app: &mut RdfGlanceApp) -> Result<GraphInfo, String> {
+    if app.background_algorithm_running() {
+        return Err("A layout or statistics algorithm is already running".into());
+    }
     if let Some(statistics) = &mut app.statistics_data {
         statistics.results.clear();
     }
@@ -2037,6 +2044,9 @@ pub fn get_statistics_data(
 }
 
 pub fn run_algorithm(app: &mut RdfGlanceApp, parameters: AlgorithmParams) -> Result<RunAlgorithmResult, String> {
+    if app.background_algorithm_running() {
+        return Err("A layout or statistics algorithm is already running".into());
+    }
     let algorithm = parameters.algorithm.graph_algorithm();
     if app
         .visible_nodes

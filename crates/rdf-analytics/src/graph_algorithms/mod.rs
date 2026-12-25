@@ -8,7 +8,7 @@ pub mod page_rank;
 pub mod spectral_clustering;
 pub mod utils;
 
-use crate::{ClusteringConfig, Edge, graph_algorithms::utils::normalize};
+use crate::{ClusteringConfig, Edge, graph_algorithms::utils::normalize, progress::AlgorithmProgress};
 use rdf_core::SortedVec;
 use strum_macros::{Display, EnumIter};
 
@@ -91,46 +91,58 @@ pub fn run_algorithm(
     edges: &[Edge],
     hidden_predicates: &SortedVec,
 ) -> Vec<f32> {
-    match algorithm {
+    run_algorithm_with_progress(
+        algorithm,
+        nodes_len,
+        edges,
+        hidden_predicates,
+        AlgorithmProgress::default(),
+    )
+    .unwrap()
+}
+
+pub fn run_algorithm_with_progress(
+    algorithm: GraphAlgorithm,
+    nodes_len: usize,
+    edges: &[Edge],
+    hidden_predicates: &SortedVec,
+    progress: AlgorithmProgress<'_>,
+) -> Option<Vec<f32>> {
+    if !progress.stage("Preparing statistics") {
+        return None;
+    }
+    let values = match algorithm {
         GraphAlgorithm::BetweennessCentrality => {
-            let values = betweenness_centrality::compute_betweenness_centrality(nodes_len, edges, hidden_predicates)
+            betweenness_centrality::compute_with_progress(nodes_len, edges, hidden_predicates, progress)?
                 .into_iter()
                 .map(|result| result.node_betweenness)
-                .collect::<Vec<f32>>();
-            normalize(values)
+                .collect()
         }
         GraphAlgorithm::DegreeCentrality => {
-            let values = degree::compute_degree_centrality(nodes_len, edges, hidden_predicates);
-            normalize(values)
+            degree::compute_with_progress(nodes_len, edges, hidden_predicates, progress)?
         }
         GraphAlgorithm::ClosenessCentrality => {
-            let values = closeness_centrality::compute_closeness_centrality(nodes_len, edges, hidden_predicates);
-            normalize(values)
+            closeness_centrality::compute_with_progress(nodes_len, edges, hidden_predicates, progress)?
         }
         GraphAlgorithm::KCoreCentrality => {
-            let values = k_core::compute_k_core(nodes_len, edges, hidden_predicates);
-            normalize(values)
+            k_core::compute_with_progress(nodes_len, edges, hidden_predicates, progress)?
         }
         GraphAlgorithm::EigenvectorCentrality => {
-            let values = eigenvector::compute_eigenvector_centrality(nodes_len, edges, hidden_predicates);
-            normalize(values)
+            eigenvector::compute_with_progress(nodes_len, edges, hidden_predicates, progress)?
         }
-        GraphAlgorithm::PageRank | GraphAlgorithm::ReversePageRank => {
-            let values = page_rank::compute_page_rank(
-                nodes_len,
-                edges,
-                hidden_predicates,
-                algorithm == GraphAlgorithm::ReversePageRank,
-            );
-            normalize(values)
-        }
-        GraphAlgorithm::ClusteringLouvain => {
-            vec![0.0; nodes_len]
-        }
-        GraphAlgorithm::ClusteringSpectral => {
-            vec![0.0; nodes_len]
-        }
+        GraphAlgorithm::PageRank | GraphAlgorithm::ReversePageRank => page_rank::compute_with_progress(
+            nodes_len,
+            edges,
+            hidden_predicates,
+            algorithm == GraphAlgorithm::ReversePageRank,
+            progress,
+        )?,
+        GraphAlgorithm::ClusteringLouvain | GraphAlgorithm::ClusteringSpectral => return Some(vec![0.0; nodes_len]),
+    };
+    if !progress.stage("Normalizing scores") {
+        return None;
     }
+    Some(normalize(values))
 }
 
 pub fn run_clustering_algorithm(
@@ -140,15 +152,103 @@ pub fn run_clustering_algorithm(
     config: &ClusteringConfig,
     hidden_predicates: &SortedVec,
 ) -> ClusterResult {
+    run_clustering_with_progress(
+        algorithm,
+        nodes_len,
+        edges,
+        config,
+        hidden_predicates,
+        AlgorithmProgress::default(),
+    )
+    .unwrap()
+}
+
+pub fn run_clustering_with_progress(
+    algorithm: GraphAlgorithm,
+    nodes_len: usize,
+    edges: &[Edge],
+    config: &ClusteringConfig,
+    hidden_predicates: &SortedVec,
+    progress: AlgorithmProgress<'_>,
+) -> Option<ClusterResult> {
+    if !progress.stage("Preparing clustering") {
+        return None;
+    }
     match algorithm {
         GraphAlgorithm::ClusteringLouvain => {
-            louvain::Modularity::louvain(nodes_len as u32, edges, config, hidden_predicates)
+            louvain::Modularity::louvain_with_progress(nodes_len as u32, edges, config, hidden_predicates, progress)
         }
         GraphAlgorithm::ClusteringSpectral => {
-            spectral_clustering::cluster_spectral(nodes_len as u32, edges, config, hidden_predicates)
+            spectral_clustering::cluster_with_progress(nodes_len as u32, edges, config, hidden_predicates, progress)
         }
         _ => {
             panic!("Not a clustering algorithm");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::progress::AlgorithmControl;
+
+    #[test]
+    fn parallel_centrality_reports_completed_sources_without_changing_scores() {
+        let edges = [
+            Edge {
+                from: 0,
+                to: 1,
+                predicate: 0,
+            },
+            Edge {
+                from: 1,
+                to: 2,
+                predicate: 0,
+            },
+        ];
+        let hidden = SortedVec::new();
+        let control = AlgorithmControl::new("Preparing statistics");
+        let progress = AlgorithmProgress(Some(&control));
+
+        let betweenness = betweenness_centrality::compute_with_progress(3, &edges, &hidden, progress).unwrap();
+        assert_eq!(
+            betweenness,
+            betweenness_centrality::compute_betweenness_centrality(3, &edges, &hidden)
+        );
+        assert_eq!(control.step().name, "Computing betweenness by source node");
+        assert_eq!(control.step().percent, Some(99));
+
+        let closeness = closeness_centrality::compute_with_progress(3, &edges, &hidden, progress).unwrap();
+        assert_eq!(
+            closeness,
+            closeness_centrality::compute_closeness_centrality(3, &edges, &hidden)
+        );
+        assert_eq!(control.step().name, "Computing closeness by source node");
+        assert_eq!(control.step().percent, Some(99));
+    }
+
+    #[test]
+    fn cancelled_statistics_does_not_return_partial_scores_or_clusters() {
+        let edges = [Edge {
+            from: 0,
+            to: 1,
+            predicate: 0,
+        }];
+        let hidden = SortedVec::new();
+        let config = ClusteringConfig {
+            resolution: 1.0,
+            randomize: false,
+        };
+        let control = AlgorithmControl::new("Preparing statistics");
+        control.cancel();
+        let progress = AlgorithmProgress(Some(&control));
+
+        assert!(
+            run_algorithm_with_progress(GraphAlgorithm::ClosenessCentrality, 2, &edges, &hidden, progress).is_none()
+        );
+        assert!(
+            run_clustering_with_progress(GraphAlgorithm::ClusteringLouvain, 2, &edges, &config, &hidden, progress)
+                .is_none()
+        );
     }
 }

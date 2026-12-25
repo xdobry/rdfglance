@@ -3775,6 +3775,9 @@ wd:Q1021319 a voc:Location ;
     rdfs:label "Sudbury"@en ;
     voc:country wd:Q145 .
 
+wd:Q1032 a voc:Country ;
+    rdfs:label "Niger"@en .
+
 wd:Q1033 a voc:Country ;
     rdfs:label "Nigeria"@en .
 
@@ -4276,6 +4279,9 @@ wd:Q1859627 a voc:Location ;
     rdfs:label "Rhondda"@en ;
     voc:country wd:Q145 .
 
+wd:Q189 a voc:Country ;
+    rdfs:label "Iceland"@en .
+
 wd:Q19296437 a voc:Person ;
     rdfs:label "Miltos Yerolemou"@en ;
     voc:birthDate "2000-01-01"^^xsd:date ;
@@ -4350,6 +4356,9 @@ wd:Q20974081 a voc:Person ;
 wd:Q210531 a voc:Location ;
     rdfs:label "London Borough of Enfield"@en ;
     voc:country wd:Q145 .
+
+wd:Q213 a voc:Country ;
+    rdfs:label "Czech Republic"@en .
 
 wd:Q2130828 a voc:Person ;
     rdfs:label "Randy Thom"@en ;
@@ -4839,6 +4848,9 @@ wd:Q356383 a voc:Person ;
     voc:gender "male" ;
     voc:residentOf wd:Q7879731 .
 
+wd:Q36 a voc:Country ;
+    rdfs:label "Poland"@en .
+
 wd:Q361154 a voc:Person ;
     rdfs:label "Ray Park"@en ;
     voc:birthDate "1974-08-23"^^xsd:date ;
@@ -4923,6 +4935,9 @@ wd:Q42369 a voc:Location ;
 wd:Q42448 a voc:Location ;
     rdfs:label "Sheffield"@en ;
     voc:country wd:Q145 .
+
+wd:Q43 a voc:Country ;
+    rdfs:label "Turkey"@en .
 
 wd:Q435050 a voc:Person ;
     rdfs:label "Jake Lloyd"@en ;
@@ -5655,6 +5670,12 @@ wd:Q8512 a voc:Person ;
 wd:Q852772 a voc:Location ;
     rdfs:label "Cirencester"@en ;
     voc:country wd:Q145 .
+
+wd:Q869 a voc:Country ;
+    rdfs:label "Thailand"@en .
+
+wd:Q878 a voc:Country ;
+    rdfs:label "United Arab Emirates"@en .
 
 wd:Q90 a voc:Location ;
     rdfs:label "Paris"@en ;
@@ -6817,10 +6838,6 @@ voc:Yodasspecies a voc:Species ;
     voc:skinColor "green",
         "yellow" .
 
-wd:Q1032 a voc:Country ;
-    rdfs:label "Niger"@en ;
-    voc:country wd:Q1032 .
-
 wd:Q11313 a voc:Person ;
     rdfs:label "John Knoll"@en ;
     voc:birthDate "1962-10-06"^^xsd:date ;
@@ -6886,10 +6903,6 @@ wd:Q180338 a voc:Person ;
     voc:gender "male" ;
     voc:residentOf wd:Q84 .
 
-wd:Q189 a voc:Country ;
-    rdfs:label "Iceland"@en ;
-    voc:country wd:Q189 .
-
 wd:Q189960 a voc:Location ;
     rdfs:label "Westminster"@en ;
     voc:country wd:Q145 .
@@ -6901,10 +6914,6 @@ wd:Q204561 a voc:Location ;
 wd:Q2118905 a voc:Location ;
     rdfs:label "Purley"@en ;
     voc:country wd:Q145 .
-
-wd:Q213 a voc:Country ;
-    rdfs:label "Czech Republic"@en ;
-    voc:country wd:Q213 .
 
 wd:Q2256 a voc:Location ;
     rdfs:label "Birmingham"@en ;
@@ -6963,6 +6972,9 @@ wd:Q2798353 a voc:Person ;
     voc:citizenOf wd:Q30 ;
     voc:desc "Visual Effects Artist"@en ;
     voc:gender "male" .
+
+wd:Q28 a voc:Country ;
+    rdfs:label "Hungary"@en .
 
 wd:Q2830582 a voc:Person ;
     rdfs:label "Alan Ruscoe"@en ;
@@ -7030,10 +7042,6 @@ wd:Q358345 a voc:Person ;
     voc:gender "male" ;
     voc:residentOf wd:Q65 .
 
-wd:Q36 a voc:Country ;
-    rdfs:label "Poland"@en ;
-    voc:country wd:Q36 .
-
 wd:Q367017 a voc:Person ;
     rdfs:label "Kenneth Colley"@en ;
     voc:birthDate "1937-12-07"^^xsd:date ;
@@ -7060,10 +7068,6 @@ wd:Q39561 a voc:Location ;
 
 wd:Q414 a voc:Country ;
     rdfs:label "Argentina"@en .
-
-wd:Q43 a voc:Country ;
-    rdfs:label "Turkey"@en ;
-    voc:country wd:Q43 .
 
 wd:Q466150 a voc:Person ;
     rdfs:label "Keisha Castle-Hughes"@en ;
@@ -7209,6 +7213,9 @@ wd:Q77298 a voc:Person ;
     voc:desc "British actor"@en ;
     voc:gender "male" .
 
+wd:Q774 a voc:Country ;
+    rdfs:label "Guatemala"@en .
+
 wd:Q7807376 a voc:Person ;
     rdfs:label "Timothy M. Rose"@en ;
     voc:birthDate "1956-07-17"^^xsd:date ;
@@ -7235,14 +7242,6 @@ wd:Q8586 a voc:Person ;
 wd:Q8652 a voc:Location ;
     rdfs:label "Miami"@en ;
     voc:country wd:Q30 .
-
-wd:Q869 a voc:Country ;
-    rdfs:label "Thailand"@en ;
-    voc:country wd:Q869 .
-
-wd:Q878 a voc:Country ;
-    rdfs:label "United Arab Emirates"@en ;
-    voc:country wd:Q878 .
 
 wd:Q99 a voc:Location ;
     rdfs:label "California"@en ;
@@ -8233,6 +8232,9 @@ wd:Q128379 a voc:Person ;
     voc:desc "English bodybuilder, weightlifter, and actor"@en ;
     voc:gender "male" .
 
+wd:Q148 a voc:Country ;
+    rdfs:label "People's Republic of China"@en .
+
 wd:Q1496419 a voc:Person ;
     rdfs:label "Gavin Bocquet"@en ;
     voc:birthDate "1953-07-23"^^xsd:date ;
@@ -8324,10 +8326,6 @@ wd:Q2369237 a voc:Person ;
 wd:Q25 a voc:Country ;
     rdfs:label "Wales"@en .
 
-wd:Q28 a voc:Country ;
-    rdfs:label "Hungary"@en ;
-    voc:country wd:Q28 .
-
 wd:Q3157294 a voc:Person ;
     rdfs:label "Jack Purvis"@en ;
     voc:birthDate "1937-07-13"^^xsd:date ;
@@ -8365,6 +8363,9 @@ wd:Q3850525 a voc:Person ;
     voc:citizenOf wd:Q30 ;
     voc:desc "American film editor"@en ;
     voc:gender "female" .
+
+wd:Q39 a voc:Country ;
+    rdfs:label "Switzerland"@en .
 
 wd:Q3999019 a voc:Person ;
     rdfs:label "Trisha Biggar"@en ;
@@ -8432,10 +8433,6 @@ wd:Q61 a voc:Location ;
     rdfs:label "Washington, D.C."@en ;
     voc:country wd:Q30 .
 
-wd:Q774 a voc:Country ;
-    rdfs:label "Guatemala"@en ;
-    voc:country wd:Q774 .
-
 wd:Q854168 a voc:Person ;
     rdfs:label "David Tattersall"@en ;
     voc:birthDate "1960-11-14"^^xsd:date ;
@@ -8443,6 +8440,9 @@ wd:Q854168 a voc:Person ;
     voc:citizenOf wd:Q145 ;
     voc:desc "British cinematographer"@en ;
     voc:gender "male" .
+
+wd:Q948 a voc:Country ;
+    rdfs:label "Tunisia"@en .
 
 wd:Q96 a voc:Country ;
     rdfs:label "Mexico"@en .
@@ -8996,10 +8996,6 @@ wd:Q108941 a voc:Person ;
 wd:Q114 a voc:Country ;
     rdfs:label "Kenya"@en .
 
-wd:Q148 a voc:Country ;
-    rdfs:label "People's Republic of China"@en ;
-    voc:country wd:Q148 .
-
 wd:Q155124 a voc:Person ;
     rdfs:label "Michael Giacchino"@en ;
     voc:birthDate "1967-10-10"^^xsd:date ;
@@ -9048,10 +9044,6 @@ wd:Q22 a voc:Country ;
 wd:Q252 a voc:Country ;
     rdfs:label "Indonesia"@en .
 
-wd:Q39 a voc:Country ;
-    rdfs:label "Switzerland"@en ;
-    voc:country wd:Q39 .
-
 wd:Q705156 a voc:Person ;
     rdfs:label "Michael Arndt"@en ;
     voc:birthDate "1970-11-22"^^xsd:date ;
@@ -9059,10 +9051,6 @@ wd:Q705156 a voc:Person ;
     voc:citizenOf wd:Q30 ;
     voc:desc "screenwriter"@en ;
     voc:gender "male" .
-
-wd:Q948 a voc:Country ;
-    rdfs:label "Tunisia"@en ;
-    voc:country wd:Q948 .
 
 <https://swapi.co/resource/chagrian/59> a voc:Chagrian,
         voc:Character ;
@@ -10192,6 +10180,9 @@ wd:Q683785 a voc:Person ;
         <https://swapi.co/resource/wookiee/13> ;
     voc:starshipClass "Light freighter" .
 
+wd:Q183 a voc:Country ;
+    rdfs:label "Germany"@en .
+
 wd:Q237207 a voc:Person ;
     rdfs:label "Kathleen Kennedy"@en ;
     voc:birthDate "1953-06-05"^^xsd:date ;
@@ -10199,6 +10190,9 @@ wd:Q237207 a voc:Person ;
     voc:citizenOf wd:Q30 ;
     voc:desc "American film producer"@en ;
     voc:gender "female" .
+
+wd:Q27 a voc:Country ;
+    rdfs:label "Ireland"@en .
 
 wd:Q311319 a voc:Person ;
     rdfs:label "Frank Oz"@en ;
@@ -10209,20 +10203,14 @@ wd:Q311319 a voc:Person ;
     voc:gender "male" ;
     voc:residentOf wd:Q60 .
 
-wd:Q183 a voc:Country ;
-    rdfs:label "Germany"@en ;
-    voc:country wd:Q183 .
+wd:Q34 a voc:Country ;
+    rdfs:label "Sweden"@en .
+
+wd:Q142 a voc:Country ;
+    rdfs:label "France"@en .
 
 wd:Q22235329 a voc:Award ;
     rdfs:label "Academy Award for Best Original Dramatic Score"@en .
-
-wd:Q27 a voc:Country ;
-    rdfs:label "Ireland"@en ;
-    voc:country wd:Q27 .
-
-wd:Q34 a voc:Country ;
-    rdfs:label "Sweden"@en ;
-    voc:country wd:Q34 .
 
 wd:Q41417 a voc:Award ;
     rdfs:label "Academy Award for Best Writing, Original Screenplay"@en .
@@ -10247,10 +10235,6 @@ wd:Q830079 a voc:Award ;
     voc:skinColor "fair" ;
     voc:starship <https://swapi.co/resource/starship/12> ;
     voc:vehicle <https://swapi.co/resource/vehicle/14> .
-
-wd:Q142 a voc:Country ;
-    rdfs:label "France"@en ;
-    voc:country wd:Q142 .
 
 <https://swapi.co/resource/human/22> a voc:Character,
         voc:Human ;
@@ -10372,6 +10356,9 @@ wd:Q65 a voc:Location ;
     rdfs:label "Los Angeles"@en ;
     voc:country wd:Q30 .
 
+wd:Q664 a voc:Country ;
+    rdfs:label "New Zealand"@en .
+
 <https://swapi.co/resource/human/1> a voc:Character,
         voc:Human ;
     rdfs:label "Luke Skywalker" ;
@@ -10442,10 +10429,6 @@ wd:Q65 a voc:Location ;
 
 wd:Q488645 a voc:Award ;
     rdfs:label "Academy Award for Best Sound Editing"@en .
-
-wd:Q664 a voc:Country ;
-    rdfs:label "New Zealand"@en ;
-    voc:country wd:Q664 .
 
 <https://swapi.co/resource/droid/2> a voc:Character,
         voc:Droid ;
@@ -10649,8 +10632,7 @@ wd:Q84 a voc:Location ;
     voc:country wd:Q145 .
 
 wd:Q408 a voc:Country ;
-    rdfs:label "Australia"@en ;
-    voc:country wd:Q408 .
+    rdfs:label "Australia"@en .
 
 voc:Human a voc:Species ;
     rdfs:label "Human" ;
@@ -11379,10 +11361,8 @@ captive Chancellor....""" ;
         <https://swapi.co/resource/vehicle/76> .
 
 wd:Q30 a voc:Country ;
-    rdfs:label "United States of America"@en ;
-    voc:country wd:Q30 .
+    rdfs:label "United States of America"@en .
 
 wd:Q145 a voc:Country ;
-    rdfs:label "United Kingdom"@en ;
-    voc:country wd:Q145 .
+    rdfs:label "United Kingdom"@en .
 

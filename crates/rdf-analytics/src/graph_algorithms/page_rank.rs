@@ -1,10 +1,30 @@
-use crate::Edge;
+use crate::{Edge, progress::AlgorithmProgress};
 use rdf_core::SortedVec;
 
 pub fn compute_page_rank(nodes_len: usize, edges: &[Edge], hidden_predicates: &SortedVec, reverse: bool) -> Vec<f32> {
+    compute_with_progress(
+        nodes_len,
+        edges,
+        hidden_predicates,
+        reverse,
+        AlgorithmProgress::default(),
+    )
+    .unwrap()
+}
+
+pub(super) fn compute_with_progress(
+    nodes_len: usize,
+    edges: &[Edge],
+    hidden_predicates: &SortedVec,
+    reverse: bool,
+    progress: AlgorithmProgress<'_>,
+) -> Option<Vec<f32>> {
     // Build adjacency list
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); nodes_len];
-    for e in edges {
+    for (index, e) in edges.iter().enumerate() {
+        if !progress.count("Building adjacency lists", index, edges.len()) {
+            return None;
+        }
         if !hidden_predicates.contains(e.predicate) {
             if reverse {
                 adj[e.to].push(e.from);
@@ -23,7 +43,10 @@ pub fn compute_page_rank(nodes_len: usize, edges: &[Edge], hidden_predicates: &S
     let mut rank = vec![1.0 / nodes_len as f32; nodes_len];
     let mut new_rank = vec![0.0; nodes_len];
 
-    for _ in 0..max_iter {
+    for iteration in 0..max_iter {
+        if !progress.count("Ranking nodes (iteration budget)", iteration, max_iter) {
+            return None;
+        }
         // Reset new rank with teleportation factor
         for r in new_rank.iter_mut() {
             *r = (1.0 - damping) / nodes_len as f32;
@@ -31,6 +54,9 @@ pub fn compute_page_rank(nodes_len: usize, edges: &[Edge], hidden_predicates: &S
 
         // Distribute rank over outgoing edges
         for i in 0..nodes_len {
+            if progress.cancelled() {
+                return None;
+            }
             if adj[i].is_empty() {
                 // Handle dangling nodes (distribute evenly)
                 let share = damping * rank[i] / nodes_len as f32;
@@ -55,7 +81,7 @@ pub fn compute_page_rank(nodes_len: usize, edges: &[Edge], hidden_predicates: &S
         }
     }
 
-    rank
+    Some(rank)
 }
 
 #[cfg(test)]

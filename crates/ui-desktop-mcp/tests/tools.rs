@@ -616,6 +616,7 @@ fn working_graph_layout_and_history_use_graph_operations() {
     .unwrap();
     assert_eq!(result.node_count, before.node_count);
     assert_eq!(result.edge_count, before.edge_count);
+    assert_eq!(app.graph_state.pending_fit_selection, Some(false));
     working_graph::layout(
         &mut app,
         serde_json::from_value(serde_json::json!({"algorithm": "force"})).unwrap(),
