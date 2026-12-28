@@ -100,6 +100,7 @@ pub enum LastVisitedSelection {
 pub struct GraphState {
     pub scene_rect: Rect,
     pub pending_fit_selection: Option<bool>,
+    pub(crate) pending_quick_style_overlap: bool,
 }
 
 pub enum StyleEdit {

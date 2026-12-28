@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
 #[cfg(target_arch = "wasm32")]
 use crate::{layoutalg::run_layout_algorithm, uistate::File};
@@ -12,6 +12,7 @@ use strum::IntoEnumIterator;
 
 use crate::{
     RdfGlanceApp, SystemMessage,
+    domain::graph_styles::{LabelPosition, NodeShape, NodeSize, NodeStyle},
     graph_algorithms::GraphAlgorithm,
     layoutalg::LayoutAlgorithm,
     ui::style::ICON_LANG,
@@ -25,7 +26,92 @@ enum MenuAction {
     SaveProject,
 }
 
+#[derive(Clone, Copy)]
+enum QuickStyle {
+    Circle,
+    Box,
+}
+
+fn set_quick_style(style: &mut NodeStyle, quick_style: QuickStyle) {
+    match quick_style {
+        QuickStyle::Circle => {
+            style.node_shape = NodeShape::Circle;
+            style.node_size = NodeSize::Fixed;
+            style.width = 10.0;
+            style.height = 10.0;
+            style.label_position = LabelPosition::Above;
+            style.max_lines = 1;
+            style.label_max_width = 0.0;
+        }
+        QuickStyle::Box => {
+            style.node_shape = NodeShape::Rect;
+            style.node_size = NodeSize::Label;
+            style.label_position = LabelPosition::Center;
+            style.max_lines = 3;
+            style.label_max_width = 130.0;
+        }
+    }
+}
+
 impl RdfGlanceApp {
+    fn apply_quick_style(&mut self, quick_style: QuickStyle) {
+        let Ok(data) = self.rdf_data.read() else {
+            return;
+        };
+        let Ok(nodes) = self.visible_nodes.nodes.read() else {
+            return;
+        };
+        let Ok(mut individual_styles) = self.visible_nodes.individual_node_styles.write() else {
+            return;
+        };
+        let mut visible_types = HashSet::new();
+        let mut has_untyped = false;
+        let mut has_visible_nodes = false;
+        for (index, node) in nodes.iter().enumerate() {
+            let Some(individual_style) = individual_styles.get_mut(index) else {
+                continue;
+            };
+            if self.visible_nodes.has_semantic_zoom
+                && !individual_style
+                    .semantic_zoom_interval
+                    .is_visible(self.ui_state.semantic_zoom_magnitude)
+            {
+                continue;
+            }
+            if let Some((_, object)) = data.node_data.get_node_by_index(node.node_index) {
+                has_visible_nodes = true;
+                if object.types.is_empty() {
+                    has_untyped = true;
+                } else {
+                    visible_types.extend(object.types.iter().copied());
+                }
+                if self.visualization_style.use_size_overwrite {
+                    individual_style.size_overwrite = f32::NAN;
+                }
+            }
+        }
+        for type_index in visible_types {
+            let style = self
+                .visualization_style
+                .node_styles
+                .entry(type_index)
+                .or_insert_with(|| self.visualization_style.default_node_style.clone());
+            set_quick_style(style, quick_style);
+            style.is_default = false;
+        }
+        if has_untyped {
+            let style = self
+                .visualization_style
+                .untyped_node_style
+                .get_or_insert_with(|| self.visualization_style.default_node_style.clone());
+            set_quick_style(style, quick_style);
+        }
+        if has_visible_nodes {
+            self.visible_nodes.update_node_shapes = true;
+        }
+        self.graph_state.pending_quick_style_overlap = has_visible_nodes && matches!(quick_style, QuickStyle::Box);
+    }
+
     pub fn menu_bar(&mut self, ui: &mut egui::Ui) {
         let mut menu_action = MenuAction::None;
         let mut loading_started = false;
@@ -385,6 +471,20 @@ impl RdfGlanceApp {
                     consume_keys = true;
                 });
             }
+            if matches!(self.display_type, crate::DisplayType::Graph) {
+                ui.menu_button("Quick Style", |ui| {
+                    if ui.button("Circle - label beside the node").clicked() {
+                        self.apply_quick_style(QuickStyle::Circle);
+                        ui.ctx().request_repaint();
+                        ui.close_kind(UiKind::Menu);
+                    }
+                    if ui.button("Box - label inside the node").clicked() {
+                        self.apply_quick_style(QuickStyle::Box);
+                        ui.ctx().request_repaint();
+                        ui.close_kind(UiKind::Menu);
+                    }
+                });
+            }
             ui.menu_button("Help", |ui| {
                 if ui.button("About RDF Glance").clicked() {
                     self.ui_state.about_window = true;
@@ -556,7 +656,9 @@ impl RdfGlanceApp {
             self.visible_nodes.algorithm_job_active = self.background_algorithm_running();
         }
         self.update_data_indexes(is_dark_mode);
-        if !app_data.visualization_style.node_styles.is_empty() {
+        if !app_data.visualization_style.node_styles.is_empty()
+            || app_data.visualization_style.untyped_node_style.is_some()
+        {
             self.visualization_style = app_data.visualization_style;
         }
         Ok(())
@@ -582,5 +684,163 @@ impl RdfGlanceApp {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod quick_style_tests {
+    use super::*;
+    use crate::uistate::layout::LayerInterval;
+    use egui::{Color32, Pos2, Rect, Vec2};
+
+    fn example_app() -> (RdfGlanceApp, u32, u32) {
+        let mut app = RdfGlanceApp::new(None, Vec::new());
+        let (visible_type, hidden_type, nodes) = {
+            let mut data = app.rdf_data.write().unwrap();
+            let data = &mut data.node_data;
+            let visible_type = data.get_type_index("ex:Visible");
+            let hidden_type = data.get_type_index("ex:Hidden");
+            let mut nodes = Vec::new();
+            for (name, node_type) in [
+                ("ex:long-visible-node-one", visible_type),
+                ("ex:long-visible-node-two", visible_type),
+                ("ex:hidden", hidden_type),
+            ] {
+                let index = data.get_node_index_or_insert(name, false);
+                data.get_node_by_index_mut(index).unwrap().1.types.push(node_type);
+                nodes.push(index);
+            }
+            (visible_type, hidden_type, nodes)
+        };
+        for node in nodes {
+            app.visible_nodes.add_by_index(node);
+        }
+        app.visible_nodes.has_semantic_zoom = true;
+        app.ui_state.semantic_zoom_magnitude = 2;
+        app.visible_nodes.individual_node_styles.write().unwrap()[2].semantic_zoom_interval =
+            LayerInterval::new(0, 1);
+        (app, visible_type, hidden_type)
+    }
+
+    #[test]
+    fn quick_styles_preserve_other_settings_and_hidden_types() {
+        let (mut app, visible_type, hidden_type) = example_app();
+        let visible = NodeStyle {
+            color: Color32::RED,
+            font_size: 23.0,
+            border_width: 4.0,
+            ..Default::default()
+        };
+        let hidden = NodeStyle {
+            node_shape: NodeShape::Ellipse,
+            font_size: 19.0,
+            ..Default::default()
+        };
+        app.visualization_style.node_styles.insert(visible_type, visible);
+        app.visualization_style.node_styles.insert(hidden_type, hidden);
+        app.visualization_style.use_size_overwrite = true;
+        for style in app.visible_nodes.individual_node_styles.write().unwrap().iter_mut() {
+            style.size_overwrite = 42.0;
+        }
+
+        app.apply_quick_style(QuickStyle::Box);
+        let style = &app.visualization_style.node_styles[&visible_type];
+        assert_eq!(
+            (style.node_shape, style.node_size, style.label_position),
+            (NodeShape::Rect, NodeSize::Label, LabelPosition::Center)
+        );
+        assert_eq!((style.max_lines, style.label_max_width), (3, 130.0));
+        assert_eq!(
+            (style.color, style.font_size, style.border_width),
+            (Color32::RED, 23.0, 4.0)
+        );
+        assert!(!style.is_default);
+        let hidden = &app.visualization_style.node_styles[&hidden_type];
+        assert_eq!((hidden.node_shape, hidden.font_size), (NodeShape::Ellipse, 19.0));
+        let individual = app.visible_nodes.individual_node_styles.read().unwrap();
+        assert!(individual[0].size_overwrite.is_nan());
+        assert!(individual[1].size_overwrite.is_nan());
+        assert_eq!(individual[2].size_overwrite, 42.0);
+        drop(individual);
+        assert!(app.graph_state.pending_quick_style_overlap);
+
+        app.apply_quick_style(QuickStyle::Circle);
+        let style = &app.visualization_style.node_styles[&visible_type];
+        assert_eq!(
+            (style.node_shape, style.node_size, style.label_position),
+            (NodeShape::Circle, NodeSize::Fixed, LabelPosition::Above)
+        );
+        assert_eq!((style.width, style.height), (10.0, 10.0));
+        assert_eq!(
+            (style.color, style.font_size, style.border_width),
+            (Color32::RED, 23.0, 4.0)
+        );
+        assert!(!app.graph_state.pending_quick_style_overlap);
+    }
+
+    #[test]
+    fn quick_style_untyped_does_not_change_fallback_for_other_types() {
+        let (mut app, _, hidden_type) = example_app();
+        let untyped = app.rdf_data.write().unwrap().node_data.get_node_index_or_insert("ex:untyped", false);
+        app.visible_nodes.add_by_index(untyped);
+
+        app.apply_quick_style(QuickStyle::Box);
+        assert_eq!(
+            app.visualization_style.get_type_style(&Vec::new()).node_shape,
+            NodeShape::Rect
+        );
+        assert_eq!(
+            app.visualization_style.get_type_style(&vec![hidden_type]).node_shape,
+            NodeShape::Circle
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn quick_style_box_waits_for_busy_job_and_recalculated_shapes() {
+        use std::time::{Duration, Instant};
+
+        let (mut app, _, _) = example_app();
+        app.start_layout_job(LayoutAlgorithm::LinearHorizontal);
+        app.apply_quick_style(QuickStyle::Box);
+        let context = egui::Context::default();
+        let frame = |app: &mut RdfGlanceApp| {
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 700.0))),
+                    ..Default::default()
+                },
+                |ui| {
+                    app.show_graph(ui);
+                },
+            );
+            output.textures_delta.clear();
+        };
+        let wait_for_job = |app: &mut RdfGlanceApp| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while app.background_algorithm_running() {
+                app.poll_background_job(&context);
+                assert!(Instant::now() < deadline, "layout job did not finish");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        frame(&mut app);
+        assert!(!app.visible_nodes.update_node_shapes);
+        let shapes = app.visible_nodes.node_shapes.read().unwrap();
+        assert_eq!(shapes[0].node_shape, NodeShape::Rect);
+        assert!(shapes[0].size.x > 10.0);
+        drop(shapes);
+        assert!(app.graph_state.pending_quick_style_overlap);
+        wait_for_job(&mut app);
+        for (index, pos) in app.visible_nodes.positions.write().unwrap().iter_mut().enumerate() {
+            pos.pos = Pos2::new(index as f32 - 1.0, 0.0);
+        }
+        let before: Vec<_> = app.visible_nodes.positions.read().unwrap().iter().map(|pos| pos.pos).collect();
+        frame(&mut app);
+        assert!(!app.graph_state.pending_quick_style_overlap);
+        assert!(app.background_algorithm_running());
+        wait_for_job(&mut app);
+        let after: Vec<_> = app.visible_nodes.positions.read().unwrap().iter().map(|pos| pos.pos).collect();
+        assert_ne!(before, after);
     }
 }

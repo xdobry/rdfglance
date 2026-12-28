@@ -252,6 +252,7 @@ impl RdfGlanceApp {
         let mut node_to_click: NodeAction = NodeAction::None;
         let mut fit_selection = None;
         if self.visible_nodes.nodes.read().unwrap().is_empty() {
+            self.graph_state.pending_quick_style_overlap = false;
             ui.heading(concatcp!(
                 "No nodes to display. Go to tables or browser and add a node to graph using button with ",
                 ICON_GRAPH
@@ -474,6 +475,27 @@ Expand Relations - double click on node",
                 } else {
                     self.display_graph_with_fit(ui, &mut node_to_click, fit_selection);
                 }
+            }
+        }
+        if self.graph_state.pending_quick_style_overlap && !self.visible_nodes.update_node_shapes {
+            #[cfg(not(target_arch = "wasm32"))]
+            if !self.background_algorithm_running() {
+                self.graph_state.pending_quick_style_overlap = false;
+                self.start_layout_job(crate::layoutalg::LayoutAlgorithm::NodeOverlapRemoval);
+                ui.ctx().request_repaint();
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                self.graph_state.pending_quick_style_overlap = false;
+                crate::layoutalg::run_layout_algorithm(
+                    crate::layoutalg::LayoutAlgorithm::NodeOverlapRemoval,
+                    &mut self.visible_nodes,
+                    &self.ui_state.selected_nodes,
+                    &self.ui_state.hidden_predicates,
+                    &self.visualization_style,
+                    self.rdf_data.clone(),
+                );
+                ui.ctx().request_repaint();
             }
         }
         node_to_click

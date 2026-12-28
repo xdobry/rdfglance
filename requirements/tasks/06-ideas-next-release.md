@@ -15,7 +15,7 @@
 - V Query Gruppierung, Having 
   - V Es sollte auf dem Ergebnis noch eine Gruppierung gemacht werden, rein wie bei Tabellen
   - V Gleiche tabelle
-  - Auch in MCP
+  - V Auch in MCP
 - Unterstützung von Property Graph und Star*
   - Jede Relation kann ein Verweis auf Instanz haben (dadurch Property Graph möglich)
   - Auch Attribute Properties können verweise auf nodes haben.

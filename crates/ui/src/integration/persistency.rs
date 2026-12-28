@@ -43,6 +43,7 @@ pub enum HeaderType {
     Literals = 9,
     ShortLiterals = 10,
     UIState = 11,
+    UntypedVisualStyle = 12,
 }
 
 impl HeaderType {
@@ -59,6 +60,7 @@ impl HeaderType {
             9 => Some(HeaderType::Literals),
             10 => Some(HeaderType::ShortLiterals),
             11 => Some(HeaderType::UIState),
+            12 => Some(HeaderType::UntypedVisualStyle),
             _ => None,
         }
     }
@@ -220,6 +222,11 @@ impl RdfGlanceApp {
                             HeaderType::VisualStyles => {
                                 app.visualization_style =
                                     GVisualizationStyle::restore(&mut reader, block_size - BLOCK_PRELUDE_SIZE)?;
+                            }
+                            HeaderType::UntypedVisualStyle => {
+                                let mut styles =
+                                    GVisualizationStyle::restore(&mut reader, block_size - BLOCK_PRELUDE_SIZE)?;
+                                app.visualization_style.untyped_node_style = styles.node_styles.remove(&0);
                             }
                             HeaderType::UIState => {
                                 app.ui_state = UIState::restore(&mut reader, block_size - BLOCK_PRELUDE_SIZE)?;
@@ -729,7 +736,26 @@ impl SortedNodeLayout {
 
 impl GVisualizationStyle {
     pub fn store(&self, writer: &mut BufWriter<File>) -> std::io::Result<()> {
-        with_header_len(writer, HeaderType::VisualStyles, &|writer| {
+        self.store_block(writer, HeaderType::VisualStyles)?;
+        if let Some(style) = &self.untyped_node_style {
+            let styles = GVisualizationStyle {
+                node_styles: HashMap::from([(0, style.clone())]),
+                default_node_style: crate::NodeStyle::default(),
+                untyped_node_style: None,
+                edge_styles: HashMap::new(),
+                use_size_overwrite: false,
+                use_color_overwrite: false,
+                default_label_in_node: false,
+                min_size: 5.0,
+                max_size: 20.0,
+            };
+            styles.store_block(writer, HeaderType::UntypedVisualStyle)?;
+        }
+        Ok(())
+    }
+
+    fn store_block(&self, writer: &mut BufWriter<File>, header_type: HeaderType) -> std::io::Result<()> {
+        with_header_len(writer, header_type, &|writer| {
             leb128::write::unsigned(writer, self.node_styles.len() as u64)?;
             for (type_index, style) in self.node_styles.iter() {
                 leb128::write::unsigned(writer, *type_index as u64)?;
@@ -802,6 +828,7 @@ impl GVisualizationStyle {
             node_styles: HashMap::new(),
             edge_styles: HashMap::new(),
             default_node_style: crate::NodeStyle::default(),
+            untyped_node_style: None,
             use_size_overwrite: false,
             use_color_overwrite: false,
             default_label_in_node: false,
@@ -1189,11 +1216,21 @@ mod tests {
             });
         }
 
+        vs.visualization_style.untyped_node_style = Some(crate::NodeStyle {
+            node_shape: NodeShape::Rect,
+            label_position: LabelPosition::Center,
+            font_size: 23.0,
+            ..Default::default()
+        });
         vs.store(&store_path)?;
 
         assert!(store_path.exists(), "file does not exists");
         let start = Instant::now();
         let mut restored = RdfGlanceApp::restore(&store_path).unwrap();
+        let untyped = restored.visualization_style.untyped_node_style.as_ref().unwrap();
+        assert_eq!(untyped.node_shape, NodeShape::Rect);
+        assert_eq!(untyped.label_position, LabelPosition::Center);
+        assert_eq!(untyped.font_size, 23.0);
         let duration = start.elapsed();
         println!("Time taken to read project {:?}", duration);
 

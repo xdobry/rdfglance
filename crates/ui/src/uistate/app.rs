@@ -146,6 +146,7 @@ impl RdfGlanceApp {
                 node_styles: HashMap::new(),
                 edge_styles: HashMap::new(),
                 default_node_style: NodeStyle::default(),
+                untyped_node_style: None,
                 use_size_overwrite: false,
                 use_color_overwrite: false,
                 default_label_in_node: false,
@@ -155,10 +156,12 @@ impl RdfGlanceApp {
             graph_state: GraphState {
                 scene_rect: Rect::ZERO,
                 pending_fit_selection: None,
+                pending_quick_style_overlap: false,
             },
             meta_graph_state: GraphState {
                 scene_rect: Rect::ZERO,
                 pending_fit_selection: None,
+                pending_quick_style_overlap: false,
             },
             statistics_data: None,
             visual_query: VisualQueryView::default(),

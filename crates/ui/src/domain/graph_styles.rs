@@ -16,6 +16,7 @@ impl rdf_core::NodeStyleCatalog for GVisualizationStyle {
     }
 }
 
+#[derive(Clone)]
 pub struct NodeStyle {
     pub color: egui::Color32,
     pub priority: u32,
@@ -60,6 +61,7 @@ impl Default for NodeStyle {
     }
 }
 
+#[derive(Clone)]
 pub struct IconStyle {
     pub icon_character: char,
     pub icon_position: IconPosition,
@@ -278,6 +280,7 @@ impl TryFrom<u8> for ArrowLocation {
 pub struct GVisualizationStyle {
     pub node_styles: HashMap<IriIndex, NodeStyle>,
     pub default_node_style: NodeStyle,
+    pub untyped_node_style: Option<NodeStyle>,
     pub edge_styles: HashMap<IriIndex, EdgeStyle>,
     pub use_size_overwrite: bool,
     pub use_color_overwrite: bool,
@@ -352,6 +355,9 @@ impl GVisualizationStyle {
     }
 
     pub fn get_type_style(&self, types: &Vec<IriIndex>) -> &NodeStyle {
+        if types.is_empty() {
+            return self.untyped_node_style.as_ref().unwrap_or(&self.default_node_style);
+        }
         let mut style: Option<&NodeStyle> = None;
         for type_iri in types {
             let type_style = self.node_styles.get(type_iri);
