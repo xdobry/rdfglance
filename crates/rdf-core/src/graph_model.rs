@@ -253,12 +253,12 @@ impl NObject {
         None
     }
 
-    pub fn apply_filter(&self, filter: &str, iri: &str, indexers: &Indexers) -> bool {
-        if iri.contains(filter) {
+    pub fn apply_filter(&self, filter: &str, iri: &str, indexers: &Indexers, case_sensitive: bool) -> bool {
+        if crate::contains_with_case(iri, filter, case_sensitive) {
             return true;
         }
         for (_predicate, value) in &self.properties {
-            if value.as_str_ref(indexers).contains(filter) {
+            if crate::contains_with_case(value.as_str_ref(indexers), filter, case_sensitive) {
                 return true;
             }
         }

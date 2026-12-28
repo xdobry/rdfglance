@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use rmcp::schemars::JsonSchema;
 
-use crate::mcp::{DegreeFilter, InstanceSort};
+use crate::mcp::{DegreeFilter, InstanceSort, SortOrder};
 
 pub const DATASET_PROFILE_RESOURCE_URI: &str = "dataset://current/profile";
 
@@ -364,8 +364,6 @@ pub struct VisualQuerySpec {
     pub degree_filters: Vec<DegreeFilter>,
     #[serde(default)]
     pub references: Vec<VisualQueryReference>,
-    #[serde(default)]
-    pub aggregations: Vec<VisualQueryAggregation>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
@@ -396,12 +394,6 @@ pub struct VisualQueryReference {
     pub not_exists: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
-pub struct VisualQueryAggregation {
-    pub predicate_iri: String,
-    pub aggregation_type: AggregationType,
-}
-
 fn default_outgoing() -> bool {
     true
 }
@@ -420,6 +412,85 @@ pub struct VisualQueryColumn {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct VisualQueryRunParams {
     pub query: VisualQuerySpec,
+    #[serde(default)]
+    pub aggregation: Option<VisualQueryAggregationSpec>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+pub struct VisualQueryGroupColumn {
+    #[schemars(description = "Zero-based joined table index, as returned by query_info.")]
+    pub table_idx: usize,
+    #[schemars(description = "Property IRI or @id for the instance IRI. Hidden properties are allowed.")]
+    pub predicate: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "operation", rename_all = "snake_case")]
+pub enum VisualQueryResultAggregate {
+    CountRows,
+    Count { column: VisualQueryGroupColumn },
+    CountDistinct { column: VisualQueryGroupColumn },
+    Sum { column: VisualQueryGroupColumn },
+    Avg { column: VisualQueryGroupColumn },
+    Min { column: VisualQueryGroupColumn },
+    Max { column: VisualQueryGroupColumn },
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+pub struct VisualQueryHaving {
+    #[schemars(description = "Zero-based index into aggregates.")]
+    pub aggregate_index: usize,
+    pub operator: VisualQueryHavingOperator,
+    #[schemars(description = "Comparison value as text, interpreted using the aggregate's result type.")]
+    pub value: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VisualQueryHavingOperator {
+    Eq,
+    Ne,
+    Lt,
+    Lte,
+    Gt,
+    Gte,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+pub struct VisualQueryAggregateSort {
+    #[schemars(description = "Zero-based result column index: group_by columns first, followed by aggregates.")]
+    pub column: usize,
+    pub order: SortOrder,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, JsonSchema)]
+pub struct VisualQueryAggregationSpec {
+    #[serde(default)]
+    #[schemars(description = "Grouping keys in output order. Empty groups all joined rows together.")]
+    pub group_by: Vec<VisualQueryGroupColumn>,
+    #[schemars(
+        description = "At least one aggregate. All operations except count_rows require a column; IRI columns support count and count_distinct."
+    )]
+    pub aggregates: Vec<VisualQueryResultAggregate>,
+    #[serde(default)]
+    #[schemars(description = "AND-combined filters on aggregate values.")]
+    pub having: Vec<VisualQueryHaving>,
+    #[serde(default)]
+    #[schemars(description = "Ordered result column sort keys; first key has highest priority.")]
+    pub sorting: Vec<VisualQueryAggregateSort>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum VisualQueryAggregateColumn {
+    GroupKey { column: VisualQueryGroupColumn },
+    Aggregate { aggregate: VisualQueryResultAggregate },
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, JsonSchema)]
+pub struct VisualQueryAggregationResult {
+    pub row_count: usize,
+    pub columns: Vec<VisualQueryAggregateColumn>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -427,7 +498,13 @@ pub struct VisualQueryRangeParams {
     pub from: usize,
     pub to: usize,
     #[serde(default)]
+    #[schemars(
+        description = "Joined-result columns to select; omitted means visible columns and [] means all. Not supported for aggregation results."
+    )]
     pub columns: Option<Vec<VisualQueryColumn>>,
+    #[serde(default)]
+    #[schemars(description = "Read the aggregation result instead of joined rows. Defaults to false.")]
+    pub use_aggregation_result: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -435,17 +512,24 @@ pub struct VisualQueryInfo {
     pub row_count: usize,
     pub columns: Vec<VisualQueryColumn>,
     pub query: VisualQuerySpec,
+    #[schemars(description = "Grouped row count and ordered layout, or null when no aggregation result exists.")]
+    pub aggregation_result: Option<VisualQueryAggregationResult>,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct VisualQueryRunResult {
     pub row_count: usize,
     pub columns: Vec<VisualQueryColumn>,
+    #[schemars(description = "Grouped row count and ordered layout, or null when aggregation was not requested.")]
+    pub aggregation_result: Option<VisualQueryAggregationResult>,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct VisualQueryRangeResult {
     pub columns: Vec<VisualQueryColumn>,
+    #[schemars(description = "Grouped result layout when use_aggregation_result is true; columns is then empty.")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aggregation_columns: Option<Vec<VisualQueryAggregateColumn>>,
     pub rows: Vec<Vec<String>>,
 }
 
@@ -521,11 +605,7 @@ mod tests {
                     "filter_type": "Equals",
                     "filter_value": "Rust"
                 }],
-                "references": [],
-                "aggregations": [{
-                    "predicate_iri": "rdfs:label",
-                    "aggregation_type": "Count"
-                }]
+                "references": []
             }
         }))
         .expect("cleaned TableQuery should deserialize");
@@ -536,9 +616,11 @@ mod tests {
             parameters.query.sorting,
             vec![VisualQuerySort::Column(("rdfs:label".to_string(), true))]
         );
-        assert_eq!(
-            parameters.query.aggregations[0].aggregation_type,
-            AggregationType::Count
+        assert!(
+            serde_json::from_value::<VisualQueryRunParams>(serde_json::json!({
+                "query": {"type_iri": "dbo:ProgrammingLanguage", "aggregations": []}
+            }))
+            .is_err()
         );
     }
 

@@ -22,6 +22,18 @@ pub struct RdfData {
 pub struct SearchResult {
     pub node_index: IriIndex,
     pub found_property_index: IriIndex,
+    pub found_value_index: usize,
+}
+
+impl SearchResult {
+    pub fn matched_value<'a>(&self, node_data: &'a NodeData) -> Option<&'a str> {
+        let (_, node) = node_data.get_node_by_index(self.node_index)?;
+        let (predicate, literal) = node.properties.get(self.found_value_index)?;
+        if *predicate != self.found_property_index || matches!(literal, Literal::NoValue()) {
+            return None;
+        }
+        Some(literal.as_str_ref(&node_data.indexers))
+    }
 }
 
 pub enum ExpandType {
@@ -36,7 +48,7 @@ pub struct NodeChangeContext<'a> {
 }
 
 impl RdfData {
-    pub fn search_nodes(&self, value: &str) -> Vec<SearchResult> {
+    pub fn search_nodes(&self, value: &str, case_sensitive: bool) -> Vec<SearchResult> {
         if value.is_empty() {
             return Vec::new();
         }
@@ -47,7 +59,7 @@ impl RdfData {
                 let index = index as IriIndex;
                 short_literal_indexer
                     .index_to_str(index)
-                    .filter(|literal| literal.contains(value))
+                    .filter(|literal| rdf_core::contains_with_case(literal, value, case_sensitive))
                     .map(|_| index)
             })
             .collect();
@@ -61,28 +73,34 @@ impl RdfData {
                     .get_node_by_index(node_index as IriIndex)
                     .into_iter()
                     .flat_map(move |(_, node)| {
-                        node.properties.iter().filter_map(move |(property_index, literal)| {
-                            let found = match literal {
-                                Literal::StringShort(index) | Literal::LangShortString(_, index) => {
-                                    matching_short_indices.contains(index)
-                                }
-                                Literal::String(span)
-                                | Literal::LangString(_, span)
-                                | Literal::TypedString(_, span) => {
-                                    indexers.literal_cache.get_str(*span).contains(value)
-                                }
-                                Literal::NoValue() => false,
-                            };
-                            found.then_some(SearchResult {
-                                node_index: node_index as IriIndex,
-                                found_property_index: *property_index,
-                            })
-                        })
+                        node.properties.iter().enumerate().filter_map(
+                            move |(value_index, (property_index, literal))| {
+                                let found = match literal {
+                                    Literal::StringShort(index) | Literal::LangShortString(_, index) => {
+                                        matching_short_indices.contains(index)
+                                    }
+                                    Literal::String(span)
+                                    | Literal::LangString(_, span)
+                                    | Literal::TypedString(_, span) => rdf_core::contains_with_case(
+                                        indexers.literal_cache.get_str(*span),
+                                        value,
+                                        case_sensitive,
+                                    ),
+                                    Literal::NoValue() => false,
+                                };
+                                found.then_some(SearchResult {
+                                    node_index: node_index as IriIndex,
+                                    found_property_index: *property_index,
+                                    found_value_index: value_index,
+                                })
+                            },
+                        )
                     })
             })
             .collect();
 
-        results.sort_unstable_by_key(|result| (result.node_index, result.found_property_index));
+        results
+            .sort_unstable_by_key(|result| (result.node_index, result.found_property_index, result.found_value_index));
         results.dedup_by_key(|result| (result.node_index, result.found_property_index));
         results
     }
@@ -364,8 +382,9 @@ mod tests {
             NObject {
                 types: Vec::new(),
                 properties: vec![
+                    (short_property, Literal::String(non_matching_span)),
                     (short_property, Literal::StringShort(short_index)),
-                    (short_property, Literal::StringShort(short_index)),
+                    (short_property, Literal::String(matching_span)),
                     (lang_short_property, Literal::LangShortString(0, short_index)),
                     (string_property, Literal::String(matching_span)),
                     (lang_string_property, Literal::LangString(0, matching_span)),
@@ -380,33 +399,53 @@ mod tests {
             },
         );
 
-        let results = rdf_data.search_nodes("needle");
+        let results = rdf_data.search_nodes("needle", true);
 
         assert_eq!(
             results,
             vec![
                 SearchResult {
                     node_index,
-                    found_property_index: short_property
+                    found_property_index: short_property,
+                    found_value_index: 1,
                 },
                 SearchResult {
                     node_index,
-                    found_property_index: lang_short_property
+                    found_property_index: lang_short_property,
+                    found_value_index: 3,
                 },
                 SearchResult {
                     node_index,
-                    found_property_index: string_property
+                    found_property_index: string_property,
+                    found_value_index: 4,
                 },
                 SearchResult {
                     node_index,
-                    found_property_index: lang_string_property
+                    found_property_index: lang_string_property,
+                    found_value_index: 5,
                 },
                 SearchResult {
                     node_index,
-                    found_property_index: typed_string_property
+                    found_property_index: typed_string_property,
+                    found_value_index: 6,
                 },
             ]
         );
-        assert!(rdf_data.search_nodes("").is_empty());
+        assert_eq!(
+            results
+                .iter()
+                .map(|result| result.matched_value(&rdf_data.node_data))
+                .collect::<Vec<_>>(),
+            [
+                Some("short needle value"),
+                Some("short needle value"),
+                Some("long needle value"),
+                Some("long needle value"),
+                Some("long needle value"),
+            ]
+        );
+        assert_eq!(rdf_data.search_nodes("NEEDLE", false), results);
+        assert!(rdf_data.search_nodes("NEEDLE", true).is_empty());
+        assert!(rdf_data.search_nodes("", false).is_empty());
     }
 }

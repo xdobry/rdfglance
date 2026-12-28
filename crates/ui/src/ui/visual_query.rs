@@ -7,7 +7,7 @@ use egui_extras::StripBuilder;
 use rfd::FileDialog;
 
 use crate::{
-    IriIndex, RdfGlanceApp,
+    DisplayType, IriIndex, RdfGlanceApp,
     domain::{
         LabelContext, RdfData,
         graph_styles::NodeStyle,
@@ -15,12 +15,14 @@ use crate::{
         type_index::{InstanceColumnResize, TableContextMenu, TypeInstanceIndexView},
         visual_query::{
             AggregationType, DegreeDirection, DegreeFilter, DegreeOperator, PredicateAggregation, PredicateFilter,
-            QueryReference, TableQuery, TableQueryId, TableQueryView, VisualQueryView, query_instances_for_table_query,
+            QueryReference, ResultColumn, TableQuery, TableQueryId, TableQueryView, VisualQueryView,
+            query_instances_for_table_query,
         },
     },
     support::uitools::{ScrollBar, popup_at, primary_color},
     ui::{
         draw_node_label,
+        graph_view::{NeighborPos, update_layout_edges},
         statistics::show_value_statistics,
         style::{ICON_CLEAN_ALL, ICON_CLOSE, ICON_DELETE, ICON_EXPORT, ICON_LINK, ICON_REV_LINK, ICON_RUN},
         table_view::{CHAR_WIDTH, COLUMN_GAP, ROW_HIGHT, text_wrapped},
@@ -28,6 +30,8 @@ use crate::{
     uistate::{SystemMessage, actions::NodeAction, ref_selection::RefSelection},
 };
 use rdf_analytics::domain::type_index::{TypeInstanceIndex, ValueStatistics};
+
+use super::visual_query_grouping::group_query_column;
 
 const TABLE_V_GAP: f32 = 50.0;
 const TABLE_H_GAP: f32 = 50.0;
@@ -46,13 +50,23 @@ impl RdfGlanceApp {
                 }
             if let Some(selected_type) = self.ui_state.visual_query.selected_type_iri {
                 let mut export_csv = false;
+                let mut add_to_graph = false;
                 if let Ok(rdf_data) = self.rdf_data.read() {
-                    let rows_len = self.visual_query.query.len();
+                    let can_export = self.visual_query.query.len() > 0
+                        || (self.ui_state.visual_query.show_grouped_results
+                            && self.visual_query.query.grouped_result.is_some());
                     if let Some(table_query) = self.visual_query.query.root_table.as_mut() {
+                        let can_add_to_graph = self
+                            .visual_query
+                            .query
+                            .instances
+                            .iter()
+                            .any(|index| rdf_data.node_data.get_node_by_index(*index).is_some());
+                        let mut joined_rows = None;
                         ui.horizontal(|ui| {
                             let any_popup = Popup::is_any_open(ui.ctx());
                             let mut key_run = false;
-                            if !any_popup {
+                            if !any_popup && !self.ui_state.visual_query.grouping_open {
                                 ui.input(|i| {
                                     if i.key_pressed(Key::F5) {
                                         key_run = true;
@@ -62,26 +76,31 @@ impl RdfGlanceApp {
                             if (key_run || ui.button(concatcp!(ICON_RUN, " Run (F5)")).clicked())
                                 && let Some(type_data) =
                                     self.type_index.type_instance_index.types.get(&table_query.type_iri)
-                                {
-                                    (
-                                        self.visual_query.query.tables_pro_row,
-                                        self.visual_query.query.aggregations_pro_row,
-                                    ) = table_query.refresh_table_data();
-                                    let instances =
-                                        query_instances_for_table_query(type_data, table_query, &rdf_data.node_data);
-                                    self.visual_query.instance_view.pos = 0.0;
-                                    (
-                                        self.visual_query.query.instances,
-                                        self.visual_query.query.aggregated_values,
-                                    ) = table_query.compute_instances(&rdf_data.node_data, &instances);
-                                }
-                            if rows_len > 0 {
-                                ui.label(rows_len.to_string());
-                                if ui.button(concatcp!(ICON_EXPORT, " Export CSV")).clicked() {
-                                    export_csv = true;
-                                }
+                            {
+                                (
+                                    self.visual_query.query.tables_pro_row,
+                                    self.visual_query.query.aggregations_pro_row,
+                                ) = table_query.refresh_table_data();
+                                let instances =
+                                    query_instances_for_table_query(type_data, table_query, &rdf_data.node_data);
+                                self.visual_query.instance_view.pos = 0.0;
+                                joined_rows = Some(table_query.compute_instances(&rdf_data.node_data, &instances));
+                            }
+                            if can_export && ui.button(concatcp!(ICON_EXPORT, " Export CSV")).clicked() {
+                                export_csv = true;
+                            }
+                            if ui
+                                .add_enabled(can_add_to_graph, egui::Button::new("Add to Visual Graph"))
+                                .clicked()
+                            {
+                                add_to_graph = true;
                             }
                         });
+                        if let Some((instances, aggregated_values)) = joined_rows {
+                            self.visual_query.query.set_joined_rows(instances, aggregated_values);
+                            self.ui_state.visual_query.show_grouped_results = false;
+                            self.ui_state.visual_query.grouping_error = None;
+                        }
                     } else {
                         let label_context = LabelContext::new(
                             self.ui_state.display_language,
@@ -136,6 +155,10 @@ impl RdfGlanceApp {
                 }
                 if export_csv {
                     self.export_visual_query_dialog();
+                }
+                if add_to_graph {
+                    self.add_joined_query_to_graph();
+                    ui.ctx().request_repaint();
                 }
             }
         });
@@ -206,12 +229,44 @@ impl RdfGlanceApp {
             });
         });
 
-        let needed_len = if self.visual_query.query.tables_pro_row > 0 {
-            (self.visual_query.query.instances.len() / self.visual_query.query.tables_pro_row + 2) as f32 * ROW_HIGHT
-        } else {
-            (self.visual_query.query.aggregated_values.len() / self.visual_query.query.aggregations_pro_row + 2) as f32
-                * ROW_HIGHT
-        };
+        if self.visual_query.query.root_table.is_some() {
+            ui.horizontal(|ui| {
+                let label = if self.visual_query.query.grouping.is_some() {
+                    "Edit grouping"
+                } else {
+                    "Add grouping"
+                };
+                if ui.button(label).clicked() {
+                    self.ui_state.visual_query.grouping_open = true;
+                }
+                if let Some(result) = &self.visual_query.query.grouped_result {
+                    let selected = &mut self.ui_state.visual_query.show_grouped_results;
+                    ui.selectable_value(
+                        selected,
+                        false,
+                        format!("Joined rows: {}", self.visual_query.query.len()),
+                    );
+                    ui.selectable_value(selected, true, format!("Grouped results: {}", result.rows.len()));
+                } else {
+                    self.ui_state.visual_query.show_grouped_results = false;
+                    ui.label(format!("Joined rows: {}", self.visual_query.query.len()));
+                    if self.visual_query.query.grouping.is_some() {
+                        ui.add_enabled(false, egui::Button::new("Grouped results"))
+                            .on_disabled_hover_text("Run grouping to show grouped results.");
+                    }
+                }
+            });
+        }
+        if self.ui_state.visual_query.show_grouped_results && self.visual_query.query.grouped_result.is_some() {
+            self.ui_state.screenshot_content_rect = Some(ui.available_rect_before_wrap().intersect(ui.clip_rect()));
+            self.show_grouped_query_result(ui, &mut node_action);
+            self.show_query_grouping_dialog(ui.ctx());
+            return node_action;
+        }
+        if self.ui_state.visual_query.grouped_column_menu.take().is_some() {
+            Popup::close_id(ui.ctx(), ui.make_persistent_id("grouped_query_column_menu"));
+        }
+        let needed_len = (self.visual_query.query.len() + 2) as f32 * ROW_HIGHT;
         let a_height = ui.available_height();
         StripBuilder::new(ui)
             .size(egui_extras::Size::remainder())
@@ -233,7 +288,44 @@ impl RdfGlanceApp {
                     ));
                 });
             });
+        self.show_query_grouping_dialog(ui.ctx());
         node_action
+    }
+
+    fn add_joined_query_to_graph(&mut self) {
+        let Ok(rdf_data) = self.rdf_data.read() else {
+            return;
+        };
+        let nodes: Vec<_> = self
+            .visual_query
+            .query
+            .instances
+            .iter()
+            .copied()
+            .filter(|index| rdf_data.node_data.get_node_by_index(*index).is_some())
+            .map(|index| (index, index))
+            .collect();
+        if nodes.is_empty() {
+            return;
+        }
+        let mut neighbors = NeighborPos::new();
+        if self
+            .visible_nodes
+            .add_many_with_limit(&nodes, usize::MAX, |(parent, node)| {
+                neighbors.insert(*parent, *node);
+            })
+        {
+            update_layout_edges(
+                &neighbors,
+                &mut self.visible_nodes,
+                &rdf_data.node_data,
+                &self.ui_state.hidden_predicates,
+            );
+            neighbors.create_undo(&mut self.visible_nodes);
+            self.visible_nodes
+                .start_layout(&self.persistent_data.config_data, &self.ui_state.hidden_predicates);
+        }
+        self.display_type = DisplayType::Graph;
     }
 
     pub fn show_query_result(&mut self, ui: &mut egui::Ui, node_action: &mut NodeAction) {
@@ -730,6 +822,11 @@ impl RdfGlanceApp {
                             }
                             TableContextMenu::QueryIriColumnMenu(_, table_idx) => {
                                 let mut close_menu = false;
+                                if ui.button("Group By").clicked() {
+                                    self.ui_state.visual_query.grouping_open =
+                                        group_query_column(&mut self.visual_query.query, table_idx, ResultColumn::Iri);
+                                    close_menu = true;
+                                }
                                 if ui.button("Hide Column").clicked() {
                                     if let Some(table) = self
                                         .visual_query
@@ -757,6 +854,13 @@ impl RdfGlanceApp {
                             }
                             TableContextMenu::QueryColumnMenu(_pos, predicate, table_idx) => {
                                 let mut close_menu = false;
+                                if ui.button("Group By").clicked() {
+                                    self.ui_state.visual_query.grouping_open =
+                                        group_query_column(&mut self.visual_query.query, table_idx, |table| {
+                                            ResultColumn::Property { table, predicate }
+                                        });
+                                    close_menu = true;
+                                }
                                 if ui.button("Hide Column").clicked() {
                                     if let Some(root_table) = self.visual_query.query.root_table.as_mut()
                                         && let Some(table) = root_table.table_mut(table_idx) {
@@ -883,7 +987,12 @@ impl RdfGlanceApp {
                 let mut wtr = csv::Writer::from_path(path).unwrap();
                 let store_res = self
                     .visual_query
-                    .export_csv(&mut wtr, &rdf_data.node_data, &label_context);
+                    .export_displayed_csv(
+                        &mut wtr,
+                        &rdf_data.node_data,
+                        &label_context,
+                        self.ui_state.visual_query.show_grouped_results,
+                    );
                 if let Err(e) = store_res {
                     self.system_message = SystemMessage::Error(format!("Can not export csv: {}", e));
                 }
@@ -899,7 +1008,12 @@ impl RdfGlanceApp {
             let mut wtr = csv::Writer::from_writer(buf);
             let store_res = self
                 .visual_query
-                .export_csv(&mut wtr, &rdf_data.node_data, &label_context);
+                .export_displayed_csv(
+                    &mut wtr,
+                    &rdf_data.node_data,
+                    &label_context,
+                    self.ui_state.visual_query.show_grouped_results,
+                );
             match store_res {
                 Err(e) => {
                     self.system_message = SystemMessage::Error(format!("Can not export csv: {}", e));
@@ -1184,19 +1298,19 @@ pub fn show_query_table_details(
         if let Some(table_query) = root_table.table_by_id_mut(selected_table) {
             let table_view = table_views.get_mut(&table_query.id).unwrap();
             ui.horizontal(|ui| {
-                if ui.add_enabled(has_output, egui::Button::new("hide all")).clicked() {
-                    table_view.show_iri = false;
-                    for column_desc in table_view.visible_predicates.iter_mut() {
-                        column_desc.visible = false;
-                    }
-                }
-                if ui.add_enabled(has_output, egui::Button::new("show all")).clicked() {
+                if ui.add_enabled(has_output, egui::Button::new("Show all properties")).clicked() {
                     table_view.show_iri = has_instance_output;
                     for column_desc in table_view.visible_predicates.iter_mut() {
                         column_desc.visible = true;
                     }
                 }
-                if ui.small_button("add degree").clicked() {
+                if ui.add_enabled(has_output, egui::Button::new("Hide all properties")).clicked() {
+                    table_view.show_iri = false;
+                    for column_desc in table_view.visible_predicates.iter_mut() {
+                        column_desc.visible = false;
+                    }
+                }
+                if ui.small_button("Add degree filter").clicked() {
                     table_query.degree_filters.push(DegreeFilter {
                         direction: DegreeDirection::Total,
                         predicate: None,
@@ -1206,7 +1320,7 @@ pub fn show_query_table_details(
                 }
             });
             let mut add_filter: Option<IriIndex> = None;
-            let mut add_aggregation: Option<IriIndex> = None;
+            let add_aggregation: Option<IriIndex> = None;
             ui.add_enabled(
                 has_instance_output,
                 egui::Checkbox::new(&mut table_view.show_iri, "IRI"),
@@ -1228,13 +1342,16 @@ pub fn show_query_table_details(
                         .any(|f| f.predicate_iri == column_desc.predicate_index)
                         && ui.button("Add Filter").clicked() {
                             add_filter = Some(column_desc.predicate_index);
-                        }
+                        } 
+                    // Disable the old kind of aggregation in ui only first. The user should be not confused here
+                    /*
                     if ui
                         .add_enabled(has_output, egui::Button::new("Add Aggregation"))
                         .clicked()
                     {
                         add_aggregation = Some(column_desc.predicate_index);
                     }
+                     */
                 });
             }
             if let Some(predicate_iri) = add_filter {
@@ -1589,6 +1706,216 @@ mod tests {
     }
 
     #[test]
+    fn add_to_visual_graph_uses_joined_rows_and_preserves_existing_graph() {
+        use crate::uistate::layout::NodeCommand;
+
+        let context = egui::Context::default();
+        let mut app = RdfGlanceApp::new(None, Vec::new());
+        app.display_type = DisplayType::VisualQuery;
+        app.visible_nodes.lock_layout = true;
+        app.persistent_data.config_data.max_visible_nodes = 1;
+        let (first, second, third, existing, predicate) = {
+            let mut data = app.rdf_data.write().unwrap();
+            let nodes = &mut data.node_data;
+            let first = nodes.get_node_index_or_insert("ex:first", false);
+            let second = nodes.get_node_index_or_insert("ex:second", false);
+            let third = nodes.get_node_index_or_insert("ex:third", false);
+            let existing = nodes.get_node_index_or_insert("ex:existing", false);
+            let predicate = nodes.get_predicate_index("ex:related");
+            nodes
+                .get_node_by_index_mut(first)
+                .unwrap()
+                .1
+                .references
+                .push((predicate, second));
+            nodes
+                .get_node_by_index_mut(second)
+                .unwrap()
+                .1
+                .reverse_references
+                .push((predicate, first));
+            (first, second, third, existing, predicate)
+        };
+        assert!(app.visible_nodes.add_by_index(existing));
+        assert!(app.visible_nodes.add_by_index(first));
+        let root = app.visual_query.allocate_table_id();
+        app.visual_query.query.root_table = Some(TableQuery {
+            id: root,
+            ..Default::default()
+        });
+        app.visual_query.table_views.insert(root, TableQueryView::default());
+        app.ui_state.visual_query.selected_type_iri = Some(0);
+        app.visual_query.query.tables_pro_row = 2;
+        app.visual_query.query.set_joined_rows(Vec::new(), Vec::new());
+        app.visual_query.query.grouped_result = Some(crate::domain::visual_query::GroupedQueryResult {
+            columns: vec![],
+            rows: vec![vec![]],
+        });
+        app.ui_state.visual_query.show_grouped_results = true;
+
+        let frame = |app: &mut RdfGlanceApp, events| {
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 700.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| app.show_visual_query(ui));
+                },
+            );
+            output.textures_delta.clear();
+            let mut add_button = None;
+            let mut export_button = None;
+            for clipped in output.shapes {
+                if let egui::Shape::Text(text) = clipped.shape {
+                    if text.galley.job.text == "Add to Visual Graph" {
+                        add_button = Some(text.visual_bounding_rect().center());
+                    } else if text.galley.job.text.ends_with(" Export CSV") {
+                        export_button = Some(text.visual_bounding_rect().center());
+                    }
+                }
+            }
+            (add_button.unwrap(), export_button)
+        };
+        let click = |app: &mut RdfGlanceApp, pos| {
+            let event = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(app, vec![egui::Event::PointerMoved(pos), event(true)]);
+            frame(app, vec![event(false)]);
+        };
+
+        let button = frame(&mut app, vec![]).0;
+        click(&mut app, button);
+        assert_eq!(app.display_type, DisplayType::VisualQuery);
+        assert_eq!(app.visible_nodes.nodes.read().unwrap().len(), 2);
+
+        app.visual_query
+            .query
+            .set_joined_rows(vec![first, second, first, third], Vec::new());
+        app.visual_query.query.grouped_result = Some(Default::default());
+        app.ui_state.visual_query.show_grouped_results = true;
+        let (button, export) = frame(&mut app, vec![]);
+        assert!(export.unwrap().x < button.x);
+        click(&mut app, button);
+        assert_eq!(app.display_type, DisplayType::Graph);
+        let nodes = app.visible_nodes.nodes.read().unwrap();
+        assert_eq!(
+            nodes.iter().map(|node| node.node_index).collect::<Vec<_>>(),
+            vec![first, second, third, existing]
+        );
+        let edges = app.visible_nodes.edges.read().unwrap();
+        assert_eq!(edges.len(), 1);
+        assert_eq!(
+            (
+                nodes[edges[0].from].node_index,
+                nodes[edges[0].to].node_index,
+                edges[0].predicate
+            ),
+            (first, second, predicate)
+        );
+        drop(edges);
+        drop(nodes);
+        assert_eq!(app.visible_nodes.undo_stack.len(), 3);
+        match app.visible_nodes.undo_stack.last().unwrap() {
+            NodeCommand::AddElements(added) => {
+                let mut added = added.clone();
+                added.sort_unstable();
+                assert_eq!(added, vec![second, third]);
+            }
+            _ => panic!("expected a single add-nodes undo command"),
+        }
+        app.add_joined_query_to_graph();
+        assert_eq!(app.visible_nodes.undo_stack.len(), 3);
+        assert_eq!(app.visible_nodes.edges.read().unwrap().len(), 1);
+        app.visible_nodes
+            .undo(&app.persistent_data.config_data, &app.ui_state.hidden_predicates);
+        assert_eq!(app.visible_nodes.nodes.read().unwrap().len(), 2);
+        assert!(app.visible_nodes.edges.read().unwrap().is_empty());
+        app.visible_nodes
+            .redo(&app.persistent_data.config_data, &app.ui_state.hidden_predicates);
+        assert_eq!(app.visible_nodes.nodes.read().unwrap().len(), 4);
+        assert_eq!(app.visible_nodes.edges.read().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn running_grouping_selects_grouped_results_and_joined_rows_remain_available() {
+        use crate::domain::visual_query::{QueryAggregation, ResultAggregate};
+
+        let context = egui::Context::default();
+        let mut app = RdfGlanceApp::new(None, Vec::new());
+        app.ui_state.visual_query.selected_type_iri = Some(0);
+        let id = app.visual_query.allocate_table_id();
+        app.visual_query.query.root_table = Some(TableQuery {
+            id,
+            ..Default::default()
+        });
+        app.visual_query.table_views.insert(id, TableQueryView::default());
+        app.visual_query.query.tables_pro_row = 1;
+        app.visual_query.query.set_joined_rows(Vec::new(), Vec::new());
+        app.visual_query.query.grouping = Some(QueryAggregation {
+            aggregates: vec![ResultAggregate::CountRows],
+            ..Default::default()
+        });
+
+        let mut frame = |events| {
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 700.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| app.show_visual_query(ui));
+                },
+            );
+            output.textures_delta.clear();
+            let text: HashMap<_, _> = output
+                .shapes
+                .into_iter()
+                .filter_map(|clipped| match clipped.shape {
+                    egui::Shape::Text(text) => {
+                        Some((text.galley.job.text.clone(), text.visual_bounding_rect().center()))
+                    }
+                    _ => None,
+                })
+                .collect();
+            (text, app.ui_state.visual_query.show_grouped_results)
+        };
+        let event = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut click = |pos| {
+            frame(vec![egui::Event::PointerMoved(pos), event(pos, true)]);
+            frame(vec![event(pos, false)]);
+            frame(vec![])
+        };
+
+        let (text, _) = click(Pos2::ZERO);
+        let (text, _) = click(text["Edit grouping"]);
+        let (text, grouped) = click(text["Run grouping"]);
+        assert!(grouped);
+        assert!(text.contains_key("Grouped results: 1"));
+        assert!(text.contains_key("0"));
+        assert!(text.keys().any(|label| label.ends_with(" Export CSV")));
+
+        let (text, grouped) = click(text["Joined rows: 0"]);
+        assert!(!grouped);
+        assert!(!text.contains_key("0"));
+        assert!(!text.keys().any(|label| label.ends_with(" Export CSV")));
+        let (text, grouped) = click(text["Grouped results: 1"]);
+        assert!(grouped);
+        assert!(text.contains_key("0"));
+    }
+
+    #[test]
     fn dragging_iri_header_separator_resizes_only_that_query_table() {
         let context = egui::Context::default();
         let mut app = RdfGlanceApp::new(None, Vec::new());
@@ -1710,7 +2037,7 @@ mod tests {
             frame(vec![event(false)]);
             frame(vec![])
         };
-        shapes = click(&shapes, "add degree");
+        shapes = click(&shapes, "Add degree filter");
         shapes = click(&shapes, "Total: all references");
         shapes = click(&shapes, "Out: ex:knows");
         shapes = click(&shapes, ">=");

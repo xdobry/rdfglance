@@ -1,6 +1,13 @@
 use eframe::egui::{Align, Area, Color32, Frame, Id, Key, Layout, Order, Pos2, Stroke, Style, Ui, vec2};
 use egui::{Popup, Rect, Response, Sense, Vec2, Widget};
 
+/// Ctrl+F, or Ctrl+Shift+F in the browser where Ctrl+F is taken.
+pub fn find_shortcut_pressed(ui: &Ui) -> bool {
+    ui.input(|i| {
+        i.modifiers.command && (!cfg!(target_arch = "wasm32") || i.modifiers.shift) && i.key_pressed(Key::F)
+    })
+}
+
 pub fn popup_at<R>(ui: &Ui, popup_id: Id, pos: Pos2, width: f32, add_contents: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     if Popup::is_id_open(ui.ctx(), popup_id) {
         let inner = Area::new(popup_id)

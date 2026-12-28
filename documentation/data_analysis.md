@@ -91,8 +91,8 @@
 
 - If Visual Query tools are available, use them for supported joins, filters,
   and aggregations. Derive each type and predicate from the profile and check
-  reference direction. Visual Query identifiers must use known prefixes, not
-  full IRIs. Use `query_info` to inspect columns and `query_get_range` to read
+  reference direction. Visual Query identifiers accept known prefixes or full
+  IRIs. Use `query_info` to inspect columns and `query_get_range` to read
   result rows in half-open ranges of at most 100. Verify the total and retrieved
   counts before drawing conclusions.
 - For example, `query_run` can find languages linked to a person by the
@@ -122,8 +122,9 @@
   ```
 
   The relationship runs from language to person, hence `is_outgoing: false`
-  when traversing from the person. Aggregations can count or summarize values;
-  check the connected schema for supported aggregation types and parameters.
+  when traversing from the person. Use `query_run_aggregate` to group the joined
+  rows, count distinct values, apply HAVING, and sort grouped results. Set
+  `use_aggregation_result` when reading or exporting the grouped result.
 - Before recommending a graph visualization, call `show_type_instances` for
   the relevant type. If working-graph tools are available, select nodes or type
   instances and expand relationships as needed; use `wg_info` to inspect the
@@ -272,11 +273,9 @@ User often want to find some overstanding nodes. Most importand, most central, m
 - So some instance set or joined table can be produced and exported to csv. The csv might be used in postprocessing to produce diagrams or another statistics with another tools.
 - Prefer csv export over raw export in mcp call for bigger data set or postprocessing of the data is planed
 
-> For grouping, distinct counts, or aggregations across joined tables, run an
-> ungrouped Visual Query that includes every grouping key and value needed.
-> Export the complete result with `query_export` rather than calculating from
-> a page of rows. Group by stable RDF IRIs or keys in the CSV, not by display
-> labels. Report the export scope and the local transformation separately.
+> Use `query_run_aggregate` for grouping, distinct counts, and aggregations
+> across joined tables. Group by stable RDF IRIs rather than display labels.
+> Export grouped rows with `query_export` and `use_aggregation_result: true`.
 > Confirm the destination before exporting; existing files can be overwritten.
 
 ## Interpreting Results

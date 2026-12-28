@@ -47,6 +47,7 @@ TOOLS_WITHOUT_SCREENSHOTS = [
 	"get_clustering_info",
 	"get_cluster_members",
 	"query_info",
+	"query_run_aggregate",
 	"query_reset",
 	"query_get_range",
 	"query_export",
@@ -824,54 +825,60 @@ def test_visual_query(client):
 	degree_rows = client.call_tool("query_get_range", {"from": 0, "to": degree_result["row_count"]})["rows"]
 	check([row[1] for row in degree_rows] == [label for _, label in expected], "Degree-filtered languages are not correctly sorted")
 
-	typing_query = client.call_tool("query_run", {
-		"query": {
-			"type_iri": "dbo:Typing",
-			"visible_predicates": [label_predicate],
-			"references": [{
-				"predicate": "dbp:typing",
-				"is_outgoing": False,
-				"table_query": {
-					"type_iri": language_type,
-					"visible_predicates": [label_predicate],
-					"aggregations": [
-						{"predicate_iri": label_predicate, "aggregation_type": "Count"},
-					],
-					"sorting": [[label_predicate, False]],
-				},
-			}],
-		},
-	})
-	check(typing_query["row_count"] > 0, "Expected typing categories in the aggregate query")
-	typing_rows = client.call_tool("query_get_range", {"from": 0, "to": typing_query["row_count"]})
-	typing_info = client.call_tool("query_info")
-	check(typing_info["columns"] == typing_rows["columns"], "Aggregated query_info columns differ from the table")
+	typing_query = {"type_iri": "dbo:Typing", "visible_predicates": [label_predicate], "show_iri": True,
+		"references": [{"predicate": "dbp:typing", "is_outgoing": False, "table_query": {
+			"type_iri": language_type, "visible_predicates": [label_predicate], "show_iri": True}}]}
+	aggregation = {
+		"group_by": [{"table_idx": 0, "predicate": "@id"}, {"table_idx": 0, "predicate": label_predicate}],
+		"aggregates": [{"operation": "count_rows"}, {"operation": "count_distinct", "column": {"table_idx": 1, "predicate": "@id"}}],
+		"having": [{"aggregate_index": 0, "operator": "gte", "value": "2"}],
+		"sorting": [{"column": 2, "order": "desc"}, {"column": 0, "order": "asc"}],
+	}
+	base = client.call_tool("query_run", {"query": typing_query})
+	check(base["row_count"] > 0 and base["aggregation_result"] is None, "Expected joined rows without aggregation")
+	expected = {}
+	for offset in range(0, base["row_count"], 100):
+		joined = client.call_tool("query_get_range", {"from": offset, "to": offset + 100})
+		for typing_iri, typing_label, language_iri, _ in joined["rows"]:
+			count, languages = expected.setdefault((typing_iri, typing_label), [0, set()])
+			expected[(typing_iri, typing_label)][0] = count + 1
+			languages.add(language_iri)
+	for tool, args in [("query_get_range", {"from": 0, "to": 1, "use_aggregation_result": True}),
+			("query_export", {"file_name": "unused.csv", "use_aggregation_result": True})]:
+		try:
+			client.call_tool(tool, args)
+		except RuntimeError as error:
+			check("aggregation result" in str(error), f"Unexpected missing aggregation error: {error}")
+		else:
+			raise RuntimeError(f"{tool} should reject a missing aggregation")
+	layout = client.call_tool("query_run_aggregate", aggregation)
+	check(layout["row_count"] > 1, "Expected multiple typing categories")
+	check(client.call_tool("query_info")["aggregation_result"] == layout, "query_info omitted grouped layout")
+	page = client.call_tool("query_get_range", {"from": 0, "to": 100, "use_aggregation_result": True})
+	check(page["aggregation_columns"] == layout["columns"] and not page["columns"], "Unexpected grouped columns")
+	counts = [int(row[2]) for row in page["rows"]]
+	check(counts == sorted(counts, reverse=True) and min(counts) >= 2, "HAVING or grouped sort failed")
+	expected_rows = [[iri, label, str(count), str(len(languages))]
+		for (iri, label), (count, languages) in expected.items() if count >= 2]
+	expected_rows.sort(key=lambda row: (-int(row[2]), row[0]))
+	check(page["rows"] == expected_rows, "Grouped counts or ordering differ from joined rows")
 	with tempfile.TemporaryDirectory() as temp_dir:
 		file_name = Path(temp_dir) / "aggregated_visual_query.csv"
-		client.call_tool("query_export", {"file_name": str(file_name)})
+		client.call_tool("query_export", {"file_name": str(file_name), "use_aggregation_result": True})
 		with file_name.open(encoding="utf-8", newline="") as csv_file:
-			headers = next(csv.reader(csv_file))
-		check(
-			len(headers) == len(typing_info["columns"]),
-			"Aggregated CSV columns differ from Visual Query column metadata",
-		)
-	label_column = {
-		"predicate": label_predicate,
-		"type": "dbo:Typing",
-		"aggregation": None,
-		"table_idx": 0,
-	}
-	check(label_column in typing_rows["columns"], "label column is missing")
-	aggregation_column = {
-		"predicate": label_predicate,
-		"type": language_type,
-		"aggregation": "Count",
-		"table_idx": 1,
-	}
-	check(aggregation_column in typing_rows["columns"], "aggregation column is missing")
-	aggregation_index = typing_rows["columns"].index(aggregation_column)
-	counts = [int(row[aggregation_index]) for row in typing_rows["rows"]]
-	check(counts == sorted(counts, reverse=True), "Aggregation sorting did not order counts descending")
+			csv_rows = list(csv.reader(csv_file))
+		check(csv_rows[1:] == page["rows"], "Grouped CSV differs from grouped range")
+	try:
+		client.call_tool("query_run_aggregate", {"aggregates": [{"operation": "count_rows"}], "sorting": [{"column": 9, "order": "asc"}]})
+	except RuntimeError:
+		pass
+	else:
+		raise RuntimeError("Invalid grouped sort should fail")
+	check(client.call_tool("query_info")["aggregation_result"] == layout, "Failed aggregation replaced previous result")
+	combined = client.call_tool("query_run", {"query": typing_query, "aggregation": aggregation})
+	check(combined["aggregation_result"] == layout, "Inline aggregation differs from second-step aggregation")
+	check(client.call_tool("query_get_range", {"from": 0, "to": 100, "use_aggregation_result": True})["rows"] == page["rows"], "Inline grouped rows differ")
+	check(client.call_tool("query_get_range", {"from": 0, "to": 1})["rows"], "Joined rows unavailable after grouping")
 
 	reset = client.call_tool("query_reset")
 	check("reset" in reset.lower(), "query_reset did not confirm the reset")

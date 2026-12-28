@@ -89,16 +89,17 @@ Rules:
 	cluster ID order. Grouped responses use groups instead of the flat values list.
 	Rankings use existing statistics for the whole working graph, not statistics
 	recomputed inside each cluster. Run missing algorithms first; reads do not compute.
-- Visual Query tools accept prefixed type and predicate IRIs only (for example
-	`dbo:ProgrammingLanguage` and `rdfs:label`); never send full IRIs.
+- Visual Query tools accept prefixed or full type and predicate IRIs (for example
+	`dbo:ProgrammingLanguage` and `rdfs:label`).
 - query_run validates and runs a Visual Query, then opens the visual_query view.
-    It is capable to create linked table between multiple types using object properties (normal and reverse) and also compute aggregations like COUNT, MAX, SUM on types and specific data properties.
+	It joins types through outgoing or incoming references and optionally groups
+	the joined rows using the top-level aggregation parameter.
 	Each query node may set instance_iris to a list of prefixed instance IRIs;
 	any listed IRI matches, an empty list matches none, and an omitted list does
 	not filter. It is AND-combined with other filters before aggregation.
 	A reference may set not_exists (default false) to keep only parent nodes for
 	which its entire nested query has no match. Negated subtrees have no output
-	columns and cannot contain sorting or aggregations. Absence means only that
+	columns and cannot contain sorting. Absence means only that
 	the loaded dataset contains no matching path.
 	Each query node may use degree_filters with the same fields and dataset-wide
 	semantics as show_type_instances; filters are combined with predicate_filters.
@@ -106,17 +107,19 @@ Rules:
 	like {"kind":"degree","direction":"in","predicate":"dbo:designer","order":"desc"}
 	and {"kind":"property","predicate":"rdfs:label","order":"asc"}. Omit the
 	degree predicate to count all object references. Keys are prioritized in order,
-	with parent nodes before child nodes. Degree sorting requires an instance
-	column and cannot sort an aggregation-only table; degree filters still apply
-	to nodes being aggregated. Degree values do not become output columns.
+	with parent nodes before child nodes. Degree values do not become output columns.
+	query_run_aggregate runs grouping on existing joined rows. Input columns use
+	zero-based table_idx and predicate (@id for instance IRI). Group by stable
+	IRIs when labels may collide. Aggregates include count_rows, count,
+	count_distinct, sum, avg, min and max; HAVING and sorted result columns are
+	supported. count_rows counts joined rows, including duplicates.
+	query_info returns aggregation_result layout and row_count when available.
 	Use query_info for its current structure and columns, query_get_range for
 	result rows, query_export with a file_name path to save the CSV, and
 	query_reset to clear it. An empty columns list means all columns; omitted
 	range columns use the query's selected columns. Ranges are half-open and
-	limited to 100 rows. For questions asking which entity has the most
-	connections to another entity, use a relationship path with aggregation;
-	for example, `person--designer-->programming_language(count(rdf:label))`
-	counts designed programming languages per person.
+	limited to 100 rows. Set use_aggregation_result to true for grouped ranges
+	or CSV export; grouped range metadata appears in aggregation_columns.
 - switch_display selects one of browse, graph, table, prefixes, configuration,
 	meta_graph, statistics, visual_query, or reference_resolver.
 - search performs a case-sensitive substring search with a global max_result limit. search_literals defaults to true; search_type_iris, search_predicate_iris, and search_instance_iris default to false. At least one must be true. Results have kind, stored iri, and label; literal and instance results include types and their type_labels, and literal results include property, property_label, and value. Labels use configured node labels or RDF labels, falling back to the shortened IRI. Instance results include named nodes, including untyped and unresolved nodes, but exclude blank nodes. Only literal results are displayed in Browse; an IRI-only search leaves the UI unchanged.

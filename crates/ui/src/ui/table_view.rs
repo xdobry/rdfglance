@@ -20,7 +20,7 @@ use crate::{
     domain::graph_styles::GVisualizationStyle,
     domain::prefix_manager::PrefixManager,
     domain::{LabelContext, LangIndex, NodeData},
-    support::uitools::{ScrollBar, popup_at, primary_color, strong_unselectable},
+    support::uitools::{ScrollBar, find_shortcut_pressed, popup_at, primary_color, strong_unselectable},
     ui::browse_view::show_references,
     ui::style::{ICON_CLOSE, ICON_FILTER, ICON_GRAPH},
     uistate::UIState,
@@ -49,6 +49,7 @@ impl TableContextMenu {
 pub const ROW_HIGHT: f32 = 17.0;
 pub const CHAR_WIDTH: f32 = 8.0;
 pub const COLUMN_GAP: f32 = 2.0;
+pub(super) const TABLES_UPPER_AREA_HEIGHT: f32 = 200.0;
 
 struct TypeDataView<'a> {
     type_data: &'a mut TypeData,
@@ -1079,7 +1080,7 @@ impl TypeInstanceIndexView {
                             &rdf_data.prefix_manager,
                             layout_data,
                             iri_display,
-                            200.0,
+                            TABLES_UPPER_AREA_HEIGHT,
                         );
                         if selected_type.is_some() {
                             self.selected_type = selected_type;
@@ -1217,15 +1218,14 @@ impl TypeInstanceIndexView {
                         let filter_immediately = type_data_view.type_data.instances.len() < IMMADIATE_FILTER_COUNT;
                         let text_edit = egui::TextEdit::singleline(&mut type_data_view.instance_view.instance_filter);
                         let text_edit_response = ui.add(text_edit);
-                        #[cfg(not(target_arch = "wasm32"))]
-                        if ui.ctx().input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
-                            text_edit_response.request_focus();
-                        }
-                        #[cfg(target_arch = "wasm32")]
                         if ui
-                            .ctx()
-                            .input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::F))
+                            .checkbox(&mut type_data_view.instance_view.instance_filter_case_sensitive, "Aa")
+                            .on_hover_text("case sensitive")
+                            .changed()
                         {
+                            table_action = TableAction::Filter;
+                        }
+                        if find_shortcut_pressed(ui) {
                             text_edit_response.request_focus();
                         }
                         text_has_focus = text_has_focus || text_edit_response.has_focus();
@@ -1448,6 +1448,7 @@ impl TypeInstanceIndexView {
                                             &type_data_view.instance_view.instance_filter,
                                             node_iri,
                                             &rdf_data.node_data.indexers,
+                                            type_data_view.instance_view.instance_filter_case_sensitive,
                                         ) {
                                             return true;
                                         }
@@ -1684,4 +1685,132 @@ enum TypeTableAction {
     SortByDataProps,
     SortByOutRef,
     SortByInRef,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        RdfGlanceApp,
+        domain::{Literal, NObject},
+    };
+
+    #[test]
+    fn row_filter_case_checkbox_reapplies_filter_to_iris_and_values() {
+        let context = egui::Context::default();
+        let mut app = RdfGlanceApp::new(None, Vec::new());
+        let (type_id, matching_nodes) = {
+            let mut data = app.rdf_data.write().unwrap();
+            let nodes = &mut data.node_data;
+            let type_id = nodes.get_type_index("ex:Type");
+            let property = nodes.get_predicate_index("ex:property");
+            let mut matches = Vec::new();
+            for (iri, value) in [
+                ("ex:first", "NEEDLE"),
+                ("ex:Needle-iri", "other"),
+                ("ex:third", "nothing"),
+            ] {
+                let value = nodes.indexers.literal_cache.push_str(value);
+                let id = nodes.put_node(
+                    iri,
+                    NObject {
+                        types: vec![type_id],
+                        properties: vec![(property, Literal::String(value))],
+                        references: Vec::new(),
+                        reverse_references: Vec::new(),
+                        has_subject: true,
+                        is_blank_node: false,
+                    },
+                );
+                if iri != "ex:third" {
+                    matches.push(id);
+                }
+            }
+            (type_id, matches)
+        };
+        {
+            let data = app.rdf_data.read().unwrap();
+            app.type_index.update(&data.node_data);
+        }
+        app.type_index.selected_type = Some(type_id);
+        app.type_index.instance_views.get_mut(&type_id).unwrap().instance_filter = "placeholder".into();
+
+        let frame = |app: &mut RdfGlanceApp, events| {
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 900.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let data = app.rdf_data.read().unwrap();
+                        app.type_index.display(
+                            ui,
+                            &data,
+                            &mut app.ui_state,
+                            &app.visualization_style,
+                            app.persistent_data.config_data.iri_display,
+                        );
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            let text: std::collections::HashMap<_, _> = output
+                .shapes
+                .into_iter()
+                .filter_map(|shape| match shape.shape {
+                    egui::Shape::Text(text) => {
+                        Some((text.galley.job.text.clone(), text.visual_bounding_rect().center()))
+                    }
+                    _ => None,
+                })
+                .collect();
+            text
+        };
+        let click = |app: &mut RdfGlanceApp, pos| {
+            let event = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(app, vec![egui::Event::PointerMoved(pos), event(true)]);
+            frame(app, vec![event(false)])
+        };
+        let text = frame(&mut app, vec![]);
+        click(&mut app, text["placeholder"]);
+        let modifiers = egui::Modifiers {
+            ctrl: true,
+            command: true,
+            ..Default::default()
+        };
+        let text = frame(
+            &mut app,
+            vec![
+                egui::Event::Key {
+                    key: egui::Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                },
+                egui::Event::Text("needle".into()),
+            ],
+        );
+        let view = &app.type_index.instance_views[&type_id];
+        assert!(!view.instance_filter_case_sensitive);
+        assert_eq!(view.filtered_instances, matching_nodes);
+
+        let checkbox = text["Aa"];
+        click(&mut app, checkbox);
+        let view = &app.type_index.instance_views[&type_id];
+        assert!(view.instance_filter_case_sensitive);
+        assert!(view.filtered_instances.is_empty());
+        click(&mut app, checkbox);
+        assert_eq!(
+            app.type_index.instance_views[&type_id].filtered_instances,
+            matching_nodes
+        );
+    }
 }

@@ -244,6 +244,7 @@ async fn query_run_transport_accepts_instance_lists_and_negated_references() {
             .send(Ok(rdf_glance_desktop_mcp::tool_api::VisualQueryRunResult {
                 row_count: 0,
                 columns: vec![],
+                aggregation_result: None,
             }))
             .unwrap();
     });

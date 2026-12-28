@@ -17,6 +17,73 @@ pub struct VisualQuery {
     pub aggregated_values: Vec<AggregatedValue>,
     pub tables_pro_row: usize,
     pub aggregations_pro_row: usize,
+    pub grouping: Option<QueryAggregation>,
+    pub grouped_result: Option<GroupedQueryResult>,
+    pub(crate) joined_rows_ready: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct QueryAggregation {
+    pub group_by: Vec<ResultColumn>,
+    pub aggregates: Vec<ResultAggregate>,
+    pub having: Vec<HavingFilter>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ResultColumn {
+    Iri(TableQueryId),
+    Property { table: TableQueryId, predicate: IriIndex },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResultAggregate {
+    CountRows,
+    Count(ResultColumn),
+    CountDistinct(ResultColumn),
+    Sum(ResultColumn),
+    Avg(ResultColumn),
+    Min(ResultColumn),
+    Max(ResultColumn),
+}
+
+#[derive(Default)]
+pub struct GroupedQueryResult {
+    pub columns: Vec<GroupedResultColumn>,
+    pub rows: Vec<Vec<GroupedResultValue>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupedResultColumn {
+    GroupKey(ResultColumn),
+    Aggregate(ResultAggregate),
+}
+
+#[derive(Clone, PartialEq)]
+pub enum GroupedResultValue {
+    Missing,
+    Iri(IriIndex),
+    Literal(Literal),
+    Int(i64),
+    Float(f64),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HavingFilter {
+    /// Zero-based index into `QueryAggregation::aggregates`.
+    pub aggregate_index: usize,
+    pub operator: HavingOperator,
+    /// Raw UI input, interpreted using the aggregate's result type during evaluation.
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HavingOperator {
+    Eq,
+    Ne,
+    Lt,
+    Lte,
+    Gt,
+    Gte,
 }
 
 #[derive(Default)]
@@ -167,6 +234,9 @@ impl Default for VisualQuery {
             aggregations_pro_row: 0,
             instances: Vec::new(),
             aggregated_values: Vec::new(),
+            grouping: None,
+            grouped_result: None,
+            joined_rows_ready: false,
         }
     }
 }
@@ -205,6 +275,7 @@ impl Default for PredicateAggregation {
 impl VisualQuery {
     pub fn clean(&mut self) {
         self.root_table = None;
+        self.grouping = None;
         self.clear_instances();
         self.tables_pro_row = 1;
         self.aggregations_pro_row = 0;
@@ -212,6 +283,15 @@ impl VisualQuery {
     pub fn clear_instances(&mut self) {
         self.instances.clear();
         self.aggregated_values.clear();
+        self.grouped_result = None;
+        self.joined_rows_ready = false;
+    }
+
+    pub fn set_joined_rows(&mut self, instances: Vec<IriIndex>, aggregated_values: Vec<AggregatedValue>) {
+        self.instances = instances;
+        self.aggregated_values = aggregated_values;
+        self.grouped_result = None;
+        self.joined_rows_ready = true;
     }
     pub fn sort_degree(
         &mut self,
@@ -1281,6 +1361,28 @@ mod tests {
     }
 
     #[test]
+    fn clearing_joined_rows_invalidates_grouped_results_but_preserves_grouping() {
+        let mut query = VisualQuery {
+            grouping: Some(QueryAggregation {
+                aggregates: vec![ResultAggregate::CountRows],
+                ..Default::default()
+            }),
+            grouped_result: Some(GroupedQueryResult {
+                columns: vec![GroupedResultColumn::Aggregate(ResultAggregate::CountRows)],
+                rows: vec![vec![GroupedResultValue::Int(1)]],
+            }),
+            ..Default::default()
+        };
+
+        query.clear_instances();
+        assert!(query.grouped_result.is_none());
+        assert!(query.grouping.is_some());
+
+        query.clean();
+        assert!(query.grouping.is_none());
+    }
+
+    #[test]
     fn visual_query_matches_untyped_subjects_and_reference_targets() {
         let mut data = NodeData::new();
         let typed_type = data.get_type_index("ex:Typed");
@@ -1444,6 +1546,7 @@ mod tests {
             aggregated_values,
             tables_pro_row,
             aggregations_pro_row,
+            ..Default::default()
         };
         query.sort_instances(0, label, &node_data, ValueTypes::empty(), true, language);
         let labels: Vec<_> = query

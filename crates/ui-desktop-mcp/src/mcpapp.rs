@@ -3,8 +3,9 @@ use egui::Ui;
 use rdf_analytics::domain::{
     type_index::{TypeData, ValueTypes},
     visual_query::{
-        DegreeFilter as QueryDegreeFilter, PredicateAggregation, PredicateFilter, QueryReference, TableQuery,
-        VisualQuery, node_degree, query_instances_for_table_query,
+        DegreeFilter as QueryDegreeFilter, GroupedResultColumn, HavingFilter, HavingOperator, PredicateFilter,
+        QueryAggregation, QueryReference, ResultAggregate, ResultColumn, TableQuery, VisualQuery, node_degree,
+        query_instances_for_table_query,
     },
 };
 use rdf_glance::domain::{
@@ -39,9 +40,11 @@ use crate::mcp::{
 use crate::tool_api::{
     DatasetProfile, Filter, InstanceQueryRangeResult, InstanceQueryResult, NodeInfo, NodePropertyInfo,
     NodeReferenceInfo, NumericValueStatistics, PredicateProfile, SearchNodeResult, SearchResultKind,
-    TypeInstanceColumn, TypeInstanceInfo, TypeInstancesValueStatistics, ValueFrequency, VisualQueryColumn,
-    VisualQueryInfo, VisualQueryRangeParams, VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult,
-    VisualQuerySort, VisualQuerySpec, dataset_profile_from_index,
+    TypeInstanceColumn, TypeInstanceInfo, TypeInstancesValueStatistics, ValueFrequency, VisualQueryAggregateColumn,
+    VisualQueryAggregationResult, VisualQueryAggregationSpec, VisualQueryColumn, VisualQueryGroupColumn,
+    VisualQueryHavingOperator, VisualQueryInfo, VisualQueryRangeParams, VisualQueryRangeResult,
+    VisualQueryResultAggregate, VisualQueryRunParams, VisualQueryRunResult, VisualQuerySort, VisualQuerySpec,
+    dataset_profile_from_index,
 };
 
 pub struct RdfGlanceMcpApp {
@@ -250,7 +253,8 @@ fn load_project_file(
         .rdf_data
         .read()
         .map_err(|_| "dataset lock is poisoned")?
-        .node_data.is_empty();
+        .node_data
+        .is_empty();
     if has_loaded_data && !parameters.replace_current {
         return Err("a dataset is already loaded; set replace_current to true to replace it".to_string());
     }
@@ -582,6 +586,9 @@ impl RdfGlanceMcpApp {
                     let result = self.run_visual_query(parameters, ctx.content_rect().width());
                     let _ = reply.send(result);
                 }
+                UiCommand::QueryRunAggregate { parameters, reply } => {
+                    let _ = reply.send(self.run_visual_query_aggregation(parameters));
+                }
                 UiCommand::QueryInfo { reply } => {
                     let _ = reply.send(self.visual_query_info());
                 }
@@ -590,8 +597,12 @@ impl RdfGlanceMcpApp {
                     self.visual_query_spec = None;
                     let _ = reply.send(Ok("Visual Query reset".to_string()));
                 }
-                UiCommand::QueryExport { file_name, reply } => {
-                    let _ = reply.send(self.export_visual_query(&file_name));
+                UiCommand::QueryExport {
+                    file_name,
+                    use_aggregation_result,
+                    reply,
+                } => {
+                    let _ = reply.send(self.export_visual_query(&file_name, use_aggregation_result));
                 }
                 UiCommand::QueryGetRange { parameters, reply } => {
                     let _ = reply.send(self.visual_query_range(&parameters));
@@ -647,6 +658,7 @@ impl RdfGlanceMcpApp {
                         Ok(matches) => {
                             if parameters.search_literals {
                                 self.my_app.search_string = parameters.search_text;
+                                self.my_app.search_case_sensitive = true;
                                 self.my_app.search_results = matches.iter().filter_map(|(_, result)| *result).collect();
                                 self.my_app.display_type = DisplayType::Browse;
                             }
@@ -746,10 +758,6 @@ enum QuerySort {
         value_type: ValueTypes,
         is_asc: bool,
     },
-    Aggregation {
-        aggregation_idx: usize,
-        is_asc: bool,
-    },
 }
 
 impl RdfGlanceMcpApp {
@@ -783,8 +791,7 @@ impl RdfGlanceMcpApp {
         visual_query.selected_table = Some(root.id);
         visual_query.query.tables_pro_row = tables_per_row;
         visual_query.query.aggregations_pro_row = aggregations_per_row;
-        visual_query.query.instances = instances;
-        visual_query.query.aggregated_values = aggregated_values;
+        visual_query.query.set_joined_rows(instances, aggregated_values);
         visual_query.query.root_table = Some(root);
         let root_table = visual_query
             .query
@@ -826,24 +833,64 @@ impl RdfGlanceMcpApp {
                     is_asc,
                     self.my_app.ui_state.display_language,
                 ),
-                QuerySort::Aggregation {
-                    aggregation_idx,
-                    is_asc,
-                } => visual_query.query.sort_aggr(aggregation_idx, is_asc),
             }
         }
 
+        if let Some(aggregation) = &parameters.aggregation {
+            run_grouping(&mut visual_query, aggregation, &rdf_data, &self.my_app)?;
+        }
         let selected_columns = query_value_columns(&visual_query, &rdf_data, true)?;
         let columns = selected_columns
             .iter()
             .map(|column| column.info.clone())
             .collect::<Vec<_>>();
         let row_count = visual_query.query.len();
+        let aggregation_result = grouped_result_layout(&visual_query.query, &rdf_data)?;
+        let state = &mut self.my_app.ui_state.visual_query;
+        state.show_grouped_results = aggregation_result.is_some();
+        state.grouping_error = None;
+        state.grouped_scroll_pos = 0.0;
+        state.grouped_scroll_drag = None;
+        state.grouped_column_widths.clear();
+        state.grouped_column_resize = None;
+        state.grouped_column_menu = None;
         self.my_app.visual_query = visual_query;
         self.my_app.ui_state.visual_query.selected_type_iri = Some(root_type);
         self.my_app.display_type = DisplayType::VisualQuery;
         self.visual_query_spec = Some(parameters.query);
-        Ok(VisualQueryRunResult { row_count, columns })
+        Ok(VisualQueryRunResult {
+            row_count,
+            columns,
+            aggregation_result,
+        })
+    }
+
+    fn run_visual_query_aggregation(
+        &mut self,
+        parameters: VisualQueryAggregationSpec,
+    ) -> Result<VisualQueryAggregationResult, String> {
+        if self.visual_query_spec.is_none() {
+            return Err("no Visual Query exists; query_run must be used first".to_string());
+        }
+        let rdf_data = self.my_app.rdf_data.read().map_err(|_| "no data lock".to_string())?;
+        run_grouping_with_context(
+            &mut self.my_app.visual_query,
+            &parameters,
+            &rdf_data,
+            &self.my_app.type_index.type_instance_index,
+            self.my_app.ui_state.display_language,
+        )?;
+        let layout = grouped_result_layout(&self.my_app.visual_query.query, &rdf_data)?
+            .ok_or_else(|| "aggregation result is unavailable".to_string())?;
+        let state = &mut self.my_app.ui_state.visual_query;
+        state.show_grouped_results = true;
+        state.grouping_error = None;
+        state.grouped_scroll_pos = 0.0;
+        state.grouped_scroll_drag = None;
+        state.grouped_column_widths.clear();
+        state.grouped_column_resize = None;
+        state.grouped_column_menu = None;
+        Ok(layout)
     }
 
     fn visual_query_info(&self) -> Result<VisualQueryInfo, String> {
@@ -860,6 +907,7 @@ impl RdfGlanceMcpApp {
             row_count: self.my_app.visual_query.query.len(),
             columns,
             query,
+            aggregation_result: grouped_result_layout(&self.my_app.visual_query.query, &rdf_data)?,
         })
     }
 
@@ -871,6 +919,41 @@ impl RdfGlanceMcpApp {
             return Err("no Visual Query exists; query_run must be used first".to_string());
         }
         let rdf_data = self.my_app.rdf_data.read().map_err(|_| "no data lock".to_string())?;
+        if parameters.use_aggregation_result {
+            if parameters.columns.as_ref().is_some_and(|columns| !columns.is_empty()) {
+                return Err("columns selection is not supported for aggregation results".to_string());
+            }
+            let result = self
+                .my_app
+                .visual_query
+                .query
+                .grouped_result
+                .as_ref()
+                .ok_or_else(|| "no aggregation result exists; run query_run_aggregate first".to_string())?;
+            let layout = grouped_result_layout(&self.my_app.visual_query.query, &rdf_data)?
+                .ok_or_else(|| "no aggregation result exists".to_string())?;
+            let from = parameters.from.min(result.rows.len());
+            let to = parameters
+                .to
+                .min(parameters.from.saturating_add(100))
+                .min(result.rows.len());
+            let rows = result.rows[from..to]
+                .iter()
+                .map(|row| {
+                    row.iter()
+                        .map(|value| {
+                            rdf_glance::integration::visual_query::grouped_value_text(value, &rdf_data.node_data)
+                                .into_owned()
+                        })
+                        .collect()
+                })
+                .collect();
+            return Ok(VisualQueryRangeResult {
+                columns: Vec::new(),
+                aggregation_columns: Some(layout.columns),
+                rows,
+            });
+        }
         let columns = match &parameters.columns {
             None => query_value_columns(&self.my_app.visual_query, &rdf_data, true)?,
             Some(requested) => {
@@ -884,6 +967,7 @@ impl RdfGlanceMcpApp {
         let rows = query_rows(&self.my_app, &rdf_data.node_data, &columns, from, to)?;
         Ok(VisualQueryRangeResult {
             columns: columns.into_iter().map(|column| column.info).collect(),
+            aggregation_columns: None,
             rows,
         })
     }
@@ -932,7 +1016,11 @@ impl RdfGlanceMcpApp {
             .get_index_opt(data_property)
             .filter(|predicate| type_data.properties.contains_key(predicate))
             .ok_or_else(|| format!("data property {data_property} does not exist in the current type instances"))?;
-        let type_data_view = self.my_app.type_index.instance_views.get(&type_index)
+        let type_data_view = self
+            .my_app
+            .type_index
+            .instance_views
+            .get(&type_index)
             .ok_or_else(|| "the selected type has no instance data".to_string())?;
         let statistics = type_data_view.calculate_value_statistics(&type_data, predicate_index, &rdf_data.node_data);
         let most_frequent_values = statistics
@@ -964,9 +1052,12 @@ impl RdfGlanceMcpApp {
         })
     }
 
-    fn export_visual_query(&self, file_name: &str) -> Result<String, String> {
+    fn export_visual_query(&self, file_name: &str, use_aggregation_result: bool) -> Result<String, String> {
         if self.visual_query_spec.is_none() {
             return Err("no Visual Query exists; query_run must be used first".to_string());
+        }
+        if use_aggregation_result && self.my_app.visual_query.query.grouped_result.is_none() {
+            return Err("no aggregation result exists; run query_run_aggregate first".to_string());
         }
         let rdf_data = self.my_app.rdf_data.read().map_err(|_| "no data lock".to_string())?;
         let mut writer = csv::Writer::from_path(file_name)
@@ -978,10 +1069,188 @@ impl RdfGlanceMcpApp {
         );
         self.my_app
             .visual_query
-            .export_csv(&mut writer, &rdf_data.node_data, &label_context)
+            .export_displayed_csv(&mut writer, &rdf_data.node_data, &label_context, use_aggregation_result)
             .map_err(|error| format!("could not export Visual Query CSV to '{file_name}': {error}"))?;
         Ok(file_name.to_string())
     }
+}
+
+fn grouping_column(
+    column: &VisualQueryGroupColumn,
+    query: &VisualQuery,
+    rdf_data: &RdfData,
+) -> Result<ResultColumn, String> {
+    let table = query
+        .root_table
+        .as_ref()
+        .and_then(|root| root.iter_tables().take(query.tables_pro_row).nth(column.table_idx))
+        .ok_or_else(|| format!("unknown joined table index {}", column.table_idx))?;
+    if column.predicate == "@id" {
+        Ok(ResultColumn::Iri(table.id))
+    } else {
+        Ok(ResultColumn::Property {
+            table: table.id,
+            predicate: resolve_query_predicate(&column.predicate, rdf_data)?,
+        })
+    }
+}
+
+fn grouping_aggregate(
+    aggregate: &VisualQueryResultAggregate,
+    query: &VisualQuery,
+    rdf_data: &RdfData,
+) -> Result<ResultAggregate, String> {
+    use VisualQueryResultAggregate as A;
+    Ok(match aggregate {
+        A::CountRows => ResultAggregate::CountRows,
+        A::Count { column } => ResultAggregate::Count(grouping_column(column, query, rdf_data)?),
+        A::CountDistinct { column } => ResultAggregate::CountDistinct(grouping_column(column, query, rdf_data)?),
+        A::Sum { column } => ResultAggregate::Sum(grouping_column(column, query, rdf_data)?),
+        A::Avg { column } => ResultAggregate::Avg(grouping_column(column, query, rdf_data)?),
+        A::Min { column } => ResultAggregate::Min(grouping_column(column, query, rdf_data)?),
+        A::Max { column } => ResultAggregate::Max(grouping_column(column, query, rdf_data)?),
+    })
+}
+
+fn run_grouping(
+    view: &mut VisualQueryView,
+    spec: &VisualQueryAggregationSpec,
+    data: &RdfData,
+    app: &RdfGlanceApp,
+) -> Result<(), String> {
+    run_grouping_with_context(
+        view,
+        spec,
+        data,
+        &app.type_index.type_instance_index,
+        app.ui_state.display_language,
+    )
+}
+
+fn run_grouping_with_context(
+    view: &mut VisualQueryView,
+    spec: &VisualQueryAggregationSpec,
+    data: &RdfData,
+    type_index: &rdf_analytics::domain::type_index::TypeInstanceIndex,
+    language: rdf_glance::domain::LangIndex,
+) -> Result<(), String> {
+    let query = &mut view.query;
+    let group_by = spec
+        .group_by
+        .iter()
+        .map(|column| grouping_column(column, query, data))
+        .collect::<Result<Vec<_>, _>>()?;
+    let aggregates = spec
+        .aggregates
+        .iter()
+        .map(|aggregate| grouping_aggregate(aggregate, query, data))
+        .collect::<Result<Vec<_>, _>>()?;
+    let column_count = group_by.len() + aggregates.len();
+    if let Some(sort) = spec.sorting.iter().find(|sort| sort.column >= column_count) {
+        return Err(format!("aggregation sort column {} is out of range", sort.column));
+    }
+    let having = spec
+        .having
+        .iter()
+        .map(|filter| HavingFilter {
+            aggregate_index: filter.aggregate_index,
+            operator: match filter.operator {
+                VisualQueryHavingOperator::Eq => HavingOperator::Eq,
+                VisualQueryHavingOperator::Ne => HavingOperator::Ne,
+                VisualQueryHavingOperator::Lt => HavingOperator::Lt,
+                VisualQueryHavingOperator::Lte => HavingOperator::Lte,
+                VisualQueryHavingOperator::Gt => HavingOperator::Gt,
+                VisualQueryHavingOperator::Gte => HavingOperator::Gte,
+            },
+            value: filter.value.clone(),
+        })
+        .collect();
+    let previous = query.grouping.replace(QueryAggregation {
+        group_by,
+        aggregates,
+        having,
+    });
+    if let Err(error) = query.run_grouping(&data.node_data, type_index, &data.prefix_manager, language) {
+        query.grouping = previous;
+        return Err(error);
+    }
+    let result = query.grouped_result.as_mut().expect("successful grouping has a result");
+    for sort in spec.sorting.iter().rev() {
+        rdf_glance::ui::visual_query_grouping::sort_grouped_result(
+            result,
+            sort.column,
+            matches!(sort.order, SortOrder::Asc),
+            &data.node_data,
+        );
+    }
+    Ok(())
+}
+
+fn grouped_result_layout(query: &VisualQuery, data: &RdfData) -> Result<Option<VisualQueryAggregationResult>, String> {
+    let Some(result) = &query.grouped_result else {
+        return Ok(None);
+    };
+    let root = query.root_table.as_ref().ok_or("aggregation result has no query")?;
+    let column_info = |column: ResultColumn| -> Result<VisualQueryGroupColumn, String> {
+        let (id, predicate) = match column {
+            ResultColumn::Iri(id) => (id, "@id".to_string()),
+            ResultColumn::Property { table, predicate } => {
+                let iri = data
+                    .node_data
+                    .get_predicate(predicate)
+                    .ok_or("invalid aggregation predicate")?;
+                (table, data.prefix_manager.get_prefixed(iri))
+            }
+        };
+        let table_idx = root
+            .iter_tables()
+            .take(query.tables_pro_row)
+            .position(|table| table.id == id)
+            .ok_or("aggregation result refers to an unavailable table")?;
+        Ok(VisualQueryGroupColumn { table_idx, predicate })
+    };
+    let aggregate_info = |aggregate: ResultAggregate| -> Result<VisualQueryResultAggregate, String> {
+        use VisualQueryResultAggregate as A;
+        Ok(match aggregate {
+            ResultAggregate::CountRows => A::CountRows,
+            ResultAggregate::Count(column) => A::Count {
+                column: column_info(column)?,
+            },
+            ResultAggregate::CountDistinct(column) => A::CountDistinct {
+                column: column_info(column)?,
+            },
+            ResultAggregate::Sum(column) => A::Sum {
+                column: column_info(column)?,
+            },
+            ResultAggregate::Avg(column) => A::Avg {
+                column: column_info(column)?,
+            },
+            ResultAggregate::Min(column) => A::Min {
+                column: column_info(column)?,
+            },
+            ResultAggregate::Max(column) => A::Max {
+                column: column_info(column)?,
+            },
+        })
+    };
+    let columns = result
+        .columns
+        .iter()
+        .map(|column| {
+            Ok(match *column {
+                GroupedResultColumn::GroupKey(column) => VisualQueryAggregateColumn::GroupKey {
+                    column: column_info(column)?,
+                },
+                GroupedResultColumn::Aggregate(aggregate) => VisualQueryAggregateColumn::Aggregate {
+                    aggregate: aggregate_info(aggregate)?,
+                },
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(Some(VisualQueryAggregationResult {
+        row_count: result.rows.len(),
+        columns,
+    }))
 }
 
 fn build_visual_query(
@@ -1042,23 +1311,6 @@ fn build_visual_query(
         })
         .collect::<Result<Vec<_>, String>>()?;
 
-    let aggregations = spec
-        .aggregations
-        .iter()
-        .map(|aggregation| {
-            let predicate_index = resolve_query_predicate(&aggregation.predicate_iri, rdf_data)?;
-            if !type_data.properties.contains_key(&predicate_index) {
-                return Err(format!(
-                    "predicate {} is not a property of type {}",
-                    aggregation.predicate_iri, spec.type_iri
-                ));
-            }
-            Ok(PredicateAggregation {
-                predicate_iri: predicate_index,
-                aggregation_type: aggregation.aggregation_type,
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
     let visible_predicate_indices = spec
         .visible_predicates
         .iter()
@@ -1157,7 +1409,6 @@ fn build_visual_query(
         TableQueryView {
             show_iri: spec.show_iri.unwrap_or_else(|| type_data.properties.is_empty()),
             visible_predicates,
-            aggregation_widths: vec![150.0; aggregations.len()],
             ..Default::default()
         },
     );
@@ -1169,14 +1420,13 @@ fn build_visual_query(
         predicate_filters,
         degree_filters,
         references,
-        aggregations,
         ..Default::default()
     })
 }
 
 fn validate_existence_query(spec: &VisualQuerySpec) -> Result<(), String> {
-    if !spec.sorting.is_empty() || !spec.aggregations.is_empty() {
-        return Err("sorting and aggregations are not supported inside a not_exists query".to_string());
+    if !spec.sorting.is_empty() {
+        return Err("sorting is not supported inside a not_exists query".to_string());
     }
     for reference in &spec.references {
         validate_existence_query(&reference.table_query)?;
@@ -1232,40 +1482,19 @@ fn collect_query_sorting(
             continue;
         }
         let predicate_index = resolve_query_predicate(predicate_iri, rdf_data)?;
-        let aggregation_indices = table
-            .aggregations
-            .iter()
-            .enumerate()
-            .filter(|(_, aggregation)| aggregation.predicate_iri == predicate_index)
-            .map(|(offset, _)| table.aggregation_index + offset)
-            .collect::<Vec<_>>();
-        match aggregation_indices.as_slice() {
-            [aggregation_idx] => sorting.push(QuerySort::Aggregation {
-                aggregation_idx: *aggregation_idx,
-                is_asc,
-            }),
-            [] if table.row_index < query.tables_pro_row => {
-                let value_type = query.value_type(table.row_index, predicate_index, type_index);
-                sorting.push(QuerySort::Instance {
-                    table_idx: table.row_index,
-                    predicate: predicate_index,
-                    value_type,
-                    is_asc,
-                });
-            }
-            [] => {
-                return Err(format!(
-                    "cannot sort table {} by {} because it has no matching instance or aggregation column",
-                    table.row_index, predicate_iri
-                ));
-            }
-            _ => {
-                return Err(format!(
-                    "cannot sort table {} by {} because multiple aggregation columns use that predicate",
-                    table.row_index, predicate_iri
-                ));
-            }
+        if table.row_index >= query.tables_pro_row {
+            return Err(format!(
+                "cannot sort table {} because it has no instance column",
+                table.row_index
+            ));
         }
+        let value_type = query.value_type(table.row_index, predicate_index, type_index);
+        sorting.push(QuerySort::Instance {
+            table_idx: table.row_index,
+            predicate: predicate_index,
+            value_type,
+            is_asc,
+        });
     }
     for (reference_spec, reference_table) in spec.references.iter().zip(&table.references) {
         if reference_spec.not_exists {
@@ -1594,7 +1823,7 @@ fn search_results(
     }
     let node_data = &rdf_data.node_data;
     if parameters.search_literals {
-        for result in rdf_data.search_nodes(&parameters.search_text) {
+        for result in rdf_data.search_nodes(&parameters.search_text, true) {
             let (iri, _) = node_data
                 .get_node_by_index(result.node_index)
                 .ok_or_else(|| format!("search result node {} is unavailable", result.node_index))?;
@@ -1829,7 +2058,9 @@ fn type_instance_info(type_index_view: &TypeInstanceIndexView, rdf_data: &RdfDat
         .instance_views
         .get(&selected_type)
         .ok_or("the selected type has no table view")?;
-    let type_data_view = type_index_view.instance_views.get(&selected_type)
+    let type_data_view = type_index_view
+        .instance_views
+        .get(&selected_type)
         .ok_or_else(|| "the selected type has no instance data".to_string())?;
     let selected_node = instance_view
         .selected_idx
@@ -2167,7 +2398,7 @@ mod tests {
         mcp::{LoadDataDirectoryParams, UiCommand},
         tool_api::{VisualQueryFilter, VisualQueryRunParams},
     };
-    use rdf_glance::domain::visual_query::{AggregationType, FilterType};
+    use rdf_glance::domain::visual_query::FilterType;
     use std::path::PathBuf;
 
     #[test]
@@ -2333,7 +2564,6 @@ mod tests {
             degree_filters: Vec::new(),
             predicate_filters: Vec::new(),
             references: Vec::new(),
-            aggregations: Vec::new(),
         });
         let mut empty_app = RdfGlanceApp::new(None, vec![]);
         load_project_file(
@@ -2424,6 +2654,7 @@ mod tests {
         mcp_app
             .run_visual_query(
                 VisualQueryRunParams {
+                    aggregation: None,
                     query: VisualQuerySpec {
                         type_iri: "dbo:ProgrammingLanguage".into(),
                         instance_iris: None,
@@ -2433,7 +2664,6 @@ mod tests {
                         degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
                         references: Vec::new(),
-                        aggregations: Vec::new(),
                     },
                 },
                 1200.0,
@@ -2544,12 +2774,14 @@ mod tests {
                 }],
                 degree_filters: vec![],
                 references: vec![],
-                aggregations: vec![],
             };
             let (reply, result_rx) = oneshot::channel();
             ui_tx
                 .blocking_send(UiCommand::QueryRun {
-                    parameters: VisualQueryRunParams { query },
+                    parameters: VisualQueryRunParams {
+                        aggregation: None,
+                        query,
+                    },
                     reply,
                 })
                 .unwrap();
@@ -2736,6 +2968,64 @@ mod tests {
     }
 
     #[test]
+    fn visual_query_grouping_validates_and_preserves_previous_result() {
+        let data_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
+        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
+        let mut app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
+        app.my_app.load_ttl(data_path.to_str().unwrap(), true);
+        app.my_app.join_load(false);
+        let aggregation = serde_json::json!({
+            "group_by": [{"table_idx": 0, "predicate": "rdfs:label"}],
+            "aggregates": [{"operation": "count_rows"}, {"operation": "count_distinct", "column": {"table_idx": 0, "predicate": "@id"}}],
+            "sorting": [{"column": 1, "order": "desc"}]
+        });
+        assert!(
+            app.run_visual_query_aggregation(serde_json::from_value(aggregation.clone()).unwrap())
+                .is_err()
+        );
+        let parameters = serde_json::from_value(serde_json::json!({
+            "query": {"type_iri": "dbo:ProgrammingLanguage", "instance_iris": ["dbr:PL360"]},
+            "aggregation": aggregation
+        }))
+        .unwrap();
+        let result = app.run_visual_query(parameters, 1200.0).unwrap();
+        let layout = result.aggregation_result.unwrap();
+        assert_eq!(layout.row_count, 1);
+        let params: VisualQueryRangeParams = serde_json::from_value(serde_json::json!({
+            "from": 0, "to": 1000, "use_aggregation_result": true
+        }))
+        .unwrap();
+        let rows = app.visual_query_range(&params).unwrap().rows;
+        assert_eq!(rows, vec![vec!["PL360", "1", "1"]]);
+        for invalid in [
+            serde_json::json!({"aggregates": []}),
+            serde_json::json!({"aggregates": [{"operation": "sum", "column": {"table_idx": 0, "predicate": "@id"}}]}),
+            serde_json::json!({"aggregates": [{"operation": "count_rows"}], "having": [{"aggregate_index": 1, "operator": "eq", "value": "1"}]}),
+            serde_json::json!({"aggregates": [{"operation": "count_rows"}], "sorting": [{"column": 1, "order": "asc"}]}),
+            serde_json::json!({"aggregates": [{"operation": "count", "column": {"table_idx": 9, "predicate": "@id"}}]}),
+        ] {
+            assert!(
+                app.run_visual_query_aggregation(serde_json::from_value(invalid).unwrap())
+                    .is_err()
+            );
+            assert_eq!(
+                app.visual_query_info().unwrap().aggregation_result,
+                Some(layout.clone())
+            );
+            assert_eq!(app.visual_query_range(&params).unwrap().rows, rows);
+        }
+        let empty = serde_json::from_value(serde_json::json!({
+            "query": {"type_iri": "dbo:ProgrammingLanguage", "instance_iris": []},
+            "aggregation": {"aggregates": [{"operation": "count_rows"}]}
+        }))
+        .unwrap();
+        let result = app.run_visual_query(empty, 1200.0).unwrap();
+        assert_eq!(result.row_count, 0);
+        assert_eq!(app.visual_query_range(&params).unwrap().rows, vec![vec!["0"]]);
+    }
+
+    #[test]
     fn visual_query_tools_run_read_export_and_reset_results() {
         let data_path =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
@@ -2746,7 +3036,7 @@ mod tests {
         let missing_query_export_path = std::env::temp_dir().join("rdf-glance-query-export-no-query.csv");
         assert!(
             mcp_app
-                .export_visual_query(missing_query_export_path.to_str().unwrap())
+                .export_visual_query(missing_query_export_path.to_str().unwrap(), false)
                 .unwrap_err()
                 .contains("query_run")
         );
@@ -2763,7 +3053,6 @@ mod tests {
                 filter_value: "Rust".to_string(),
             }],
             references: Vec::new(),
-            aggregations: Vec::new(),
         };
         let column = VisualQueryColumn {
             predicate: "rdfs:label".to_string(),
@@ -2780,7 +3069,10 @@ mod tests {
         let (reply, result_rx) = oneshot::channel();
         ui_tx
             .blocking_send(UiCommand::QueryRun {
-                parameters: VisualQueryRunParams { query: query.clone() },
+                parameters: VisualQueryRunParams {
+                    aggregation: None,
+                    query: query.clone(),
+                },
                 reply,
             })
             .unwrap();
@@ -2808,6 +3100,7 @@ mod tests {
         ui_tx
             .blocking_send(UiCommand::QueryGetRange {
                 parameters: VisualQueryRangeParams {
+                    use_aggregation_result: false,
                     from: 0,
                     to: 10,
                     columns: Some(vec![full_iri_column]),
@@ -2833,6 +3126,7 @@ mod tests {
         ui_tx
             .blocking_send(UiCommand::QueryExport {
                 file_name: export_file_name.clone(),
+                use_aggregation_result: false,
                 reply,
             })
             .unwrap();
@@ -2856,58 +3150,6 @@ mod tests {
     }
 
     #[test]
-    fn visual_query_returns_aggregate_rows() {
-        let data_path =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
-        let (ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
-        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
-        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
-        mcp_app.my_app.join_load(false);
-
-        let result = mcp_app
-            .run_visual_query(
-                VisualQueryRunParams {
-                    query: VisualQuerySpec {
-                        type_iri: "dbo:ProgrammingLanguage".to_string(),
-                        instance_iris: None,
-                        visible_predicates: Vec::new(),
-                        show_iri: None,
-                        sorting: Vec::new(),
-                        degree_filters: Vec::new(),
-                        predicate_filters: Vec::new(),
-                        references: Vec::new(),
-                        aggregations: vec![crate::tool_api::VisualQueryAggregation {
-                            predicate_iri: "rdfs:label".to_string(),
-                            aggregation_type: AggregationType::Count,
-                        }],
-                    },
-                },
-                1200.0,
-            )
-            .unwrap();
-        assert_eq!(result.row_count, 1);
-        assert_eq!(
-            result.columns,
-            vec![VisualQueryColumn {
-                predicate: "rdfs:label".to_string(),
-                type_iri: "dbo:ProgrammingLanguage".to_string(),
-                aggregation: Some(AggregationType::Count),
-                table_idx: 0,
-            }]
-        );
-        let range = mcp_app
-            .visual_query_range(&VisualQueryRangeParams {
-                from: 0,
-                to: 1,
-                columns: None,
-            })
-            .unwrap();
-        assert_eq!(range.rows.len(), 1);
-        assert!(range.rows[0][0].parse::<usize>().unwrap() > 0);
-        drop(ui_tx);
-    }
-
-    #[test]
     fn visual_query_applies_spec_sorting_after_computing_rows() {
         let data_path =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
@@ -2919,6 +3161,7 @@ mod tests {
         mcp_app
             .run_visual_query(
                 VisualQueryRunParams {
+                    aggregation: None,
                     query: VisualQuerySpec {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
                         instance_iris: None,
@@ -2928,7 +3171,6 @@ mod tests {
                         degree_filters: Vec::new(),
                         predicate_filters: Vec::new(),
                         references: Vec::new(),
-                        aggregations: Vec::new(),
                     },
                 },
                 1200.0,
@@ -2936,6 +3178,7 @@ mod tests {
             .unwrap();
         let range = mcp_app
             .visual_query_range(&VisualQueryRangeParams {
+                use_aggregation_result: false,
                 from: 0,
                 to: 100,
                 columns: None,
@@ -3000,6 +3243,7 @@ mod tests {
         assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
         let range = mcp_app
             .visual_query_range(&VisualQueryRangeParams {
+                use_aggregation_result: false,
                 from: 0,
                 to: 10,
                 columns: None,
@@ -3013,18 +3257,6 @@ mod tests {
         assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 0);
 
         nested["query"]["references"][0]["table_query"]["instance_iris"] = serde_json::json!(["dbr:PL360"]);
-        nested["query"]["references"][0]["table_query"]["aggregations"] =
-            serde_json::json!([{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}]);
-        let parameters = serde_json::from_value(nested).unwrap();
-        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
-        let range = mcp_app
-            .visual_query_range(&VisualQueryRangeParams {
-                from: 0,
-                to: 10,
-                columns: None,
-            })
-            .unwrap();
-        assert_eq!(range.rows, vec![vec!["Niklaus Wirth", "1"]]);
     }
 
     #[test]
@@ -3074,6 +3306,7 @@ mod tests {
         assert_eq!(mcp_app.visual_query_info().unwrap().query, expected);
         let range = mcp_app
             .visual_query_range(&VisualQueryRangeParams {
+                use_aggregation_result: false,
                 from: 0,
                 to: 10,
                 columns: Some(vec![]),
@@ -3082,6 +3315,7 @@ mod tests {
         assert!(range.columns.iter().all(|column| column.type_iri == "dbo:Person"));
         let range = mcp_app
             .visual_query_range(&VisualQueryRangeParams {
+                use_aggregation_result: false,
                 from: 0,
                 to: 10,
                 columns: None,
@@ -3100,20 +3334,6 @@ mod tests {
                 .contains_key(&root.references[0].table_query.id)
         );
 
-        request["query"]["aggregations"] =
-            serde_json::json!([{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}]);
-        let parameters = serde_json::from_value(request.clone()).unwrap();
-        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
-        let range = mcp_app
-            .visual_query_range(&VisualQueryRangeParams {
-                from: 0,
-                to: 10,
-                columns: None,
-            })
-            .unwrap();
-        assert_eq!(range.rows, vec![vec!["1"]]);
-
-        request["query"]["aggregations"] = serde_json::json!([]);
         request["query"]["instance_iris"] = serde_json::json!(["dbr:Niklaus_Wirth"]);
         request["query"]["references"][0]["table_query"]["references"] = serde_json::json!([{
             "predicate": "dbp:typing", "table_query": {"type_iri": "dbo:Typing", "instance_iris": ["dbr:Dynamic_type"]}
@@ -3160,6 +3380,7 @@ mod tests {
         assert_eq!(result.columns.len(), 2);
         let range = mcp_app
             .visual_query_range(&VisualQueryRangeParams {
+                use_aggregation_result: false,
                 from: 0,
                 to: 10,
                 columns: None,
@@ -3192,49 +3413,8 @@ mod tests {
             "Niklaus Wirth".into();
         let parameters = serde_json::from_value(request.clone()).unwrap();
         assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 0);
-        request["query"]["references"][0]["table_query"]["aggregations"] =
-            serde_json::json!([{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}]);
-        let parameters = serde_json::from_value(request).unwrap();
-        assert!(
-            mcp_app
-                .run_visual_query(parameters, 1200.0)
-                .unwrap_err()
-                .contains("not_exists")
-        );
-    }
-
-    #[test]
-    fn visual_query_not_exists_filters_before_child_aggregation() {
-        let data_path =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
-        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
-        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
-        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
-        mcp_app.my_app.join_load(false);
-        let mut request = serde_json::json!({"query": {
-            "type_iri": "dbo:Person", "instance_iris": ["dbr:Niklaus_Wirth"], "visible_predicates": ["rdfs:label"],
-            "references": [{"predicate": "dbo:designer", "is_outgoing": false, "table_query": {
-                "type_iri": "dbo:ProgrammingLanguage", "instance_iris": ["dbr:PL360"],
-                "aggregations": [{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}],
-                "references": [{"predicate": "dbp:typing", "not_exists": true, "table_query": {
-                    "type_iri": "dbo:Typing", "instance_iris": ["dbr:Dynamic_type"]
-                }}]
-            }}]
-        }});
-        let parameters = serde_json::from_value(request.clone()).unwrap();
-        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 1);
-        let range = mcp_app
-            .visual_query_range(&VisualQueryRangeParams {
-                from: 0,
-                to: 10,
-                columns: None,
-            })
-            .unwrap();
-        assert_eq!(range.rows, vec![vec!["Niklaus Wirth", "1"]]);
-        request["query"]["references"][0]["table_query"]["references"][0]["table_query"]["instance_iris"] =
-            serde_json::json!(["dbr:Static_type"]);
-        let parameters = serde_json::from_value(request).unwrap();
-        assert_eq!(mcp_app.run_visual_query(parameters, 1200.0).unwrap().row_count, 0);
+        request["query"]["references"][0]["table_query"]["aggregations"] = serde_json::json!([]);
+        assert!(serde_json::from_value::<VisualQueryRunParams>(request).is_err());
     }
 
     #[test]
@@ -3326,71 +3506,6 @@ mod tests {
     }
 
     #[test]
-    fn visual_query_degree_sort_keeps_aggregations_aligned() {
-        let data_path =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
-        let (_ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
-        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
-        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
-        mcp_app.my_app.join_load(false);
-        let parameters: VisualQueryRunParams = serde_json::from_value(serde_json::json!({"query": {
-            "type_iri": "dbo:Person", "visible_predicates": ["rdfs:label"],
-            "sorting": [{"kind": "degree", "direction": "in", "predicate": "dbo:designer", "order": "desc"}],
-            "references": [{"predicate": "dbo:designer", "is_outgoing": false, "table_query": {
-                "type_iri": "dbo:ProgrammingLanguage", "degree_filters": [{"direction": "out", "predicate": "dbo:influencedBy", "operator": "gte", "value": 2}],
-                "aggregations": [{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}]
-            }}]
-        }})).unwrap();
-        let result = mcp_app.run_visual_query(parameters, 1200.0).unwrap();
-        assert!(result.row_count > 1);
-        let rdf_data = mcp_app.my_app.rdf_data.read().unwrap();
-        let designer = resolve_query_predicate("dbo:designer", &rdf_data).unwrap();
-        let influenced = resolve_query_predicate("dbo:influencedBy", &rdf_data).unwrap();
-        let label = resolve_query_predicate("rdfs:label", &rdf_data).unwrap();
-        let language_type = resolve_query_type("dbo:ProgrammingLanguage", &rdf_data).unwrap();
-        let query = &mcp_app.my_app.visual_query.query;
-        let mut previous_degree = usize::MAX;
-        for (person_index, aggregated) in query.instances.iter().zip(&query.aggregated_values) {
-            let person = rdf_data.node_data.get_node_by_index(*person_index).unwrap().1;
-            let degree = person
-                .reverse_references
-                .iter()
-                .filter(|(predicate, _)| *predicate == designer)
-                .count();
-            assert!(previous_degree >= degree);
-            previous_degree = degree;
-            let expected: usize = person
-                .reverse_references
-                .iter()
-                .filter(|(predicate, _)| *predicate == designer)
-                .filter_map(|(_, node_index)| rdf_data.node_data.get_node_by_index(*node_index))
-                .filter(|(_, node)| {
-                    node.types.contains(&language_type)
-                        && node
-                            .references
-                            .iter()
-                            .filter(|(predicate, _)| *predicate == influenced)
-                            .count()
-                            >= 2
-                })
-                .map(|(_, node)| {
-                    node.properties
-                        .iter()
-                        .filter(|(predicate, _)| *predicate == label)
-                        .count()
-                })
-                .sum();
-            assert_eq!(
-                aggregated
-                    .to_display_str(&rdf_data.node_data.indexers)
-                    .parse::<usize>()
-                    .unwrap(),
-                expected
-            );
-        }
-    }
-
-    #[test]
     fn visual_query_rejects_invalid_degree_predicates_and_aggregate_sorts() {
         let data_path =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
@@ -3419,86 +3534,6 @@ mod tests {
         }}))
         .unwrap();
         assert!(mcp_app.run_visual_query(parameters, 1200.0).is_ok());
-
-        let parameters = serde_json::from_value(serde_json::json!({"query": {
-            "type_iri": "dbo:ProgrammingLanguage",
-            "aggregations": [{"predicate_iri": "rdfs:label", "aggregation_type": "Count"}],
-            "sorting": [{"kind": "degree", "direction": "total", "order": "desc"}]
-        }}))
-        .unwrap();
-        assert!(
-            mcp_app
-                .run_visual_query(parameters, 1200.0)
-                .unwrap_err()
-                .contains("no instance column")
-        );
-    }
-
-    #[test]
-    fn visual_query_sorts_aggregation_columns() {
-        let data_path =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample-rdf-data/programming_languages.ttl");
-        let (ui_tx, ui_rx) = tokio::sync::mpsc::channel(1);
-        let mut mcp_app = RdfGlanceMcpApp::new(None, vec![], ui_rx, Arc::new(RwLock::new(DatasetProfile::default())));
-        mcp_app.my_app.load_ttl(data_path.to_str().unwrap(), true);
-        mcp_app.my_app.join_load(false);
-
-        mcp_app
-            .run_visual_query(
-                VisualQueryRunParams {
-                    query: VisualQuerySpec {
-                        type_iri: "dbo:Typing".to_string(),
-                        instance_iris: None,
-                        visible_predicates: vec!["rdfs:label".to_string()],
-                        show_iri: None,
-                        sorting: Vec::new(),
-                        degree_filters: Vec::new(),
-                        predicate_filters: Vec::new(),
-                        references: vec![crate::tool_api::VisualQueryReference {
-                            predicate: "dbp:typing".to_string(),
-                            table_query: Box::new(VisualQuerySpec {
-                                type_iri: "dbo:ProgrammingLanguage".to_string(),
-                                instance_iris: None,
-                                visible_predicates: vec!["rdfs:label".to_string()],
-                                show_iri: None,
-                                sorting: vec![VisualQuerySort::Column(("rdfs:label".to_string(), false))],
-                                degree_filters: Vec::new(),
-                                predicate_filters: Vec::new(),
-                                references: Vec::new(),
-                                aggregations: vec![crate::tool_api::VisualQueryAggregation {
-                                    predicate_iri: "rdfs:label".to_string(),
-                                    aggregation_type: AggregationType::Count,
-                                }],
-                            }),
-                            is_outgoing: false,
-                            not_exists: false,
-                        }],
-                        aggregations: Vec::new(),
-                    },
-                },
-                1200.0,
-            )
-            .unwrap();
-        let range = mcp_app
-            .visual_query_range(&VisualQueryRangeParams {
-                from: 0,
-                to: 100,
-                columns: None,
-            })
-            .unwrap();
-        let aggregation_column = range
-            .columns
-            .iter()
-            .position(|column| column.aggregation == Some(AggregationType::Count))
-            .unwrap();
-        let counts = range
-            .rows
-            .iter()
-            .map(|row| row[aggregation_column].parse::<usize>().unwrap())
-            .collect::<Vec<_>>();
-        assert!(counts.len() > 1);
-        assert!(counts.windows(2).all(|pair| pair[0] >= pair[1]));
-        drop(ui_tx);
     }
 
     #[test]
@@ -3513,6 +3548,7 @@ mod tests {
         mcp_app
             .run_visual_query(
                 VisualQueryRunParams {
+                    aggregation: None,
                     query: VisualQuerySpec {
                         type_iri: "dbo:Person".to_string(),
                         instance_iris: None,
@@ -3532,12 +3568,10 @@ mod tests {
                                 degree_filters: Vec::new(),
                                 predicate_filters: Vec::new(),
                                 references: Vec::new(),
-                                aggregations: Vec::new(),
                             }),
                             is_outgoing: false,
                             not_exists: false,
                         }],
-                        aggregations: Vec::new(),
                     },
                 },
                 1200.0,
@@ -3565,6 +3599,7 @@ mod tests {
         let result = mcp_app
             .run_visual_query(
                 VisualQueryRunParams {
+                    aggregation: None,
                     query: VisualQuerySpec {
                         type_iri: "dbo:ProgrammingLanguage".to_string(),
                         instance_iris: None,
@@ -3584,12 +3619,10 @@ mod tests {
                                 degree_filters: Vec::new(),
                                 predicate_filters: Vec::new(),
                                 references: Vec::new(),
-                                aggregations: Vec::new(),
                             }),
                             is_outgoing: true,
                             not_exists: false,
                         }],
-                        aggregations: Vec::new(),
                     },
                 },
                 1200.0,
@@ -3688,6 +3721,7 @@ mod tests {
             assert_eq!(mcp_app.visual_query_info().unwrap().columns, result.columns);
             let range = mcp_app
                 .visual_query_range(&VisualQueryRangeParams {
+                    use_aggregation_result: false,
                     from: 0,
                     to: result.row_count,
                     columns: Some(vec![result.columns[1].clone()]),
@@ -3735,6 +3769,7 @@ mod tests {
         let result = mcp_app
             .run_visual_query(
                 VisualQueryRunParams {
+                    aggregation: None,
                     query: VisualQuerySpec {
                         type_iri: "urn:test:Person".to_string(),
                         instance_iris: Some(vec!["urn:test:Alice".to_string()]),
@@ -3748,7 +3783,6 @@ mod tests {
                             filter_value: "Alice".to_string(),
                         }],
                         references: Vec::new(),
-                        aggregations: Vec::new(),
                     },
                 },
                 1200.0,
@@ -3773,6 +3807,7 @@ mod tests {
         assert_eq!(defaults.columns[0].predicate, "@id");
         let range = mcp_app
             .visual_query_range(&VisualQueryRangeParams {
+                use_aggregation_result: false,
                 from: 0,
                 to: 1,
                 columns: None,

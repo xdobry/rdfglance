@@ -26,7 +26,8 @@ use crate::mcpapp::ViewContext;
 use crate::tool_api::{
     DATASET_PROFILE_RESOURCE_URI, DatasetProfile, DatasetSummary, Filter, InstanceQueryRangeResult,
     InstanceQueryResult, NodeInfo, SearchNodeResult, TypeInstanceInfo, TypeInstancesValueStatistics, TypeProfile,
-    VisualQueryInfo, VisualQueryRangeParams, VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult,
+    VisualQueryAggregationResult, VisualQueryAggregationSpec, VisualQueryInfo, VisualQueryRangeParams,
+    VisualQueryRangeResult, VisualQueryRunParams, VisualQueryRunResult,
 };
 use crate::working_graph::{
     AddTypeInstancesParams, AlgorithmParams, ClusterMembersResult, ClusteringInfo, ExpandParams, FindNodesParams,
@@ -221,6 +222,9 @@ pub struct TakeScreenShotParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct QueryExportParams {
     pub file_name: String,
+    #[serde(default)]
+    #[schemars(description = "Export the aggregation result instead of joined rows. Defaults to false.")]
+    pub use_aggregation_result: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, JsonSchema, Serialize)]
@@ -669,6 +673,10 @@ pub enum UiCommand {
         parameters: VisualQueryRunParams,
         reply: oneshot::Sender<Result<VisualQueryRunResult, String>>,
     },
+    QueryRunAggregate {
+        parameters: VisualQueryAggregationSpec,
+        reply: oneshot::Sender<Result<VisualQueryAggregationResult, String>>,
+    },
     QueryInfo {
         reply: oneshot::Sender<Result<VisualQueryInfo, String>>,
     },
@@ -677,6 +685,7 @@ pub enum UiCommand {
     },
     QueryExport {
         file_name: String,
+        use_aggregation_result: bool,
         reply: oneshot::Sender<Result<String, String>>,
     },
     QueryGetRange {
@@ -1632,7 +1641,7 @@ impl MyMcpServer {
     }
 
     #[tool(
-        description = "Run a Visual Query using prefixed IRIs when available, or full IRIs otherwise. Each query node accepts instance_iris, data-property and dataset-wide degree filters. A reference can set not_exists to exclude matches of its entire nested query. Set sorting to ordered [predicate or @id, is_asc] pairs or kind-tagged property/degree keys. Set visible_predicates to select data columns; omit it or use an empty list for all. Set show_iri to include the instance IRI column (@id); this defaults to true for types without data properties."
+        description = "Run a Visual Query using prefixed or full IRIs and optionally aggregate its joined rows using aggregation. Each query node supports instance_iris, data-property and dataset-wide degree filters, references, and ordered property/degree sorting; set not_exists for negated references. visible_predicates selects data columns (empty means all); show_iri includes @id and defaults to true for types without properties. Use table_idx and predicate (@id for IRI) to identify aggregation input columns. Old per-table aggregations are not supported."
     )]
     async fn query_run(
         &self,
@@ -1652,7 +1661,30 @@ impl MyMcpServer {
         ))
     }
 
-    #[tool(description = "Get the current Visual Query, its result columns, and row count")]
+    #[tool(
+        description = "Aggregate the existing joined Visual Query rows without rerunning the query. Supports group_by, aggregates, HAVING filters and ordered result-column sorting. Replaces the previous aggregation result."
+    )]
+    async fn query_run_aggregate(
+        &self,
+        Parameters(parameters): Parameters<VisualQueryAggregationSpec>,
+    ) -> Result<Json<VisualQueryAggregationResult>, McpError> {
+        let (reply, receiver) = oneshot::channel();
+        self.ui_tx
+            .send(UiCommand::QueryRunAggregate { parameters, reply })
+            .await
+            .map_err(|_| McpError::internal_error("egui application is no longer running", None))?;
+        self.egui_ctx.request_repaint();
+        Ok(Json(
+            receiver
+                .await
+                .map_err(|_| McpError::internal_error("egui did not respond", None))?
+                .map_err(|error| McpError::internal_error(error, None))?,
+        ))
+    }
+
+    #[tool(
+        description = "Get the current Visual Query, joined result layout and row count, and aggregation result layout and row count if available."
+    )]
     async fn query_info(&self) -> Result<Json<VisualQueryInfo>, McpError> {
         let (reply, receiver) = oneshot::channel();
         self.ui_tx
@@ -1684,7 +1716,9 @@ impl MyMcpServer {
         ))
     }
 
-    #[tool(description = "Export the current Visual Query result as CSV to file_name and return the saved path")]
+    #[tool(
+        description = "Export the joined Visual Query result as CSV. Set use_aggregation_result to true to export the aggregation result instead; errors if unavailable."
+    )]
     async fn query_export(
         &self,
         Parameters(parameters): Parameters<QueryExportParams>,
@@ -1693,6 +1727,7 @@ impl MyMcpServer {
         self.ui_tx
             .send(UiCommand::QueryExport {
                 file_name: parameters.file_name,
+                use_aggregation_result: parameters.use_aggregation_result,
                 reply,
             })
             .await
@@ -1707,7 +1742,7 @@ impl MyMcpServer {
     }
 
     #[tool(
-        description = "Get a Visual Query result range [from, to), limited to 100 rows. Column objects use predicate, type, optional aggregation, and table_idx fields. Omit columns to return the query's visible columns, or pass an empty list to return all columns."
+        description = "Get a Visual Query result range [from, to), limited to 100 rows. By default reads joined rows: omit columns for visible columns or pass [] for all. Set use_aggregation_result to true to read grouped rows and aggregation_columns; columns selection is not supported for grouped rows. Errors if aggregation is unavailable."
     )]
     async fn query_get_range(
         &self,

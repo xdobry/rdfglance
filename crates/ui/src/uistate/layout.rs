@@ -315,9 +315,18 @@ impl SortedNodeLayout {
         config: &Config,
         inserted_callback: impl FnMut(&(IriIndex, IriIndex)),
     ) -> bool {
+        self.add_many_with_limit(values, config.max_visible_nodes, inserted_callback)
+    }
+
+    pub(crate) fn add_many_with_limit(
+        &mut self,
+        values: &[(IriIndex, IriIndex)],
+        max_nodes: usize,
+        inserted_callback: impl FnMut(&(IriIndex, IriIndex)),
+    ) -> bool {
         self.stop_layout();
         let index_to_add = if let Ok(nodes) = self.nodes.read() {
-            if nodes.len() >= config.max_visible_nodes {
+            if nodes.len() >= max_nodes {
                 return false;
             }
             // First filter the list only for nodes that are not already in the layout
@@ -331,9 +340,9 @@ impl SortedNodeLayout {
                 .collect();
             index_to_add.sort_unstable_by_key(|a| a.1);
             index_to_add.dedup_by(|a, b| a.1 == b.1);
-            if index_to_add.len() + nodes.len() > config.max_visible_nodes {
+            if index_to_add.len() > max_nodes - nodes.len() {
                 tracing::info!("Truncating nodes to add to visual graph for reaching the configured display limit");
-                index_to_add.truncate(config.max_visible_nodes - nodes.len());
+                index_to_add.truncate(max_nodes - nodes.len());
             }
             index_to_add.iter().for_each(inserted_callback);
             index_to_add

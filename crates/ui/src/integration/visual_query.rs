@@ -1,12 +1,98 @@
-use std::io;
+use std::{borrow::Cow, io};
 
 use crate::{
     IriIndex,
     domain::{
         LabelContext, NodeData,
-        visual_query::{AggregatedValue, AggregationType, VisualQueryView},
+        visual_query::{
+            AggregatedValue, AggregationType, GroupedResultColumn, GroupedResultValue, ResultAggregate, ResultColumn,
+            VisualQueryView,
+        },
     },
 };
+
+pub(crate) struct GroupingTable {
+    pub label: String,
+    pub columns: Vec<(ResultColumn, String)>,
+}
+
+pub(crate) fn grouping_tables(view: &VisualQueryView, nodes: &NodeData, labels: &LabelContext) -> Vec<GroupingTable> {
+    let Some(root) = &view.query.root_table else {
+        return Vec::new();
+    };
+    root.iter_tables()
+        .take_while(|table| table.aggregations.is_empty())
+        .enumerate()
+        .map(|(index, table)| {
+            let type_name = nodes.type_display(table.type_iri, labels, &nodes.indexers);
+            let mut columns = vec![(ResultColumn::Iri(table.id), "IRI".into())];
+            if let Some(view) = view.table_views.get(&table.id) {
+                columns.extend(view.visible_predicates.iter().map(|column| {
+                    let predicate = column.predicate_index;
+                    (
+                        ResultColumn::Property {
+                            table: table.id,
+                            predicate,
+                        },
+                        nodes
+                            .predicate_display(predicate, labels, &nodes.indexers)
+                            .as_str()
+                            .to_owned(),
+                    )
+                }));
+            }
+            GroupingTable {
+                label: format!("{} (table {})", type_name.as_str(), index + 1),
+                columns,
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn column_label(column: ResultColumn, tables: &[GroupingTable]) -> String {
+    tables
+        .iter()
+        .find_map(|table| {
+            let (_, name) = table.columns.iter().find(|(key, _)| *key == column)?;
+            Some(format!("{} - {name}", table.label))
+        })
+        .unwrap_or_else(|| "Unavailable column".to_string())
+}
+
+pub(crate) fn aggregate_parts(aggregate: ResultAggregate) -> (&'static str, Option<ResultColumn>) {
+    match aggregate {
+        ResultAggregate::CountRows => ("Count rows", None),
+        ResultAggregate::Count(column) => ("Count", Some(column)),
+        ResultAggregate::CountDistinct(column) => ("Count distinct", Some(column)),
+        ResultAggregate::Sum(column) => ("Sum", Some(column)),
+        ResultAggregate::Avg(column) => ("Average", Some(column)),
+        ResultAggregate::Min(column) => ("Minimum", Some(column)),
+        ResultAggregate::Max(column) => ("Maximum", Some(column)),
+    }
+}
+
+pub(crate) fn grouped_column_label(column: GroupedResultColumn, tables: &[GroupingTable]) -> String {
+    match column {
+        GroupedResultColumn::GroupKey(key) => column_label(key, tables),
+        GroupedResultColumn::Aggregate(aggregate) => {
+            let (name, column) = aggregate_parts(aggregate);
+            match column {
+                Some(column) => format!("{name} ({})", column_label(column, tables)),
+                None => name.to_string(),
+            }
+        }
+    }
+}
+
+pub fn grouped_value_text<'a>(value: &'a GroupedResultValue, nodes: &'a NodeData) -> Cow<'a, str> {
+    match value {
+        GroupedResultValue::Missing => Cow::Borrowed(""),
+        GroupedResultValue::Iri(id) => Cow::Borrowed(nodes.get_node_by_index(*id).map_or("", |(iri, _)| iri.as_ref())),
+        GroupedResultValue::Literal(literal) => Cow::Borrowed(literal.as_str_ref(&nodes.indexers)),
+        GroupedResultValue::Int(value) => Cow::Owned(value.to_string()),
+        GroupedResultValue::Float(value) => Cow::Owned(value.to_string()),
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct VisualQueryExportColumn {
@@ -24,6 +110,36 @@ pub enum VisualQueryColumnKind {
 }
 
 impl VisualQueryView {
+    pub fn export_displayed_csv<W: io::Write>(
+        &self,
+        wtr: &mut csv::Writer<W>,
+        node_data: &NodeData,
+        label_context: &LabelContext,
+        show_grouped: bool,
+    ) -> io::Result<()> {
+        if let (true, Some(result)) = (show_grouped, &self.query.grouped_result) {
+            let tables = grouping_tables(self, node_data, label_context);
+            wtr.write_record(
+                result
+                    .columns
+                    .iter()
+                    .map(|column| grouped_column_label(*column, &tables)),
+            )?;
+            for row in &result.rows {
+                let fields: Vec<_> = (0..result.columns.len())
+                    .map(|index| {
+                        row.get(index)
+                            .map_or(Cow::Borrowed(""), |value| grouped_value_text(value, node_data))
+                    })
+                    .collect();
+                wtr.write_record(fields.iter().map(|field| field.as_bytes()))?;
+            }
+            wtr.flush()
+        } else {
+            self.export_csv(wtr, node_data, label_context)
+        }
+    }
+
     pub fn export_columns(&self) -> Vec<VisualQueryExportColumn> {
         self.result_columns(false)
     }
@@ -157,11 +273,118 @@ mod tests {
             RdfData,
             prefix_manager::PrefixManager,
             type_index::ColumnDesc,
-            visual_query::{TableQuery, TableQueryView},
+            visual_query::{GroupedQueryResult, QueryReference, TableQuery, TableQueryView},
         },
         integration::rdfwrap::RDFWrap,
     };
-    use rdf_core::IriDisplay;
+    use rdf_core::{IriDisplay, Literal};
+
+    #[test]
+    fn csv_export_uses_displayed_grouped_rows_and_falls_back_to_joined_rows() {
+        let mut node_data = NodeData::new();
+        let type_iri = node_data.get_type_index("ex:Type");
+        let predicate = node_data.get_predicate_index("ex:name");
+        let first = node_data.node_cache.get_node_index_or_insert("ex:first", false);
+        let second = node_data.node_cache.get_node_index_or_insert("ex:second", false);
+        let literal = Literal::String(node_data.indexers.literal_cache.push_str("red, \"green\"\nblue"));
+        let prefixes = PrefixManager::new();
+        let context = LabelContext::new(0, IriDisplay::Prefixed, &prefixes);
+        let mut view = VisualQueryView::default();
+        let root = view.allocate_table_id();
+        let child = view.allocate_table_id();
+        view.query.root_table = Some(TableQuery {
+            id: root,
+            type_iri,
+            references: vec![QueryReference {
+                table_query: TableQuery {
+                    id: child,
+                    type_iri,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        view.table_views.insert(
+            root,
+            TableQueryView {
+                show_iri: true,
+                visible_predicates: vec![ColumnDesc {
+                    predicate_index: predicate,
+                    width: 100.0,
+                    visible: true,
+                }],
+                ..Default::default()
+            },
+        );
+        view.table_views.insert(child, TableQueryView::default());
+        view.query.tables_pro_row = 1;
+        view.query.instances.push(first);
+        let property = ResultColumn::Property { table: root, predicate };
+        view.query.grouped_result = Some(GroupedQueryResult {
+            columns: vec![
+                GroupedResultColumn::GroupKey(ResultColumn::Iri(child)),
+                GroupedResultColumn::GroupKey(property),
+                GroupedResultColumn::Aggregate(ResultAggregate::CountRows),
+                GroupedResultColumn::Aggregate(ResultAggregate::Avg(property)),
+                GroupedResultColumn::Aggregate(ResultAggregate::Min(property)),
+            ],
+            rows: vec![
+                vec![
+                    GroupedResultValue::Iri(second),
+                    GroupedResultValue::Literal(literal),
+                    GroupedResultValue::Int(10),
+                    GroupedResultValue::Float(2.5),
+                    GroupedResultValue::Missing,
+                ],
+                vec![
+                    GroupedResultValue::Iri(first),
+                    GroupedResultValue::Missing,
+                    GroupedResultValue::Int(2),
+                    GroupedResultValue::Float(-1.25),
+                    GroupedResultValue::Missing,
+                ],
+            ],
+        });
+        let export = |view: &VisualQueryView, grouped| {
+            let mut writer = csv::Writer::from_writer(Vec::new());
+            view.export_displayed_csv(&mut writer, &node_data, &context, grouped)
+                .unwrap();
+            writer.into_inner().unwrap()
+        };
+        let grouped = export(&view, true);
+        let mut reader = csv::Reader::from_reader(grouped.as_slice());
+        assert_eq!(
+            reader.headers().unwrap().iter().collect::<Vec<_>>(),
+            [
+                "ex:Type (table 2) - IRI",
+                "ex:Type (table 1) - ex:name",
+                "Count rows",
+                "Average (ex:Type (table 1) - ex:name)",
+                "Minimum (ex:Type (table 1) - ex:name)",
+            ]
+        );
+        let rows: Vec<_> = reader.records().map(Result::unwrap).collect();
+        assert_eq!(
+            rows[0].iter().collect::<Vec<_>>(),
+            ["ex:second", "red, \"green\"\nblue", "10", "2.5", ""]
+        );
+        assert_eq!(rows[1].iter().collect::<Vec<_>>(), ["ex:first", "", "2", "-1.25", ""]);
+
+        let joined = export(&view, false);
+        let mut reader = csv::Reader::from_reader(joined.as_slice());
+        assert_eq!(reader.headers().unwrap().iter().collect::<Vec<_>>(), ["IRI", "ex:name"]);
+        assert_eq!(
+            reader.records().next().unwrap().unwrap().iter().collect::<Vec<_>>(),
+            ["ex:first", ""]
+        );
+
+        view.query.grouped_result.as_mut().unwrap().rows.clear();
+        let empty = export(&view, true);
+        let mut reader = csv::Reader::from_reader(empty.as_slice());
+        assert_eq!(reader.headers().unwrap().len(), 5);
+        assert!(reader.records().next().is_none());
+    }
 
     #[test]
     fn csv_export_uses_visible_columns_from_table_view() {

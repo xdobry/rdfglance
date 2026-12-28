@@ -54,6 +54,7 @@ use crate::{
 pub struct RdfGlanceApp {
     pub object_iri: String,
     pub search_string: String,
+    pub search_case_sensitive: bool,
     pub search_results: Vec<SearchResult>,
     pub current_iri: Option<IriIndex>,
     pub ref_selection: RefSelection,
@@ -93,7 +94,7 @@ impl RdfGlanceApp {
     pub fn search_nodes(&mut self) {
         if !self.search_string.is_empty() {
             if let Ok(rdf_data) = self.rdf_data.read() {
-                self.search_results = rdf_data.search_nodes(&self.search_string);
+                self.search_results = rdf_data.search_nodes(&self.search_string, self.search_case_sensitive);
             }
             self.set_status_message(&format!("Found {} nodes", self.search_results.len()));
         }
@@ -116,6 +117,7 @@ impl RdfGlanceApp {
         let mut app = Self {
             object_iri: String::new(),
             search_string: String::new(),
+            search_case_sensitive: false,
             search_results: Vec::new(),
             current_iri: None,
             ref_selection: RefSelection::None,

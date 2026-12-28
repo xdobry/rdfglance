@@ -11,5 +11,6 @@ pub mod statistics;
 pub mod style;
 pub mod table_view;
 pub mod visual_query;
+pub mod visual_query_grouping;
 
 pub use self::drawing::*;

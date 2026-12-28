@@ -4680,6 +4680,7 @@ name = "rdf-analytics"
 version = "0.2.0"
 dependencies = [
  "base62",
+ "chrono",
  "csv",
  "indexmap",
  "json-event-parser",

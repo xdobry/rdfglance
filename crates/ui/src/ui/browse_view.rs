@@ -5,8 +5,11 @@ use egui_extras::{Column, StripBuilder, TableBuilder};
 use crate::{
     IriIndex, RdfGlanceApp,
     domain::{LabelContext, Literal, NObject, NodeData, graph_styles::GVisualizationStyle},
-    support::uitools::primary_color,
-    ui::style::{ICON_FILTER, ICON_GRAPH},
+    support::uitools::{find_shortcut_pressed, primary_color},
+    ui::{
+        style::{ICON_FILTER, ICON_GRAPH},
+        table_view::TABLES_UPPER_AREA_HEIGHT,
+    },
     uistate::UIState,
     uistate::actions::NodeAction,
     uistate::actions::ReferenceAction,
@@ -48,10 +51,22 @@ impl RdfGlanceApp {
                 tracing::info!("load object: {}", self.object_iri);
                 self.show_object();
             }
-            egui::TextEdit::singleline(&mut self.search_string)
-                .hint_text("Search")
-                .show(ui);
-            if ui.button("Search").clicked() {
+            let search_field = ui.add(egui::TextEdit::singleline(&mut self.search_string).hint_text("Search"));
+            if find_shortcut_pressed(ui) {
+                search_field.request_focus();
+            }
+            // a single line text field gives up the focus on enter,
+            // consume it so that it does not also open the selected reference
+            let enter_pressed =
+                search_field.lost_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
+            if ui.button("Search").clicked() || enter_pressed {
+                self.search_nodes();
+            }
+            if ui
+                .checkbox(&mut self.search_case_sensitive, "Aa")
+                .on_hover_text("case sensitive")
+                .changed()
+            {
                 self.search_nodes();
             }
         });
@@ -70,12 +85,17 @@ impl RdfGlanceApp {
                         .striped(true)
                         .column(Column::remainder())
                         .column(Column::remainder())
+                        .column(Column::remainder())
+                        .max_scroll_height(TABLES_UPPER_AREA_HEIGHT)
                         .header(20.0, |mut header| {
                             header.col(|ui| {
                                 ui.strong("Node");
                             });
                             header.col(|ui| {
                                 ui.strong("Found property");
+                            });
+                            header.col(|ui| {
+                                ui.strong("Found value");
                             });
                         })
                         .body(|body| {
@@ -97,6 +117,14 @@ impl RdfGlanceApp {
                                         .unwrap_or("<unknown property>");
                                     ui.label(predicate);
                                 });
+                                row.col(|ui| {
+                                    if let Some(value) = result.matched_value(&rdf_data.node_data) {
+                                        ui.add(egui::Label::new(value).truncate().show_tooltip_when_elided(false))
+                                            .on_hover_text(value);
+                                    } else {
+                                        ui.label("<unknown value>");
+                                    }
+                                });
                             });
                         });
                 }
@@ -113,7 +141,10 @@ impl RdfGlanceApp {
                     let button_text = egui::RichText::new(concatcp!(ICON_GRAPH, " See in Visual Graph (G)")).size(16.0);
                     let nav_but = egui::Button::new(button_text).fill(primary_color(ui.visuals()));
                     let b_resp = ui.add(nav_but);
-                    if b_resp.clicked() || ui.input(|i| i.key_pressed(egui::Key::G)) {
+                    if b_resp.clicked()
+                        || (!ui.ctx().text_edit_focused()
+                            && ui.input(|i| i.modifiers.is_none() && i.key_pressed(egui::Key::G)))
+                    {
                         action_type_index = NodeAction::ShowVisual(current_iri_index);
                     }
                     b_resp.on_hover_text("This will add the node to the visual graph and switch to visual graph view. The node will be selected.");
@@ -308,13 +339,15 @@ pub fn show_references(
         ui.heading(label);
         let mut has_enter = false;
         let mut has_find = false;
-        ui.input(|i| {
-            if i.key_pressed(Key::Enter) {
-                has_enter = true;
-            } else if i.key_pressed(Key::F) {
-                has_find = true;
-            }
-        });
+        if !ui.ctx().text_edit_focused() {
+            ui.input(|i| {
+                if i.key_pressed(Key::Enter) {
+                    has_enter = true;
+                } else if i.modifiers.is_none() && i.key_pressed(Key::F) {
+                    has_find = true;
+                }
+            });
+        }
         let text_height = egui::TextStyle::Body
             .resolve(ui.style())
             .size
@@ -426,4 +459,388 @@ pub fn show_references(
             });
     }
     node_to_click
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Pos2, Rect, Vec2};
+
+    #[test]
+    fn search_value_hover_shows_one_full_tooltip_for_long_and_short_values() {
+        let context = egui::Context::default();
+        let mut app = RdfGlanceApp::new(None, Vec::new());
+        let long = format!("needle {}", "a long value ".repeat(40));
+        let short = "needle short";
+        {
+            let mut data = app.rdf_data.write().unwrap();
+            let nodes = &mut data.node_data;
+            let long_property = nodes.get_predicate_index("ex:long");
+            let short_property = nodes.get_predicate_index("ex:short");
+            let long_value = nodes.indexers.literal_cache.push_str(&long);
+            let short_value = nodes.indexers.literal_cache.push_str(short);
+            nodes.put_node(
+                "ex:node",
+                NObject {
+                    types: Vec::new(),
+                    properties: vec![
+                        (long_property, Literal::String(long_value)),
+                        (short_property, Literal::String(short_value)),
+                    ],
+                    references: Vec::new(),
+                    reverse_references: Vec::new(),
+                    has_subject: true,
+                    is_blank_node: false,
+                },
+            );
+        }
+        app.search_string = "needle".into();
+        app.search_nodes();
+        let frame = |app: &mut RdfGlanceApp, time, events| {
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 700.0))),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        app.show_table(ui);
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            output
+                .shapes
+                .into_iter()
+                .filter_map(|shape| match shape.shape {
+                    egui::Shape::Text(text) => Some((
+                        text.galley.job.text.clone(),
+                        text.visual_bounding_rect(),
+                        text.galley.elided,
+                    )),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let initial = frame(&mut app, 0.0, vec![]);
+        let long_cell = initial.iter().find(|(text, _, _)| text == &long).unwrap();
+        assert!(long_cell.2);
+        frame(&mut app, 0.1, vec![egui::Event::PointerMoved(long_cell.1.center())]);
+        for time in [0.2, 0.3, 0.5, 0.8] {
+            frame(&mut app, time, vec![]);
+        }
+        let hovered = frame(&mut app, 1.0, vec![]);
+        assert_eq!(
+            hovered.iter().filter(|(text, _, _)| text == &long).count(),
+            2,
+            "expected one label and one tooltip"
+        );
+
+        let short_cell = initial.iter().find(|(text, _, _)| text == short).unwrap();
+        assert!(!short_cell.2);
+        frame(&mut app, 1.1, vec![egui::Event::PointerMoved(short_cell.1.center())]);
+        for time in [1.2, 1.3, 1.5, 1.8] {
+            frame(&mut app, time, vec![]);
+        }
+        let hovered = frame(&mut app, 2.0, vec![]);
+        assert_eq!(hovered.iter().filter(|(text, _, _)| text == short).count(), 2);
+    }
+
+    #[test]
+    fn enter_in_search_field_runs_the_node_search() {
+        let context = egui::Context::default();
+        let mut app = RdfGlanceApp::new(None, Vec::new());
+        {
+            let mut data = app.rdf_data.write().unwrap();
+            let nodes = &mut data.node_data;
+            let property = nodes.get_predicate_index("ex:property");
+            let value = nodes.indexers.literal_cache.push_str("needle");
+            nodes.put_node(
+                "ex:node",
+                NObject {
+                    types: Vec::new(),
+                    properties: vec![(property, Literal::String(value))],
+                    references: Vec::new(),
+                    reverse_references: Vec::new(),
+                    has_subject: true,
+                    is_blank_node: false,
+                },
+            );
+        }
+        app.search_string = "needle".into();
+
+        let frame = |app: &mut RdfGlanceApp, events| {
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 700.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        app.show_table(ui);
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            output.shapes.into_iter().find_map(|shape| match shape.shape {
+                egui::Shape::Text(text) if text.galley.job.text == "needle" => {
+                    Some(text.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+        };
+        let enter = || egui::Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let pos = frame(&mut app, vec![]).unwrap();
+        frame(&mut app, vec![enter()]);
+        assert!(app.search_results.is_empty(), "the search field is not focused");
+
+        let click = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&mut app, vec![egui::Event::PointerMoved(pos), click(true)]);
+        frame(&mut app, vec![click(false)]);
+        frame(&mut app, vec![enter()]);
+        assert_eq!(app.search_results.len(), 1);
+    }
+
+    #[test]
+    fn find_shortcut_focuses_search_field_and_typing_stays_in_browse_view() {
+        let context = egui::Context::default();
+        let mut app = RdfGlanceApp::new(None, Vec::new());
+        let node_index = {
+            let mut data = app.rdf_data.write().unwrap();
+            let nodes = &mut data.node_data;
+            let type_index = nodes.get_type_index("ex:Type");
+            let predicate = nodes.get_predicate_index("ex:knows");
+            let node = |references| NObject {
+                types: vec![type_index],
+                properties: Vec::new(),
+                references,
+                reverse_references: Vec::new(),
+                has_subject: true,
+                is_blank_node: false,
+            };
+            let target = nodes.put_node("ex:target", node(Vec::new()));
+            nodes.put_node("ex:source", node(vec![(predicate, target)]))
+        };
+        app.show_object_by_index(node_index, true);
+
+        let frame = |app: &mut RdfGlanceApp, mut events: Vec<egui::Event>| {
+            let mut action = NodeAction::None;
+            if let Some(egui::Event::Key { modifiers, .. }) = events.first() {
+                events.insert(0, egui::Event::ModifiersChanged(*modifiers));
+            }
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 700.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        action = app.show_table(ui);
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            action
+        };
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        frame(&mut app, vec![]);
+        let action = frame(&mut app, vec![key(Key::F, egui::Modifiers::COMMAND)]);
+        assert!(matches!(action, NodeAction::None));
+
+        for (letter, text) in [(Key::F, "f"), (Key::G, "g")] {
+            let action = frame(
+                &mut app,
+                vec![key(letter, egui::Modifiers::NONE), egui::Event::Text(text.into())],
+            );
+            assert!(matches!(action, NodeAction::None));
+        }
+        assert_eq!(app.search_string, "fg");
+        let action = frame(&mut app, vec![key(Key::Enter, egui::Modifiers::NONE)]);
+        assert!(matches!(action, NodeAction::None));
+    }
+
+    #[test]
+    fn node_search_case_checkbox_reapplies_the_search() {
+        let context = egui::Context::default();
+        let mut app = RdfGlanceApp::new(None, Vec::new());
+        {
+            let mut data = app.rdf_data.write().unwrap();
+            let nodes = &mut data.node_data;
+            let property = nodes.get_predicate_index("ex:property");
+            let value = nodes.indexers.literal_cache.push_str("Needle");
+            nodes.put_node(
+                "ex:node",
+                NObject {
+                    types: Vec::new(),
+                    properties: vec![(property, Literal::String(value))],
+                    references: Vec::new(),
+                    reverse_references: Vec::new(),
+                    has_subject: true,
+                    is_blank_node: false,
+                },
+            );
+        }
+        app.search_string = "needle".into();
+        app.search_nodes();
+        assert_eq!(app.search_results.len(), 1);
+        assert!(!app.search_case_sensitive);
+
+        let frame = |app: &mut RdfGlanceApp, events| {
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 700.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        app.show_table(ui);
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            output.shapes.into_iter().find_map(|shape| match shape.shape {
+                egui::Shape::Text(text) if text.galley.job.text == "Aa" => Some(text.visual_bounding_rect().center()),
+                _ => None,
+            })
+        };
+        let pos = frame(&mut app, vec![]).unwrap();
+        let click = |app: &mut RdfGlanceApp| {
+            let event = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(app, vec![egui::Event::PointerMoved(pos), event(true)]);
+            frame(app, vec![event(false)]);
+        };
+        click(&mut app);
+        assert!(app.search_case_sensitive);
+        assert!(app.search_results.is_empty());
+        click(&mut app);
+        assert!(!app.search_case_sensitive);
+        assert_eq!(app.search_results.len(), 1);
+    }
+
+    #[test]
+    fn search_results_show_matched_values_in_a_bounded_scrollable_table() {
+        let context = egui::Context::default();
+        let mut app = RdfGlanceApp::new(None, Vec::new());
+        let first = {
+            let mut data = app.rdf_data.write().unwrap();
+            let nodes = &mut data.node_data;
+            let property = nodes.get_predicate_index("ex:property");
+            let non_matching = nodes.indexers.literal_cache.push_str("unrelated value");
+            let mut first = None;
+            for index in 0..60 {
+                let matching = nodes.indexers.literal_cache.push_str(&format!("needle value {index}"));
+                let id = nodes.put_node(
+                    &format!("ex:node{index:02}"),
+                    NObject {
+                        types: Vec::new(),
+                        properties: vec![
+                            (property, Literal::String(non_matching)),
+                            (property, Literal::String(matching)),
+                        ],
+                        references: Vec::new(),
+                        reverse_references: Vec::new(),
+                        has_subject: true,
+                        is_blank_node: false,
+                    },
+                );
+                first.get_or_insert(id);
+            }
+            first.unwrap()
+        };
+        app.search_string = "needle".into();
+        app.search_nodes();
+        assert_eq!(app.search_results.len(), 60);
+        app.search_string = "edited search".into();
+
+        let frame = |app: &mut RdfGlanceApp, events| {
+            let mut action = NodeAction::None;
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 700.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        action = app.show_table(ui);
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            let text: std::collections::HashMap<_, _> = output
+                .shapes
+                .into_iter()
+                .filter_map(|shape| match shape.shape {
+                    egui::Shape::Text(text) => Some((text.galley.job.text.clone(), text.visual_bounding_rect())),
+                    _ => None,
+                })
+                .collect();
+            (action, text)
+        };
+        let (_, text) = frame(&mut app, vec![]);
+        let value_header = text["Found value"];
+        assert!(text.contains_key("needle value 0"));
+        assert!(!text.contains_key("unrelated value"));
+        assert!(!text.contains_key("needle value 59"));
+        let no_node = text["No node selected. Please enter Node IRI or click node link from table or graph view."];
+        assert!(no_node.top() - value_header.top() <= TABLES_UPPER_AREA_HEIGHT + 35.0);
+
+        let pos = text["ex:node00"].center();
+        let click = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&mut app, vec![egui::Event::PointerMoved(pos), click(true)]);
+        let (action, _) = frame(&mut app, vec![click(false)]);
+        assert!(matches!(action, NodeAction::BrowseNode(id) if id == first));
+
+        frame(
+            &mut app,
+            vec![
+                egui::Event::PointerMoved(value_header.center() + Vec2::new(0.0, 50.0)),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0.0, -180.0),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+        let (_, scrolled) = frame(&mut app, vec![]);
+        assert!(
+            scrolled
+                .get("needle value 0")
+                .is_none_or(|rect| rect.top() < text["needle value 0"].top())
+        );
+    }
 }

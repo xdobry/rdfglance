@@ -51,18 +51,17 @@ and setup instructions, see the [MCP guide](mcp.md).
   back to the shortened IRI. Instance results include named nodes, including
   untyped and unresolved nodes, but not blank nodes. Only literal matches appear
   in Browse; searches without literals leave the UI unchanged.
-- `query_run`, `query_info`, `query_get_range`, `query_export`, and
+- `query_run`, `query_run_aggregate`, `query_info`, `query_get_range`, `query_export`, and
   `query_reset` run and manage Visual Queries. Visual Query type, predicate, and
-  column identifiers must use known prefixes (for example `dbo:ProgrammingLanguage`
-  and `rdfs:label`), not full IRIs. Result ranges are half-open and limited to
+  column identifiers accept known prefixes (for example `dbo:ProgrammingLanguage`
+  and `rdfs:label`) or full IRIs. Result ranges are half-open and limited to
   100 rows. `query_export` writes the complete result to the requested
   `file_name` and returns the saved path. Set `visible_predicates` on each query
   node to choose the predicate columns shown for that table; omitting it or
   using an empty list shows all predicates. Each node can also set
   `degree_filters` and `sorting` using property or degree keys. Existing
   `[predicate, is_asc]` sorting pairs remain supported. Keys are applied by
-  priority, with parent node keys before child node keys. A property sort
-  predicate can match either an instance or aggregation column on that node.
+  priority, with parent node keys before child node keys.
   Returned column objects include `predicate`, `type`, `aggregation` (null for
   non-aggregated columns), and `table_idx` (the zero-based table order). Pass the
   same object shape to `query_get_range.columns` to select columns.
@@ -281,13 +280,13 @@ from the person to the language, so `is_outgoing` is `false`.
 ```
 
 Each nested `table_query` is another query node and can set its own
-`visible_predicates`, `sorting`, filters, references, or aggregations.
+`visible_predicates`, `sorting`, filters, or references.
 
 Each query node can optionally set `instance_iris` to select any of the listed
 prefixed instance IRIs. The list is AND-combined with the node's other filters
 and applied before aggregation. An omitted or null list does not filter; an
 empty list matches no instances. Absent IRIs and instances of other types do
-not match; full IRIs and unknown prefixes are rejected.
+not match; full IRIs are accepted.
 
 ```json
 {
@@ -302,8 +301,8 @@ not match; full IRIs and unknown prefixes are rejected.
 Set `not_exists` on a reference to retain the parent only when no related node
 matches its complete nested query, including all filters and nested references.
 It defaults to false and works in either reference direction. A negated subtree
-produces no columns and is evaluated before aggregation; sorting and
-aggregations inside it are rejected. This tests absence from the loaded dataset,
+produces no columns and is evaluated before aggregation; sorting inside it is
+rejected. This tests absence from the loaded dataset,
 not whether the relationship is absent in reality.
 
 For example, find people in the dataset who did not design PL360:
@@ -328,14 +327,14 @@ For example, find people in the dataset who did not design PL360:
 
 Each node's optional `degree_filters` uses the same fields and dataset-wide
 reference counts as `show_type_instances`, and is AND-combined with that node's
-`predicate_filters`. Filters on an aggregated node apply before aggregation.
+`predicate_filters`. Filters apply before aggregation.
 In `sorting`, a degree key has the shape below; omit `predicate` to count all
 object predicates. A property key can alternatively use
 `{"kind":"property","predicate":"rdfs:label","order":"asc"}`. Keys can
 be mixed with legacy `[predicate, is_asc]` pairs. Keys within a node are
 prioritized in list order; parent-node keys take precedence over child-node keys.
 Sorts are stable for equal values. Degree sorting requires a node represented
-by an instance column; sorting an aggregated-only node by degree is an error.
+by an instance column.
 Degree values are not automatically included in the output columns.
 
 ```json
@@ -353,10 +352,9 @@ Degree values are not automatically included in the output columns.
 }
 ```
 
-This example groups programming languages by typing category, counts the
-language labels for each category, and sorts by that count descending. The
-legacy `sorting` pair below sorts by the aggregate value because its predicate
-matches an aggregation on the same node.
+This example groups the joined rows by typing category IRI, counts the rows and
+distinct language IRIs, and sorts by row count descending. Pass the object as
+`query_run` arguments:
 
 ```json
 {
@@ -369,40 +367,45 @@ matches an aggregation on the same node.
         "is_outgoing": false,
         "table_query": {
           "type_iri": "dbo:ProgrammingLanguage",
-          "visible_predicates": ["rdfs:label"],
-          "aggregations": [
-            {
-              "predicate_iri": "rdfs:label",
-              "aggregation_type": "Count"
-            }
-          ],
-          "sorting": [["rdfs:label", false]]
+          "visible_predicates": ["rdfs:label"]
         }
       }
     ]
+  },
+  "aggregation": {
+    "group_by": [{"table_idx": 0, "predicate": "@id"}],
+    "aggregates": [
+      {"operation": "count_rows"},
+      {"operation": "count_distinct", "column": {"table_idx": 1, "predicate": "@id"}}
+    ],
+    "having": [{"aggregate_index": 0, "operator": "gte", "value": "2"}],
+    "sorting": [{"column": 1, "order": "desc"}]
   }
 }
 ```
 
-The aggregate query returns column metadata in table order, including both the
-typing-category label and the aggregation:
+Alternatively call `query_run` without `aggregation`, then call
+`query_run_aggregate` with the aggregation object itself. It replaces the
+previous grouped result without recomputing the joined rows. The old
+per-table `aggregations` field is not supported.
 
-```json
-[
-  {
-    "predicate": "rdfs:label",
-    "type": "dbo:Typing",
-    "aggregation": null,
-    "table_idx": 0
-  },
-  {
-    "predicate": "rdfs:label",
-    "type": "dbo:ProgrammingLanguage",
-    "aggregation": "Count",
-    "table_idx": 1
-  }
-]
-```
+Each input column uses the zero-based joined `table_idx` and a property IRI or
+`@id`. Hidden properties can be used. `group_by` may be empty; at least one
+aggregate is required. Operations are `count_rows`, `count`, `count_distinct`,
+`sum`, `avg`, `min`, and `max`; all except `count_rows` require `column`.
+IRI columns support only `count` and `count_distinct`. Property values use the
+same selected value and display language as the UI. HAVING references the
+zero-based `aggregate_index` and uses `eq`, `ne`, `lt`, `lte`, `gt`, or `gte`
+with a string `value`. Result sorting uses zero-based column indexes, group keys
+first and aggregates second; the first sort key has highest priority.
+
+`query_run` and `query_info` return `aggregation_result` with `row_count` and
+ordered `columns`, or null if unavailable. `query_run_aggregate` returns this
+layout directly. Set `use_aggregation_result: true` on `query_get_range` or
+`query_export` to read or export grouped rows; otherwise they use joined rows.
+Grouped ranges return their layout in `aggregation_columns` and an empty
+`columns` array. Selecting individual grouped columns is not supported; omit
+`columns` or pass `[]`. Requesting grouped rows without a result is an error.
 
 The server operates on the dataset open in the RDFGlance desktop app. It is
 not a general-purpose SPARQL endpoint.

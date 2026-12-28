@@ -44,17 +44,18 @@ The user and assistant share application state, which may change between calls.
   summaries over its filtered rows. Filters on literal properties do not count
   object references, even when the same predicate is used in both forms.
 - **Join or aggregate:** Use `query_run` for supported relationship paths,
-  filters, negated paths and aggregations. Use `query_info` and
+  filters, negated paths and optional joined-result aggregation, or run
+  `query_run_aggregate` on an existing result. Use `query_info` and
   `query_get_range` to inspect results. Relationship direction matters; for
   example, from a person to languages using `dbo:designer`, traverse incoming
-  edges. Visual Query identifiers must use known prefixes, not full IRIs.
-- **Grouping limitation:** `query_run` can traverse relationship paths and
-  aggregate values attached to its nested tables, but it does not currently
-  provide SQL/SPARQL-like grouping across the complete joined result. Do not
-  describe duplicate/detail rows as one grouped result, or infer a grouped
-  count from an output that only mirrors tracks or other nested entities.
-  Before reporting a grouping or cross-path total, verify the result shape and
-  separately establish that the aggregation is genuinely grouped.
+  edges. Use known prefixes or full IRIs for Visual Query identifiers.
+- **Grouping:** Group joined rows by `table_idx` and property IRI or `@id`.
+  Aggregates include `count_rows`, `count`, `count_distinct`, `sum`, `avg`,
+  `min`, and `max`, with HAVING and result-column sorting. Use
+  `query_info.aggregation_result` for layout, and set
+  `use_aggregation_result: true` on `query_get_range` or `query_export`.
+  Group by stable IRIs when labels may collide. Counts reflect joined rows,
+  including duplicates; use `count_distinct` where appropriate.
 - **Paths and dependencies:** `wg_find_shortest_connection` searches between
   exactly two nodes with direction, depth and result limits; hidden predicates
   are excluded. It can optionally add paths to the graph. Use `get_node_info`
@@ -76,17 +77,6 @@ The user and assistant share application state, which may change between calls.
 - **Export:** `type_instances_export`, `query_export`, `wg_export_nodes`,
   `wg_export_edges`, `wg_export_svg` and `export_statistics_data` write files;
   existing files can be overwritten. Confirm authorization for destinations.
-- **Grouping fallback:** When a requested result needs grouping, SQL-style
-  aggregation, `DISTINCT` counts, `HAVING`, or combined values across multiple
-  joined tables, run an ungrouped Visual Query whose result table preserves the
-  required grouping key and every value needed for the calculation. Export the
-  complete result with `query_export`, preferably as CSV, instead of calculating
-  from a small page of returned rows. Process the exported CSV in the normal
-  agent environment with a CSV library or spreadsheet-style operations, such as
-  filter, group by a stable IRI or key column, aggregate, sort, and limit.
-  Preserve RDF IRIs as stable keys and use labels only for presentation. Report
-  both the export scope and the local CSV transformation; do not present the
-  fallback output as native Visual Query grouping.
 
 ## Interpret and communicate
 

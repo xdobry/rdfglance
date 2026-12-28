@@ -12,8 +12,10 @@
   - Listen einblenden (dann wäre so was wie uml möglich)
     - Klassenproperties
     - Film Releases usw
-- Query Gruppierung, Having 
-  - Es sollte auf dem Ergebnis noch eine Gruppierung gemacht werden, rein wie bei Tabellen
+- V Query Gruppierung, Having 
+  - V Es sollte auf dem Ergebnis noch eine Gruppierung gemacht werden, rein wie bei Tabellen
+  - V Gleiche tabelle
+  - Auch in MCP
 - Unterstützung von Property Graph und Star*
   - Jede Relation kann ein Verweis auf Instanz haben (dadurch Property Graph möglich)
   - Auch Attribute Properties können verweise auf nodes haben.
@@ -22,6 +24,6 @@
   - Authomatische Import von CSV Basierten graph daten wie bei neo4j
   - Wie soll man es vermarkten (es ist nicht mehr RDF-Glance sondern Data-Something-Glance)
   - Nehme die Daten von neo4j beispielen und setze in RDF/TTL um, teste damit
-- Background layout with break
-- Background statistics with break
+-V Background layout with break
+-V Background statistics with break
    
